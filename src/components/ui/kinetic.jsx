@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,27 +18,48 @@ function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+function supportsHoverPointer() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return true;
+  }
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
 /**
- * Splits a string into individually animatable character spans while preserving spaces.
+ * Splits a string into per-word non-breaking groups of animatable character spans.
  */
 function splitKineticChars(text) {
-  const value = String(text || '');
-  return value.split('').map((char, idx) => (
-    <span key={`${idx}-${char}`} className="cf-kinetic-char">
-      {char === ' ' ? '\u00A0' : char}
+  const words = String(text || '').split(' ');
+  return words.map((word, wordIdx) => (
+    <span
+      key={`${wordIdx}-${word}`}
+      className="inline-flex whitespace-nowrap mr-[0.25em] last:mr-0"
+    >
+      {word.split('').map((char, charIdx) => (
+        <span key={`${charIdx}-${char}`} className="cf-kinetic-char">
+          {char}
+        </span>
+      ))}
     </span>
   ));
 }
 
 /**
- * Full-viewport Warm Archival Vellum (~550ms) upward rotated kinetic letter curtain
- * bridging major view transitions (3D Hub <-> Console, Track Atlas -> Lab Studio).
+ * Full-viewport Warm Archival Vellum (1.5s) upward rotated kinetic letter curtain
+ * bridging 3D Hub <-> Console transitions.
  */
-export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain(_, ref) {
+export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onActiveChange }, ref) {
   const overlayRef = useRef(null);
   const fieldRef = useRef(null);
   const timelineRef = useRef(null);
+  const pendingMidpointRef = useRef(null);
+  const pendingRunRef = useRef(false);
+  const onActiveChangeRef = useRef(onActiveChange);
+  useEffect(() => {
+    onActiveChangeRef.current = onActiveChange;
+  }, [onActiveChange]);
 
+  const [runId, setRunId] = useState(0);
   const [payload, setPayload] = useState({
     role: 'attacker',
     title: 'CyberForge',
@@ -45,10 +67,28 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain(_, ref)
     trackLabel: 'OPERATIONAL MATRIX',
   });
 
-  useEffect(() => {
-    return () => {
-      timelineRef.current?.kill();
-    };
+  const cancel = useCallback(() => {
+    const activeTl = timelineRef.current;
+    const hadPending = pendingRunRef.current || Boolean(activeTl) || Boolean(pendingMidpointRef.current);
+    pendingRunRef.current = false;
+    activeTl?.kill();
+    timelineRef.current = null;
+    pendingMidpointRef.current = null;
+    const overlay = overlayRef.current;
+    const field = fieldRef.current;
+    if (overlay) {
+      gsap.set(overlay, { autoAlpha: 0 });
+    }
+    if (field) {
+      gsap.set(field, { rotate: 0, scale: 1 });
+      const lines = [...field.querySelectorAll('.cf-curtain-line')];
+      if (lines.length) {
+        gsap.set(lines, { xPercent: 0, opacity: 0.16 });
+      }
+    }
+    if (hadPending) {
+      onActiveChangeRef.current?.(false);
+    }
   }, []);
 
   const trigger = useCallback((options = {}) => {
@@ -66,18 +106,28 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain(_, ref)
     }
 
     timelineRef.current?.kill();
+    pendingMidpointRef.current = onMidpoint ?? null;
+    pendingRunRef.current = true;
     setPayload({
       role: role === 'defender' ? 'defender' : 'attacker',
       title: String(title || 'CyberForge Studio'),
       subtitle: String(subtitle || 'Live DVWA Target'),
       trackLabel: String(trackLabel || 'OWASP WORKBENCH'),
     });
+    setRunId((prev) => prev + 1);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (runId === 0 || !pendingRunRef.current) return undefined;
+    pendingRunRef.current = false;
 
     const overlay = overlayRef.current;
     const field = fieldRef.current;
+    const midpointCallback = pendingMidpointRef.current;
+
     if (!overlay || !field) {
-      onMidpoint?.();
-      return;
+      midpointCallback?.();
+      return undefined;
     }
 
     const lines = [...field.querySelectorAll('.cf-curtain-line')];
@@ -85,8 +135,10 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain(_, ref)
     const fireMidpoint = () => {
       if (midpointFired) return;
       midpointFired = true;
-      onMidpoint?.();
+      midpointCallback?.();
     };
+
+    onActiveChangeRef.current?.(true);
 
     gsap.set(overlay, { autoAlpha: 0 });
     gsap.set(field, { rotate: 0, scale: 1 });
@@ -98,29 +150,31 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain(_, ref)
         gsap.set(field, { rotate: 0, scale: 1 });
         gsap.set(lines, { xPercent: 0, opacity: 0.16 });
         timelineRef.current = null;
+        pendingMidpointRef.current = null;
+        onActiveChangeRef.current?.(false);
       },
     });
     timelineRef.current = tl;
 
-    tl.to(overlay, { autoAlpha: 1, duration: 0.18, ease: 'power2.out' }, 0)
+    tl.to(overlay, { autoAlpha: 1, duration: 0.14, ease: 'power2.out' }, 0)
       .to(
         field,
         {
           rotate: -90,
           scale: 2.45,
-          duration: 1.25,
+          duration: 0.94,
           ease: 'power2.inOut',
         },
-        0.08
+        0.06
       )
       .to(
         lines,
         {
           keyframes: [
-            { xPercent: 18, duration: 0.62, ease: 'power1.inOut' },
-            { xPercent: -175, duration: 1.22, ease: 'power2.in' },
+            { xPercent: 18, duration: 0.46, ease: 'power1.inOut' },
+            { xPercent: -175, duration: 0.92, ease: 'power2.in' },
           ],
-          stagger: 0.032,
+          stagger: 0.024,
         },
         0
       )
@@ -128,18 +182,35 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain(_, ref)
         lines,
         {
           keyframes: [
-            { opacity: 0.96, duration: 0.68, ease: 'power1.inOut' },
-            { opacity: 0, duration: 1.05, ease: 'power1.in' },
+            { opacity: 0.96, duration: 0.5, ease: 'power1.inOut' },
+            { opacity: 0, duration: 0.78, ease: 'power1.in' },
           ],
-          stagger: 0.02,
+          stagger: 0.016,
         },
-        0.06
+        0.05
       )
-      .call(fireMidpoint, [], 0.95)
-      .to(overlay, { autoAlpha: 0, duration: 0.45, ease: 'power2.out' }, 1.55);
-  }, []);
+      .call(fireMidpoint, [], 0.72)
+      .to(overlay, { autoAlpha: 0, duration: 0.34, ease: 'power2.out' }, 1.16);
 
-  useImperativeHandle(ref, () => ({ trigger }), [trigger]);
+    return () => {
+      tl.kill();
+      if (timelineRef.current === tl) {
+        timelineRef.current = null;
+      }
+      onActiveChangeRef.current?.(false);
+    };
+  }, [runId]);
+
+  useImperativeHandle(ref, () => ({ trigger, cancel }), [trigger, cancel]);
+
+  useEffect(() => {
+    function handlePopState() {
+      cancel();
+    }
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [cancel]);
 
   const isDefender = payload.role === 'defender';
   const accentTextClass = isDefender ? 'text-[#1E40AF]' : 'text-[#D92D20]';
@@ -220,41 +291,32 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain(_, ref)
 });
 
 /**
- * Non-blocking (~260ms) upward character-slot roll for Lab Studio headings
- * when switching between DVWA targets or escalating security tiers.
+ * Non-blocking (400ms) upward character-slot roll for Lab Studio headings
+ * when entering a lab from Track Atlas, switching targets, or escalating tiers.
  */
 export function KineticTitleRoll({ text, triggerKey, role = 'attacker', className = '' }) {
   const containerRef = useRef(null);
-  const lastTriggerRef = useRef(triggerKey);
 
-  useEffect(() => {
-    if (lastTriggerRef.current === triggerKey) {
-      return;
-    }
-    lastTriggerRef.current = triggerKey;
-
-    if (prefersReducedMotion()) return;
+  useLayoutEffect(() => {
+    if (prefersReducedMotion()) return undefined;
     const node = containerRef.current;
-    if (!node) return;
+    if (!node) return undefined;
 
-    const chars = node.querySelectorAll('.cf-kinetic-char');
-    if (!chars.length) return;
-
-    const tween = gsap.fromTo(
-      chars,
-      { yPercent: 108, opacity: 0 },
-      {
-        yPercent: 0,
-        opacity: 1,
-        duration: 0.26,
+    const ctx = gsap.context(() => {
+      const chars = node.querySelectorAll('.cf-kinetic-char');
+      if (!chars.length) return;
+      gsap.from(chars, {
+        yPercent: 85,
+        duration: 0.36,
         stagger: 0.012,
         ease: 'power3.out',
+        clearProps: 'transform',
         overwrite: true,
-      }
-    );
+      });
+    }, containerRef);
 
     return () => {
-      tween.kill();
+      ctx.revert();
     };
   }, [triggerKey]);
 
@@ -263,12 +325,12 @@ export function KineticTitleRoll({ text, triggerKey, role = 'attacker', classNam
   return (
     <span
       ref={containerRef}
-      aria-label={text}
+      aria-label={`${text}.`}
       className={['inline-flex flex-wrap items-baseline overflow-hidden', className]
         .filter(Boolean)
         .join(' ')}
     >
-      <span aria-hidden="true" className="inline-flex flex-wrap items-baseline">
+      <span className="inline-flex flex-wrap items-baseline">
         {splitKineticChars(text)}
       </span>
       <span aria-hidden="true" className={`ml-0.5 font-editorial italic ${accentCaretClass}`}>
@@ -409,9 +471,23 @@ export function ArchivalShutterCard({
       ref={cardRef}
       type="button"
       onClick={() => onLaunch?.(challenge)}
-      onMouseEnter={() => animateShutter(true)}
-      onMouseLeave={() => animateShutter(false)}
-      onFocus={() => animateShutter(true)}
+      onMouseEnter={() => {
+        if (supportsHoverPointer()) animateShutter(true);
+      }}
+      onMouseLeave={() => {
+        if (supportsHoverPointer()) animateShutter(false);
+      }}
+      onFocus={(event) => {
+        let isFocusVisible = false;
+        try {
+          isFocusVisible = event.currentTarget.matches(':focus-visible');
+        } catch {
+          isFocusVisible = false;
+        }
+        if (isFocusVisible) {
+          animateShutter(true);
+        }
+      }}
       onBlur={() => animateShutter(false)}
       aria-label={`Launch ${challenge?.title || 'lab'} lab`}
       className={[

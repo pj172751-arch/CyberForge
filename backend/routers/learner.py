@@ -1,0 +1,988 @@
+import datetime
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..dvwa import (
+    fetch_all_dvwa_sources as _raw_fetch_all_dvwa_sources,
+    verify_attack as _raw_verify_attack,
+    verify_defense as _raw_verify_defense,
+)
+from ..lab_guides import (
+    LEARNING_TRACKS,
+    get_public_guide,
+    get_public_recall_drill,
+    grade_mystery_cwe,
+    grade_patch_choice,
+    grade_recall_drill,
+    is_ai_copilot_trap,
+)
+from ..models import Alert, Attempt, Attacker, Challenge, Defense, Defender
+from ..policy import Action, authorize
+from ..schemas import (
+    AlertResponse,
+    AttemptCreate,
+    AttemptResponse,
+    ChallengeResponse,
+    ChallengeSourceResponse,
+    DefenseCreate,
+    DefenseResponse,
+    LocateSinkRequest,
+    LocateSinkResponse,
+    MysteryClassifyRequest,
+    MysteryClassifyResponse,
+    ProbeRequest,
+    ProbeResponse,
+    RecallCheckRequest,
+    RecallCheckResponse,
+)
+from ..security import AuthenticatedUser, check_rate_limit, get_current_user
+from ..services import (
+    DIFFICULTY_POINTS,
+    SENSITIVE_ALERT_TYPES,
+    TIER_SCORE_MULTIPLIER,
+    assert_cohort_challenge_access,
+    compute_vulnerable_lines,
+    decode_tier_payload,
+    encode_tier_payload,
+    evaluate_attempt_payload,
+    format_defender_alert_message,
+    get_learner_cohort_moderator_id,
+    get_other_cohort_usernames,
+    is_alert_visible_to_moderator,
+    resolve_main_callable,
+    scope_challenges_for_actor,
+)
+from ..targets import resolve_target_adapter
+from ..tutor_engine import (
+    compute_mastery_profile,
+    compute_tier_diffs,
+    diagnose_attempt,
+    diagnose_defense,
+    has_located_sink,
+    has_mystery_classified,
+    mark_mystery_classified,
+    mark_sink_located,
+    verify_sink_line,
+)
+
+router = APIRouter()
+
+
+def _fetch_sources(adapter, module_key: str) -> dict[str, str]:
+    fn = resolve_main_callable("fetch_all_dvwa_sources", _raw_fetch_all_dvwa_sources)
+    if fn is _raw_fetch_all_dvwa_sources:
+        return adapter.fetch_all_sources(module_key)
+    return fn(module_key)
+
+
+def _run_attack(adapter, challenge, payload: str, level: str, overrides: dict):
+    fn = resolve_main_callable("verify_attack", _raw_verify_attack)
+    if fn is _raw_verify_attack:
+        return adapter.verify_attack(challenge, payload, level=level, request_overrides=overrides)
+    return fn(challenge, payload, target_security_level=level, request_overrides=overrides)
+
+
+def _run_defense(adapter, challenge, security_level_applied: str, cohort_payloads: list[str]):
+    fn = resolve_main_callable("verify_defense", _raw_verify_defense)
+    if fn is _raw_verify_defense:
+        return adapter.verify_defense(challenge, security_level_applied, cohort_payloads=cohort_payloads)
+    return fn(challenge, security_level_applied, cohort_payloads=cohort_payloads)
+
+
+@router.get("/api/tracks", tags=["Challenges"])
+def list_learning_tracks(
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return the 4 structured OWASP learning tracks with cohort-scoped challenges."""
+    authorize(current_user, Action.TRACKS_READ, request)
+    challenges = scope_challenges_for_actor(db.query(Challenge), db, current_user).order_by(Challenge.challenge_id.asc()).all()
+    by_module: dict[str, ChallengeResponse] = {}
+    for ch in challenges:
+        adapter = resolve_target_adapter(ch.dvwa_page_ref)
+        mod = adapter.resolve_module(ch.dvwa_page_ref)
+        if mod and mod not in by_module:
+            ch_resp = ChallengeResponse.model_validate(ch)
+            if current_user.role == "attacker":
+                ch_resp.reference_payload = None
+            by_module[mod] = ch_resp
+    result = []
+    for tr in LEARNING_TRACKS:
+        items = [by_module[m] for m in tr["modules"] if m in by_module]
+        result.append(
+            {
+                "track_id": tr["track_id"],
+                "track_order": tr["track_order"],
+                "title": tr["title"],
+                "subtitle": tr["subtitle"],
+                "modules": tr["modules"],
+                "challenges": items,
+            }
+        )
+    return result
+
+
+@router.get("/api/challenges", response_model=List[ChallengeResponse], tags=["Challenges"])
+def list_challenges(
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List available cohort-scoped challenges ordered by ID, redacting reference payloads for attackers."""
+    authorize(current_user, Action.CHALLENGE_READ, request)
+    challenges = scope_challenges_for_actor(db.query(Challenge), db, current_user).order_by(Challenge.challenge_id.asc()).all()
+    results = []
+    for ch in challenges:
+        ch_resp = ChallengeResponse.model_validate(ch)
+        if current_user.role == "attacker":
+            ch_resp.reference_payload = None
+        results.append(ch_resp)
+    return results
+
+
+@router.get("/api/challenges/{challenge_id}/source", response_model=ChallengeSourceResponse, tags=["Challenges"])
+def get_challenge_source(
+    challenge_id: int,
+    request: Request,
+    mystery: bool = Query(default=False),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return server-gated target handler source, tier diffs, progressive Socratic hints, and unspoiled patch quiz."""
+    authorize(current_user, Action.CHALLENGE_READ, request)
+    challenge = db.query(Challenge).filter(Challenge.challenge_id == challenge_id).first()
+    if not challenge:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found")
+    assert_cohort_challenge_access(challenge, current_user, request, db)
+
+    adapter = resolve_target_adapter(challenge.dvwa_page_ref)
+    module_key = adapter.resolve_module(challenge.dvwa_page_ref)
+    sources_by_tier = _fetch_sources(adapter, module_key) if module_key else {}
+    vulnerable_code = sources_by_tier.get("low")
+    source_available = bool(module_key and sources_by_tier)
+    guide_meta = get_public_guide(module_key)
+    raw_vulnerable_lines = compute_vulnerable_lines(vulnerable_code, guide_meta.get("sink_pattern"))
+
+    solved_tiers: List[str] = []
+    verified_flag = False
+    unlocked_hint_tier = 3
+    include_debrief = True
+    sink_located = True
+    mystery_classified = True
+
+    if current_user.role == "attacker":
+        rows = (
+            db.query(Attempt.status, Attempt.payload_used)
+            .filter(
+                Attempt.attacker_id == current_user.id,
+                Attempt.challenge_id == challenge_id,
+            )
+            .all()
+        )
+        seen_tiers: List[str] = []
+        failed_count = 0
+        for row_status, row_payload in rows:
+            if row_status == "success":
+                tier, _ = decode_tier_payload(row_payload)
+                if tier not in seen_tiers:
+                    seen_tiers.append(tier)
+            else:
+                failed_count += 1
+        solved_tiers = seen_tiers
+        solved_any = len(solved_tiers) > 0
+        include_debrief = solved_any
+        unlocked_hint_tier = 3 if solved_any else min(3, 1 + (1 if failed_count >= 1 else 0) + (1 if failed_count >= 2 else 0))
+        sink_located = solved_any or has_located_sink("attacker", current_user.id, challenge_id)
+        mystery_classified = solved_any or has_mystery_classified("attacker", current_user.id, challenge_id)
+    elif current_user.role == "defender":
+        def_rows = (
+            db.query(Defense.verified)
+            .filter(
+                Defense.defender_id == current_user.id,
+                Defense.challenge_id == challenge_id,
+            )
+            .all()
+        )
+        verified_flag = any(bool(r[0]) for r in def_rows)
+        failed_count = sum(1 for (v,) in def_rows if not v)
+        include_debrief = verified_flag
+        unlocked_hint_tier = 3 if verified_flag else min(3, 1 + (1 if failed_count >= 1 else 0) + (1 if failed_count >= 2 else 0))
+        sink_located = verified_flag or has_located_sink("defender", current_user.id, challenge_id)
+        mystery_classified = verified_flag or has_mystery_classified("defender", current_user.id, challenge_id)
+
+    hide_impossible = (
+        (current_user.role == "attacker" and not solved_tiers)
+        or (current_user.role == "defender" and not verified_flag)
+    )
+    visible_sources = dict(sources_by_tier)
+    if hide_impossible:
+        visible_sources.pop("impossible", None)
+
+    hardened_code = visible_sources.get("impossible")
+    tier_diffs = compute_tier_diffs(visible_sources)
+    active_mystery = bool(mystery) and not mystery_classified
+    guide = get_public_guide(
+        module_key,
+        unlocked_hint_tier=unlocked_hint_tier,
+        include_debrief=include_debrief,
+        mystery_mode=active_mystery,
+    )
+
+    return ChallengeSourceResponse(
+        challenge_id=challenge.challenge_id,
+        module_key=None if active_mystery else module_key,
+        source_available=source_available,
+        vulnerable_code=vulnerable_code,
+        hardened_code=hardened_code,
+        sources_by_tier=visible_sources,
+        sink_pattern=guide.get("sink_pattern") if sink_located else None,
+        vulnerable_lines=raw_vulnerable_lines if sink_located else [],
+        sink_located=sink_located,
+        track_id=guide.get("track_id", ""),
+        track_title=guide.get("track_title", ""),
+        track_order=int(guide.get("track_order") or 0),
+        stage_guides={} if active_mystery else guide.get("stage_guides", {}),
+        incident_brief=guide.get("incident_brief", {}),
+        owasp_category=guide["owasp_category"],
+        cwe_id=guide.get("cwe_id"),
+        cwe_label=guide.get("cwe_label"),
+        hints=guide["hints"],
+        unlocked_hint_tier=int(guide.get("unlocked_hint_tier") or 1),
+        total_hint_tiers=int(guide.get("total_hint_tiers") or 3),
+        tier_diffs=tier_diffs,
+        debrief=guide["debrief"],
+        patch_quiz=guide["patch_quiz"],
+        cwe_options=guide.get("cwe_options", []),
+        mystery_mode=bool(mystery),
+        mystery_classified=mystery_classified,
+        solved_tiers=solved_tiers,
+        verified=verified_flag,
+    )
+
+
+@router.post("/api/challenges/{challenge_id}/locate-sink", response_model=LocateSinkResponse, tags=["Challenges"])
+def locate_challenge_sink(
+    challenge_id: int,
+    body: LocateSinkRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Verify learner click on the vulnerable PHP source line without spoiling lines on wrong guesses."""
+    authorize(current_user, Action.CHALLENGE_READ, request)
+    check_rate_limit("locate_sink_user", f"{current_user.role}:{current_user.id}", limit=25, window_seconds=60)
+    challenge = db.query(Challenge).filter(Challenge.challenge_id == challenge_id).first()
+    if not challenge:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found")
+    assert_cohort_challenge_access(challenge, current_user, request, db)
+
+    adapter = resolve_target_adapter(challenge.dvwa_page_ref)
+    module_key = adapter.resolve_module(challenge.dvwa_page_ref)
+    sources_by_tier = _fetch_sources(adapter, module_key) if module_key else {}
+    low_code = sources_by_tier.get("low")
+    guide_meta = get_public_guide(module_key)
+    vuln_lines = compute_vulnerable_lines(low_code, guide_meta.get("sink_pattern"))
+
+    correct, feedback = verify_sink_line(body.line_number, vuln_lines)
+    if correct:
+        mark_sink_located(current_user.role, current_user.id, challenge_id, body.line_number)
+    return LocateSinkResponse(
+        correct=correct,
+        sink_located=correct or has_located_sink(current_user.role, current_user.id, challenge_id),
+        feedback=feedback,
+        vulnerable_lines=vuln_lines if correct else [],
+        sink_pattern=guide_meta.get("sink_pattern") if correct else None,
+    )
+
+
+@router.post("/api/challenges/{challenge_id}/probe", response_model=ProbeResponse, tags=["Attacker"])
+def probe_challenge(
+    challenge_id: int,
+    probe_in: ProbeRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Run a non-scoring HTTP Workbench recon probe against the live range without recording Attempt rows."""
+    authorize(current_user, Action.ATTEMPT_SUBMIT, request)
+    check_rate_limit("probes_user", f"{current_user.role}:{current_user.id}", limit=30, window_seconds=60)
+
+    challenge = db.query(Challenge).filter(Challenge.challenge_id == challenge_id).first()
+    if not challenge:
+        raise HTTPException(status_code=404, detail="Challenge not found")
+    assert_cohort_challenge_access(challenge, current_user, request, db)
+
+    req_level = (probe_in.target_security_level or "low").strip().lower()
+    if req_level not in {"low", "medium", "high"}:
+        req_level = "low"
+
+    overrides = {
+        "probe_only": True,
+        "method": probe_in.method,
+        "headers": probe_in.headers,
+        "cookies": probe_in.cookies,
+        "filename": probe_in.filename,
+        "mime_type": probe_in.mime_type,
+        "file_header": probe_in.file_header,
+    }
+    adapter = resolve_target_adapter(challenge.dvwa_page_ref)
+    module_key = adapter.resolve_module(challenge.dvwa_page_ref)
+    db.rollback()
+    with adapter.acquire_slot(f"{current_user.role}:{current_user.id}"):
+        dvwa_res = _run_attack(adapter, challenge, probe_in.payload_used, req_level, overrides)
+
+    if dvwa_res is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live DVWA target container is unreachable — cannot execute HTTP probe.",
+        )
+
+    diagnostic = diagnose_attempt(
+        module_key,
+        req_level,
+        probe_in.payload_used,
+        dvwa_res.wire_trace,
+        dvwa_res.evidence,
+    )
+    return ProbeResponse(
+        challenge_id=challenge_id,
+        target_security_level=req_level,
+        dvwa_http_status=dvwa_res.http_status,
+        verification_mode=dvwa_res.verification_mode,
+        evidence=dvwa_res.evidence,
+        wire_trace=dvwa_res.wire_trace,
+        diagnostic=diagnostic,
+    )
+
+
+@router.post("/api/challenges/{challenge_id}/classify-mystery", response_model=MysteryClassifyResponse, tags=["Challenges"])
+def classify_mystery_challenge(
+    challenge_id: int,
+    body: MysteryClassifyRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Grade learner's CWE identification in Mystery Mode without leaking answers on wrong guess."""
+    authorize(current_user, Action.CHALLENGE_READ, request)
+    check_rate_limit("classify_mystery_user", f"{current_user.role}:{current_user.id}", limit=12, window_seconds=60)
+    challenge = db.query(Challenge).filter(Challenge.challenge_id == challenge_id).first()
+    if not challenge:
+        raise HTTPException(status_code=404, detail="Challenge not found")
+    assert_cohort_challenge_access(challenge, current_user, request, db)
+
+    adapter = resolve_target_adapter(challenge.dvwa_page_ref)
+    module_key = adapter.resolve_module(challenge.dvwa_page_ref)
+    correct, feedback = grade_mystery_cwe(module_key, body.cwe_id)
+    if correct:
+        mark_mystery_classified(current_user.role, current_user.id, challenge_id)
+    guide = get_public_guide(module_key, mystery_mode=False)
+    classified = correct or has_mystery_classified(current_user.role, current_user.id, challenge_id)
+    return MysteryClassifyResponse(
+        correct=correct,
+        mystery_classified=classified,
+        feedback=feedback,
+        cwe_id=guide.get("cwe_id") if classified else None,
+        cwe_label=guide.get("cwe_label") if classified else None,
+        owasp_category=guide.get("owasp_category") if classified else None,
+    )
+
+
+@router.get("/api/attempts", response_model=List[AttemptResponse], tags=["Attacker"])
+def list_attempts(
+    request: Request,
+    attacker_id: Optional[int] = None,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List exploit attempts newest-first, enforcing centralized RBAC/ABAC/ReBAC ownership."""
+    authorize(current_user, Action.ATTEMPT_READ, request, owner_id=attacker_id)
+    effective_attacker_id = current_user.id if current_user.role == "attacker" else attacker_id
+
+    if current_user.role == "moderator" and effective_attacker_id is not None:
+        target_attacker = db.query(Attacker).filter(Attacker.attacker_id == effective_attacker_id).first()
+        if target_attacker is not None:
+            authorize(current_user, Action.ATTEMPT_READ, request, resource=target_attacker)
+
+    q = db.query(Attempt, Challenge.title).join(Challenge, Attempt.challenge_id == Challenge.challenge_id)
+    if current_user.role == "moderator":
+        q = q.join(Attacker, Attempt.attacker_id == Attacker.attacker_id).filter(
+            (Attacker.moderator_id == current_user.id) | (Attacker.moderator_id.is_(None))
+        )
+    if effective_attacker_id is not None:
+        q = q.filter(Attempt.attacker_id == effective_attacker_id)
+    rows = q.order_by(Attempt.timestamp.desc(), Attempt.attempt_id.desc()).all()
+    results = []
+    for attempt, ch_title in rows:
+        target_level, clean_payload = decode_tier_payload(attempt.payload_used)
+        results.append(
+            AttemptResponse(
+                attempt_id=attempt.attempt_id,
+                attacker_id=attempt.attacker_id,
+                challenge_id=attempt.challenge_id,
+                challenge_title=ch_title,
+                payload_used=clean_payload,
+                status=attempt.status,
+                timestamp=attempt.timestamp,
+                score_earned=attempt.score_earned,
+                target_security_level=target_level,
+                dvwa_security_level=target_level,
+            )
+        )
+    return results
+
+
+@router.post("/api/attempts", response_model=AttemptResponse, status_code=status.HTTP_201_CREATED, tags=["Attacker"])
+def submit_attempt(
+    attempt_in: AttemptCreate,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Evaluate an exploit payload against the live range, prevent score farming, and log an Alert."""
+    authorize(current_user, Action.ATTEMPT_SUBMIT, request, owner_id=attempt_in.attacker_id)
+    check_rate_limit("attempts_user", f"attacker:{current_user.id}", limit=30, window_seconds=60)
+
+    challenge = db.query(Challenge).filter(Challenge.challenge_id == attempt_in.challenge_id).first()
+    if not challenge:
+        raise HTTPException(status_code=404, detail="Challenge not found")
+    assert_cohort_challenge_access(challenge, current_user, request, db)
+
+    attacker = db.query(Attacker).filter(Attacker.attacker_id == current_user.id).first()
+    if not attacker:
+        raise HTTPException(status_code=404, detail="Attacker not found")
+
+    req_level = (attempt_in.target_security_level or "low").strip().lower()
+    if req_level not in {"low", "medium", "high"}:
+        req_level = "low"
+
+    overrides = {
+        "method": attempt_in.method,
+        "headers": attempt_in.headers,
+        "cookies": attempt_in.cookies,
+        "filename": attempt_in.filename,
+        "mime_type": attempt_in.mime_type,
+        "file_header": attempt_in.file_header,
+    }
+    adapter = resolve_target_adapter(challenge.dvwa_page_ref)
+    module_key = adapter.resolve_module(challenge.dvwa_page_ref)
+
+    db.rollback()
+    with adapter.acquire_slot(f"{current_user.role}:{current_user.id}"):
+        dvwa_result = _run_attack(adapter, challenge, attempt_in.payload_used, req_level, overrides)
+
+    wire_trace = None
+    if dvwa_result is not None:
+        is_success = dvwa_result.matched
+        verification_mode = dvwa_result.verification_mode
+        dvwa_http_status = dvwa_result.http_status
+        dvwa_security_level = dvwa_result.security_level
+        evidence = dvwa_result.evidence
+        wire_trace = dvwa_result.wire_trace
+    elif module_key is not None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live DVWA target container is unreachable — exploit verification requires a live target.",
+        )
+    else:
+        is_success = evaluate_attempt_payload(challenge, attempt_in.payload_used)
+        verification_mode = "heuristic_fallback"
+        dvwa_http_status = None
+        dvwa_security_level = req_level
+        evidence = (
+            f"Heuristic evaluation against custom reference vector "
+            f"({'matched' if is_success else 'not matched'})."
+        )
+
+    diagnostic = None
+    if not is_success:
+        diagnostic = diagnose_attempt(module_key, req_level, attempt_in.payload_used, wire_trace, evidence)
+
+    attempt_status = "success" if is_success else "failed"
+
+    attacker = (
+        db.query(Attacker)
+        .filter(Attacker.attacker_id == current_user.id)
+        .with_for_update()
+        .first()
+    )
+    if not attacker:
+        raise HTTPException(status_code=404, detail="Attacker not found")
+
+    challenge = db.query(Challenge).filter(Challenge.challenge_id == attempt_in.challenge_id).first()
+    if not challenge:
+        raise HTTPException(status_code=404, detail="Challenge not found")
+
+    base_points = DIFFICULTY_POINTS.get(challenge.difficulty.strip().lower(), 100)
+    multiplier = TIER_SCORE_MULTIPLIER.get(req_level, 1.0)
+
+    already_solved_tier = False
+    if is_success:
+        prior_successes = (
+            db.query(Attempt.payload_used)
+            .filter(
+                Attempt.attacker_id == current_user.id,
+                Attempt.challenge_id == challenge.challenge_id,
+                Attempt.status == "success",
+            )
+            .all()
+        )
+        for (prev_payload,) in prior_successes:
+            prev_tier, _ = decode_tier_payload(prev_payload)
+            if prev_tier == req_level:
+                already_solved_tier = True
+                break
+
+    score = 0 if (not is_success or already_solved_tier) else int(round(base_points * multiplier))
+
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    stored_payload = encode_tier_payload(attempt_in.payload_used, req_level)
+    attempt = Attempt(
+        attacker_id=current_user.id,
+        challenge_id=attempt_in.challenge_id,
+        payload_used=stored_payload,
+        status=attempt_status,
+        timestamp=now,
+        score_earned=score,
+    )
+    db.add(attempt)
+
+    alert = Alert(
+        challenge_id=challenge.challenge_id,
+        alert_type="EXPLOIT_ATTEMPT",
+        message=f"Attacker '{attacker.username}' launched {req_level} payload on '{challenge.title}' (Status: {attempt_status})",
+        timestamp=now,
+    )
+    db.add(alert)
+    db.commit()
+    db.refresh(attempt)
+
+    return AttemptResponse(
+        attempt_id=attempt.attempt_id,
+        attacker_id=attempt.attacker_id,
+        challenge_id=attempt.challenge_id,
+        challenge_title=challenge.title,
+        payload_used=attempt_in.payload_used,
+        status=attempt.status,
+        timestamp=attempt.timestamp,
+        score_earned=attempt.score_earned,
+        target_security_level=req_level,
+        verification_mode=verification_mode,
+        dvwa_http_status=dvwa_http_status,
+        dvwa_security_level=dvwa_security_level,
+        evidence=evidence,
+        wire_trace=wire_trace,
+        diagnostic=diagnostic,
+    )
+
+
+@router.get("/api/defenses", response_model=List[DefenseResponse], tags=["Defender"])
+def list_defenses(
+    request: Request,
+    defender_id: Optional[int] = None,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List defense submissions newest-first, enforcing centralized RBAC/ABAC/ReBAC ownership."""
+    authorize(current_user, Action.DEFENSE_READ, request, owner_id=defender_id)
+    effective_defender_id = current_user.id if current_user.role == "defender" else defender_id
+
+    if current_user.role == "moderator" and effective_defender_id is not None:
+        target_defender = db.query(Defender).filter(Defender.defender_id == effective_defender_id).first()
+        if target_defender is not None:
+            authorize(current_user, Action.DEFENSE_READ, request, resource=target_defender)
+
+    q = db.query(Defense, Challenge.title).join(Challenge, Defense.challenge_id == Challenge.challenge_id)
+    if current_user.role == "moderator":
+        q = q.join(Defender, Defense.defender_id == Defender.defender_id).filter(
+            (Defender.moderator_id == current_user.id) | (Defender.moderator_id.is_(None))
+        )
+    if effective_defender_id is not None:
+        q = q.filter(Defense.defender_id == effective_defender_id)
+    rows = q.order_by(Defense.timestamp.desc(), Defense.defense_id.desc()).all()
+    return [
+        DefenseResponse(
+            defense_id=defense.defense_id,
+            defender_id=defense.defender_id,
+            challenge_id=defense.challenge_id,
+            challenge_title=ch_title,
+            security_level_applied=defense.security_level_applied,
+            verified=defense.verified,
+            timestamp=defense.timestamp,
+            score_earned=defense.score_earned,
+        )
+        for defense, ch_title in rows
+    ]
+
+
+@router.post("/api/defenses", response_model=DefenseResponse, status_code=status.HTTP_201_CREATED, tags=["Defender"])
+def submit_defense(
+    defense_in: DefenseCreate,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Apply a security level remediation, verify via live before/after target replay, grade patch choice, and log an Alert."""
+    authorize(current_user, Action.DEFENSE_VERIFY, request, owner_id=defense_in.defender_id)
+    check_rate_limit("defenses_user", f"defender:{current_user.id}", limit=30, window_seconds=60)
+
+    challenge = db.query(Challenge).filter(Challenge.challenge_id == defense_in.challenge_id).first()
+    if not challenge:
+        raise HTTPException(status_code=404, detail="Challenge not found")
+    assert_cohort_challenge_access(challenge, current_user, request, db)
+
+    defender = db.query(Defender).filter(Defender.defender_id == current_user.id).first()
+    if not defender:
+        raise HTTPException(status_code=404, detail="Defender not found")
+
+    adapter = resolve_target_adapter(challenge.dvwa_page_ref)
+    module_key = adapter.resolve_module(challenge.dvwa_page_ref)
+    guide_meta = get_public_guide(module_key)
+
+    locate_ok = has_located_sink("defender", current_user.id, challenge.challenge_id)
+    if not locate_ok and defense_in.located_line is not None and module_key is not None:
+        sources_map = _fetch_sources(adapter, module_key)
+        vuln_lines = compute_vulnerable_lines(sources_map.get("low"), guide_meta.get("sink_pattern"))
+        line_ok, _ = verify_sink_line(defense_in.located_line, vuln_lines)
+        if line_ok:
+            mark_sink_located("defender", current_user.id, challenge.challenge_id, defense_in.located_line)
+            locate_ok = True
+
+    prior_verified_check = (
+        db.query(Defense.defense_id)
+        .filter(
+            Defense.defender_id == current_user.id,
+            Defense.challenge_id == challenge.challenge_id,
+            Defense.verified.is_(True),
+        )
+        .first()
+    )
+    if prior_verified_check is not None:
+        locate_ok = True
+
+    defender_scope_row = (
+        db.query(Defender.moderator_id)
+        .filter(Defender.defender_id == current_user.id)
+        .first()
+    )
+    defender_mod_id = defender_scope_row[0] if defender_scope_row else None
+
+    cohort_q = (
+        db.query(Attempt.payload_used)
+        .join(Attacker, Attempt.attacker_id == Attacker.attacker_id)
+        .filter(
+            Attempt.challenge_id == challenge.challenge_id,
+            Attempt.status == "success",
+        )
+    )
+    if defender_mod_id is not None:
+        cohort_q = cohort_q.filter(
+            (Attacker.moderator_id == defender_mod_id) | (Attacker.moderator_id.is_(None))
+        )
+    else:
+        cohort_q = cohort_q.filter(Attacker.moderator_id.is_(None))
+    cohort_rows = (
+        cohort_q.order_by(Attempt.timestamp.desc(), Attempt.attempt_id.desc())
+        .limit(8)
+        .all()
+    )
+    cohort_payloads = [decode_tier_payload(raw_p)[1] for (raw_p,) in cohort_rows]
+
+    db.rollback()
+    with adapter.acquire_slot(f"{current_user.role}:{current_user.id}"):
+        after_res, baseline_before, replay_matrix = _run_defense(
+            adapter,
+            challenge,
+            defense_in.security_level_applied,
+            cohort_payloads,
+        )
+
+    wire_trace = None
+    if after_res is not None:
+        replay_blocked = not after_res.matched
+        verification_mode = after_res.verification_mode
+        dvwa_http_status = after_res.http_status
+        dvwa_security_level = after_res.security_level
+        evidence = after_res.evidence
+        wire_trace = after_res.wire_trace
+    elif module_key is not None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live DVWA target container is unreachable — defense verification requires a live target.",
+        )
+    else:
+        replay_blocked = defense_in.security_level_applied in {"high", "impossible"}
+        verification_mode = "heuristic_fallback"
+        dvwa_http_status = None
+        dvwa_security_level = defense_in.security_level_applied
+        evidence = (
+            f"Heuristic evaluation: security tier '{defense_in.security_level_applied}' "
+            f"{'blocks' if replay_blocked else 'does not block'} the custom reference vector."
+        )
+        baseline_before = {
+            "exploited": True,
+            "http_status": None,
+            "evidence": "Custom baseline: reference vector succeeds on low tier.",
+        }
+        replay_matrix = [
+            {
+                "id": "custom_ref",
+                "label": "Custom Challenge Vector",
+                "exploited": not replay_blocked,
+                "http_status": None,
+                "evidence": evidence,
+            }
+        ]
+
+    if defense_in.patch_option_id:
+        patch_correct, patch_feedback = grade_patch_choice(module_key, defense_in.patch_option_id)
+        patch_is_copilot_trap = is_ai_copilot_trap(module_key, defense_in.patch_option_id)
+    else:
+        patch_correct = False
+        patch_feedback = "Mandatory root-cause patch audit required: choose the fix option that removes the vulnerable sink."
+        patch_is_copilot_trap = False
+
+    verified = bool(locate_ok) and bool(patch_correct) and bool(replay_blocked)
+    diagnostic = diagnose_defense(
+        module_key,
+        defense_in.security_level_applied,
+        replay_matrix,
+        patch_correct,
+        locate_ok,
+    )
+
+    defender = (
+        db.query(Defender)
+        .filter(Defender.defender_id == current_user.id)
+        .with_for_update()
+        .first()
+    )
+    if not defender:
+        raise HTTPException(status_code=404, detail="Defender not found")
+
+    challenge = db.query(Challenge).filter(Challenge.challenge_id == defense_in.challenge_id).first()
+    if not challenge:
+        raise HTTPException(status_code=404, detail="Challenge not found")
+
+    prior_verified = (
+        db.query(Defense.defense_id)
+        .filter(
+            Defense.defender_id == current_user.id,
+            Defense.challenge_id == challenge.challenge_id,
+            Defense.verified.is_(True),
+        )
+        .first()
+    )
+    prior_any = (
+        db.query(Defense.defense_id)
+        .filter(
+            Defense.defender_id == current_user.id,
+            Defense.challenge_id == challenge.challenge_id,
+        )
+        .first()
+    )
+    if verified:
+        score = 0 if prior_verified else 150
+    else:
+        score = 0 if prior_any else 25
+
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    defense = Defense(
+        defender_id=current_user.id,
+        challenge_id=defense_in.challenge_id,
+        security_level_applied=defense_in.security_level_applied,
+        verified=verified,
+        timestamp=now,
+        score_earned=score,
+    )
+    db.add(defense)
+
+    alert = Alert(
+        challenge_id=challenge.challenge_id,
+        alert_type="DEFENSE_APPLIED",
+        message=(
+            f"Defender '{defender.username}' applied {defense_in.security_level_applied} "
+            f"security to '{challenge.title}' (Verified: {verified})"
+        ),
+        timestamp=now,
+    )
+    db.add(alert)
+    db.commit()
+    db.refresh(defense)
+
+    return DefenseResponse(
+        defense_id=defense.defense_id,
+        defender_id=defense.defender_id,
+        challenge_id=defense.challenge_id,
+        challenge_title=challenge.title,
+        security_level_applied=defense.security_level_applied,
+        verified=defense.verified,
+        timestamp=defense.timestamp,
+        score_earned=defense.score_earned,
+        verification_mode=verification_mode,
+        dvwa_http_status=dvwa_http_status,
+        dvwa_security_level=dvwa_security_level,
+        evidence=evidence,
+        baseline_before=baseline_before,
+        replay_matrix=replay_matrix,
+        sink_located=locate_ok,
+        patch_correct=patch_correct,
+        patch_feedback=patch_feedback,
+        patch_is_copilot_trap=patch_is_copilot_trap,
+        wire_trace=wire_trace,
+        diagnostic=diagnostic,
+    )
+
+
+@router.get("/api/alerts", response_model=List[AlertResponse], tags=["Alerts"])
+def list_alerts(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=1000),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List recent security alerts scoped by role, cohort ReBAC, and SOC anonymization for learners."""
+    authorize(current_user, Action.ALERT_READ, request)
+    if current_user.role == "admin":
+        return db.query(Alert).order_by(Alert.timestamp.desc(), Alert.alert_id.desc()).limit(limit).all()
+    if current_user.role == "defender":
+        defender_mod_id = get_learner_cohort_moderator_id(db, current_user)
+        q = (
+            db.query(Alert, Challenge.title)
+            .join(Challenge, Alert.challenge_id == Challenge.challenge_id)
+            .filter(
+                Alert.challenge_id.isnot(None),
+                ~Alert.alert_type.in_(SENSITIVE_ALERT_TYPES),
+            )
+        )
+        if defender_mod_id is not None:
+            q = q.filter((Challenge.moderator_id == defender_mod_id) | (Challenge.moderator_id.is_(None)))
+        else:
+            q = q.filter(Challenge.moderator_id.is_(None))
+        rows = q.order_by(Alert.timestamp.desc(), Alert.alert_id.desc()).limit(limit).all()
+        return [
+            AlertResponse(
+                alert_id=alert.alert_id,
+                challenge_id=alert.challenge_id,
+                alert_type=alert.alert_type,
+                message=format_defender_alert_message(alert, ch_title, current_user.username),
+                timestamp=alert.timestamp,
+            )
+            for alert, ch_title in rows
+        ]
+    other_cohort_usernames = get_other_cohort_usernames(db, current_user.id)
+    rows = (
+        db.query(Alert)
+        .join(Challenge, Alert.challenge_id == Challenge.challenge_id)
+        .filter(
+            Alert.challenge_id.isnot(None),
+            ~Alert.alert_type.in_(SENSITIVE_ALERT_TYPES),
+            (Challenge.moderator_id == current_user.id) | (Challenge.moderator_id.is_(None)),
+        )
+        .order_by(Alert.timestamp.desc(), Alert.alert_id.desc())
+        .all()
+    )
+    return [a for a in rows if is_alert_visible_to_moderator(a, other_cohort_usernames)][:limit]
+
+
+@router.get("/api/mastery", tags=["Challenges"])
+def get_learner_mastery(
+    request: Request,
+    module_key: Optional[str] = Query(default=None),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return derived Mastery Belt, OWASP Trust Score (0-100), track mastery, and an active-recall drill."""
+    authorize(current_user, Action.TRACKS_READ, request)
+    challenges = scope_challenges_for_actor(db.query(Challenge), db, current_user).order_by(Challenge.challenge_id.asc()).all()
+
+    by_module: dict[str, int] = {}
+    for ch in challenges:
+        adapter = resolve_target_adapter(ch.dvwa_page_ref)
+        mod = adapter.resolve_module(ch.dvwa_page_ref)
+        if mod and mod not in by_module:
+            by_module[mod] = ch.challenge_id
+
+    solved_ids: set[int] = set()
+    total_submissions = 0
+    failed_submissions = 0
+
+    if current_user.role == "attacker":
+        rows = (
+            db.query(Attempt.challenge_id, Attempt.status)
+            .filter(Attempt.attacker_id == current_user.id)
+            .all()
+        )
+        total_submissions = len(rows)
+        for cid, st in rows:
+            if st == "success":
+                solved_ids.add(cid)
+            else:
+                failed_submissions += 1
+    elif current_user.role == "defender":
+        rows = (
+            db.query(Defense.challenge_id, Defense.verified)
+            .filter(Defense.defender_id == current_user.id)
+            .all()
+        )
+        total_submissions = len(rows)
+        for cid, ver in rows:
+            if ver:
+                solved_ids.add(cid)
+            else:
+                failed_submissions += 1
+
+    track_progress = []
+    solved_modules: List[str] = []
+    for tr in LEARNING_TRACKS:
+        mods = [m for m in tr["modules"] if m in by_module]
+        completed = 0
+        for m in mods:
+            if by_module[m] in solved_ids:
+                completed += 1
+                solved_modules.append(m)
+        track_progress.append(
+            {
+                "track_id": tr["track_id"],
+                "title": tr["title"],
+                "completed": completed,
+                "total": len(mods),
+            }
+        )
+
+    profile = compute_mastery_profile(
+        role=current_user.role,
+        total_challenges=len(by_module) or len(challenges),
+        solved_ids=solved_ids,
+        track_progress=track_progress,
+        total_attempts=total_submissions,
+        failed_attempts=failed_submissions,
+    )
+
+    drill_mod = (module_key or "").strip().lower()
+    if not drill_mod:
+        drill_mod = solved_modules[-1] if solved_modules else (next(iter(by_module.keys()), "sqli"))
+    profile["track_progress"] = track_progress
+    profile["recall_drill"] = get_public_recall_drill(drill_mod)
+    return profile
+
+
+@router.post("/api/mastery/recall-check", response_model=RecallCheckResponse, tags=["Challenges"])
+def submit_recall_check(
+    body: RecallCheckRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Grade a 60-second active-recall Vulnerable vs Safe judgment drill."""
+    authorize(current_user, Action.TRACKS_READ, request)
+    check_rate_limit("recall_check_user", f"{current_user.role}:{current_user.id}", limit=20, window_seconds=60)
+    correct, cwe_label, explanation = grade_recall_drill(body.module_key, body.answer_vulnerable)
+    return RecallCheckResponse(
+        correct=correct,
+        cwe_label=cwe_label,
+        explanation=explanation,
+    )

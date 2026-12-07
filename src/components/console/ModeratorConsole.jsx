@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import {
   ArrowsClockwise,
   Bell,
@@ -17,7 +18,20 @@ import {
   UserCircle,
   Warning,
 } from '@phosphor-icons/react';
-import { apiFetch, downloadAuthenticatedCsv, exportActivityCsvUrl } from '../../utils/api';
+import { apiFetch } from '../../shared/api/client';
+import { downloadAuthenticatedCsv, exportActivityCsvUrl } from '../../ops/api/opsApi';
+import {
+  formatUtcTimeShort,
+  formatUtcTimestamp,
+  getInitials,
+  utf8ByteLength,
+} from '../../shared/utils/formatters';
+import {
+  classifyOpsPath,
+  getOpsDocumentTitle,
+  moderatorPathForTab,
+} from '../../utils/opsRoutes';
+import { RouteFeedback } from '../ui/RouteFeedback';
 import {
   AlertBanner,
   Badge,
@@ -78,8 +92,8 @@ const TEAM_CONFIG = {
     singular: 'Attacker',
     plural: 'Red Team',
     accent: 'crimson',
-    accentHex: '#C81E1E',
-    barClass: 'bg-[#C81E1E]',
+    accentHex: '#D92D20',
+    barClass: 'bg-[#D92D20]',
     badgeVariant: 'red',
     placeholderEmail: 'attacker@cyberforge.dev',
     placeholderUser: 'red_operator_01',
@@ -99,8 +113,8 @@ const TEAM_CONFIG = {
     singular: 'Defender',
     plural: 'Blue Team',
     accent: 'cobalt',
-    accentHex: '#1D4ED8',
-    barClass: 'bg-[#1D4ED8]',
+    accentHex: '#1E40AF',
+    barClass: 'bg-[#1E40AF]',
     badgeVariant: 'blue',
     placeholderEmail: 'defender@cyberforge.dev',
     placeholderUser: 'blue_guardian_01',
@@ -114,42 +128,15 @@ const TEAM_CONFIG = {
   },
 };
 
-function formatUtcTimestamp(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
-}
-
-function formatUtcTimeShort(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toISOString().slice(11, 19) + ' UTC';
-}
-
-function getInitials(name) {
-  const clean = (name || 'OP').trim();
-  const parts = clean.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return clean.slice(0, 2).toUpperCase();
-}
-
-function utf8ByteLength(str) {
-  return new TextEncoder().encode(str).length;
-}
-
 function getKindMeta(kind) {
   if (kind === 'alert') {
     return { label: 'Alert', variant: 'amber', color: '#B45309' };
   }
   if (kind === 'attempt') {
-    return { label: 'Attempt', variant: 'red', color: '#C81E1E' };
+    return { label: 'Attempt', variant: 'red', color: '#D92D20' };
   }
   if (kind === 'defense') {
-    return { label: 'Defense', variant: 'blue', color: '#1D4ED8' };
+    return { label: 'Defense', variant: 'blue', color: '#1E40AF' };
   }
   return { label: kind || 'Event', variant: 'neutral', color: '#4B5260' };
 }
@@ -169,12 +156,35 @@ function getStatusVariant(status) {
 }
 
 export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
-  const [activeTab, setActiveTab] = useState('overview');
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const routeInfo = useMemo(
+    () => classifyOpsPath(location.pathname, 'moderator'),
+    [location.pathname]
+  );
+  const activeTab = routeInfo.tab;
+
+  useEffect(() => {
+    document.title = getOpsDocumentTitle(location.pathname, 'moderator');
+  }, [location.pathname]);
+
+  const setActiveTab = useCallback(
+    (nextTab) => {
+      const targetPath = moderatorPathForTab(nextTab);
+      if (location.pathname !== targetPath) {
+        navigate(targetPath);
+      }
+    },
+    [navigate, location.pathname]
+  );
+
   const [searchQuery, setSearchQuery] = useState('');
 
   const [challenges, setChallenges] = useState([]);
   const [attackers, setAttackers] = useState([]);
   const [defenders, setDefenders] = useState([]);
+  const [cohortReadiness, setCohortReadiness] = useState(null);
   const [loadingCore, setLoadingCore] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [coreError, setCoreError] = useState('');
@@ -238,15 +248,17 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
   }, []);
 
   const fetchCoreData = useCallback(async () => {
-    const [chRes, attRes, defRes] = await Promise.all([
+    const [chRes, attRes, defRes, readinessRes] = await Promise.all([
       apiFetch('/api/challenges'),
       apiFetch('/api/attackers'),
       apiFetch('/api/defenders'),
+      apiFetch('/api/moderator/cohort-readiness').catch(() => null),
     ]);
     return {
       challenges: Array.isArray(chRes) ? chRes : [],
       attackers: Array.isArray(attRes) ? attRes : [],
       defenders: Array.isArray(defRes) ? defRes : [],
+      cohortReadiness: readinessRes && Array.isArray(readinessRes.challenges) ? readinessRes : null,
     };
   }, []);
 
@@ -274,6 +286,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
         setChallenges(core.challenges);
         setAttackers(core.attackers);
         setDefenders(core.defenders);
+        setCohortReadiness(core.cohortReadiness);
         setActivity(Array.isArray(activityItems) ? activityItems : []);
         setCoreError('');
         setActivityError('');
@@ -304,6 +317,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
         setChallenges(core.challenges);
         setAttackers(core.attackers);
         setDefenders(core.defenders);
+        setCohortReadiness(core.cohortReadiness);
         setCoreError('');
       } catch (err) {
         if (!cancelled) {
@@ -864,6 +878,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
       openEditOperator,
       triggerCsvExport,
       syncAll,
+      setActiveTab,
     ]
   );
 
@@ -933,15 +948,15 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
         id: 'attempt',
         label: 'Attempts',
         count: signalTotals.attempts,
-        color: '#C81E1E',
-        textClass: 'text-[#C81E1E]',
+        color: '#D92D20',
+        textClass: 'text-[#B42318]',
       },
       {
         id: 'defense',
         label: 'Defenses',
         count: signalTotals.defenses,
-        color: '#1D4ED8',
-        textClass: 'text-[#1D4ED8]',
+        color: '#1E40AF',
+        textClass: 'text-[#1E40AF]',
       },
     ];
 
@@ -1185,7 +1200,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                         <td className="py-2 px-4">
                           <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-md bg-[#EAE4D7] border border-[#111317]/15 flex items-center justify-center text-xs font-mono font-bold text-[#111317] shrink-0">
-                              {getInitials(acc.username)}
+                              {getInitials(acc.username, 'OP')}
                             </div>
                             <div className="min-w-0 flex items-center gap-2">
                               <span className="font-semibold text-[#111317] truncate">
@@ -1252,6 +1267,29 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
     activeTab === 'attackers' ||
     activeTab === 'defenders' ||
     activeTab === 'activity';
+
+  if (routeInfo.status !== 'ok') {
+    return (
+      <CommandDeckShell
+        user={user}
+        roleTheme="moderator"
+        roleLabel="RANGE OPERATIONS"
+        navItems={navItems}
+        activeTab=""
+        onTabChange={setActiveTab}
+        commandGroups={commandGroups}
+        onSignOut={onSignOut}
+      >
+        <RouteFeedback
+          code={routeInfo.status === 'forbidden' ? 403 : 404}
+          requestedPath={location.pathname}
+          primaryLabel="Return to Overview"
+          onPrimary={() => navigate(moderatorPathForTab('overview'), { replace: true })}
+        />
+        <TactileToast toasts={toasts} onDismiss={dismissToast} />
+      </CommandDeckShell>
+    );
+  }
 
   return (
     <CommandDeckShell
@@ -1328,9 +1366,9 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
             <SpotlightSurface accent="crimson" padding="px-4 py-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-[#4B5260]">Red Team</span>
-                <Sword className="w-4 h-4 text-[#C81E1E]" weight="bold" />
+                <Sword className="w-4 h-4 text-[#D92D20]" weight="bold" />
               </div>
-              <div className="font-display text-[36px] sm:text-[40px] font-extrabold text-[#C81E1E] leading-none mt-1">
+              <div className="font-display text-[36px] sm:text-[40px] font-extrabold text-[#B42318] leading-none mt-1">
                 <AnimatedTicker value={attackers.length} />
               </div>
               <div className="text-xs font-medium text-[#4B5260] mt-1 font-mono tabular-nums">
@@ -1341,9 +1379,9 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
             <SpotlightSurface accent="cobalt" padding="px-4 py-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-[#4B5260]">Blue Team</span>
-                <ShieldCheck className="w-4 h-4 text-[#1D4ED8]" weight="bold" />
+                <ShieldCheck className="w-4 h-4 text-[#1E40AF]" weight="bold" />
               </div>
-              <div className="font-display text-[36px] sm:text-[40px] font-extrabold text-[#1D4ED8] leading-none mt-1">
+              <div className="font-display text-[36px] sm:text-[40px] font-extrabold text-[#1E40AF] leading-none mt-1">
                 <AnimatedTicker value={defenders.length} />
               </div>
               <div className="text-xs font-medium text-[#4B5260] mt-1 font-mono tabular-nums">
@@ -1438,17 +1476,17 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                               <div className="space-y-1">
                                 <div className="h-2 w-full rounded-full bg-[#EAE4D7] overflow-hidden flex border border-[#111317]/10">
                                   <div
-                                    className="h-full bg-[#C81E1E]"
+                                    className="h-full bg-[#D92D20]"
                                     style={{ width: `${totalEvents > 0 ? Math.max(redPct, counts.attempts ? 8 : 0) : 0}%` }}
                                   />
                                   <div
-                                    className="h-full bg-[#1D4ED8]"
+                                    className="h-full bg-[#1E40AF]"
                                     style={{ width: `${totalEvents > 0 ? Math.max(bluePct, counts.defenses ? 8 : 0) : 0}%` }}
                                   />
                                 </div>
                                 <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#4B5260]">
-                                  <span className="text-[#C81E1E] font-semibold">{counts.attempts} red</span>
-                                  <span className="text-[#1D4ED8] font-semibold">{counts.defenses} blue</span>
+                                  <span className="text-[#B42318] font-semibold">{counts.attempts} red</span>
+                                  <span className="text-[#1E40AF] font-semibold">{counts.defenses} blue</span>
                                 </div>
                               </div>
                             </td>
@@ -1511,6 +1549,26 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                 </div>
 
                 {renderSignalDistributionSvg()}
+
+                {cohortReadiness && (() => {
+                  const rows = cohortReadiness.challenges || [];
+                  const medTraps = rows.reduce((sum, r) => sum + (r.medium_trap_failures || 0), 0);
+                  const covered = rows.filter((r) => (r.blue_verified || 0) > 0).length;
+                  const topGap = [...rows]
+                    .sort((a, b) => (b.red_solves - b.blue_verified) - (a.red_solves - a.blue_verified))[0];
+                  return (
+                    <div className="px-3 py-2 rounded-md bg-[#F3EFE6] border border-[#111317]/15 flex items-center justify-between gap-2 text-xs font-mono flex-wrap">
+                      <span className="font-semibold text-[#111317]">
+                        Cohort Readiness: {covered}/{rows.length} hardened · Med-Trap Fails: {medTraps}
+                      </span>
+                      {topGap && (
+                        <span className="text-[#B45309] truncate max-w-[200px]">
+                          Gap: {topGap.module_key || topGap.title} ({topGap.red_solves}R/{topGap.blue_verified}B)
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="pt-1">
                   <div className="flex items-center justify-between gap-2 mb-2">
@@ -2206,9 +2264,9 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
           </form>
 
           {challengeInspector.mode === 'edit' && confirmDeleteChallenge && (
-            <div className="p-3.5 rounded-lg bg-[#C81E1E]/[0.07] border border-[#C81E1E]/35 space-y-3">
+            <div className="p-3.5 rounded-lg bg-[#D92D20]/[0.07] border border-[#D92D20]/35 space-y-3">
               <div className="flex items-start gap-2 text-[13px] text-[#1C1F26] leading-relaxed">
-                <Warning className="w-4 h-4 text-[#C81E1E] shrink-0 mt-0.5" weight="bold" />
+                <Warning className="w-4 h-4 text-[#D92D20] shrink-0 mt-0.5" weight="bold" />
                 <span>
                   Permanent deletion removes this challenge and all linked attempts, defenses, and alerts.
                 </span>
@@ -2368,9 +2426,9 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
           </form>
 
           {operatorInspector.mode === 'edit' && confirmDeleteOperator && (
-            <div className="p-3.5 rounded-lg bg-[#C81E1E]/[0.07] border border-[#C81E1E]/35 space-y-3">
+            <div className="p-3.5 rounded-lg bg-[#D92D20]/[0.07] border border-[#D92D20]/35 space-y-3">
               <div className="flex items-start gap-2 text-[13px] text-[#1C1F26] leading-relaxed">
-                <Warning className="w-4 h-4 text-[#C81E1E] shrink-0 mt-0.5" weight="bold" />
+                <Warning className="w-4 h-4 text-[#D92D20] shrink-0 mt-0.5" weight="bold" />
                 <span>{activeTeamCfg.deleteNotice}</span>
               </div>
               <div className="flex items-center justify-end gap-2">

@@ -501,13 +501,13 @@ const TOAST_STYLE = {
     Icon: CheckCircle,
   },
   error: {
-    border: 'border-[#C81E1E]/45',
-    iconClass: 'text-[#C81E1E]',
+    border: 'border-[#D92D20]/45',
+    iconClass: 'text-[#D92D20]',
     Icon: WarningCircle,
   },
   info: {
-    border: 'border-[#1D4ED8]/40',
-    iconClass: 'text-[#1D4ED8]',
+    border: 'border-[#1E40AF]/40',
+    iconClass: 'text-[#1E40AF]',
     Icon: Info,
   },
 };
@@ -566,18 +566,18 @@ export function TactileToast({ toasts = [], onDismiss }) {
 const VERDICT_STAMP_META = {
   verified: {
     defaultLabel: 'EXPLOIT VERIFIED',
-    ink: '#C81E1E',
-    container: 'border-[#C81E1E] text-[#C81E1E] bg-[#FAF8F3]',
+    ink: '#D92D20',
+    container: 'border-[#D92D20] text-[#B42318] bg-[#FAF8F3]',
   },
   exploit: {
     defaultLabel: 'EXPLOIT VERIFIED',
-    ink: '#C81E1E',
-    container: 'border-[#C81E1E] text-[#C81E1E] bg-[#FAF8F3]',
+    ink: '#D92D20',
+    container: 'border-[#D92D20] text-[#B42318] bg-[#FAF8F3]',
   },
   breach: {
     defaultLabel: 'EXPLOIT VERIFIED',
-    ink: '#C81E1E',
-    container: 'border-[#C81E1E] text-[#C81E1E] bg-[#FAF8F3]',
+    ink: '#D92D20',
+    container: 'border-[#D92D20] text-[#B42318] bg-[#FAF8F3]',
   },
   patched: {
     defaultLabel: 'PATCH VERIFIED',
@@ -669,14 +669,14 @@ export function VerdictStamp({
 
 const PACKET_BEAM_ACCENT = {
   crimson: {
-    bar: 'bg-[#C81E1E]',
-    dot: 'bg-[#C81E1E]',
-    text: 'text-[#C81E1E]',
+    bar: 'bg-[#D92D20]',
+    dot: 'bg-[#D92D20]',
+    text: 'text-[#B42318]',
   },
   cobalt: {
-    bar: 'bg-[#1D4ED8]',
-    dot: 'bg-[#1D4ED8]',
-    text: 'text-[#1D4ED8]',
+    bar: 'bg-[#1E40AF]',
+    dot: 'bg-[#1E40AF]',
+    text: 'text-[#1E40AF]',
   },
   emerald: {
     bar: 'bg-[#047857]',

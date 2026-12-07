@@ -1,0 +1,219 @@
+# CyberForge Edge BFF Gateway (Public Plane :8080, Ops Governance Plane :8443)
+# Env-substituted at container start via Nginx 20-envsubst-on-templates.sh:
+#   - ${CYBERFORGE_PUBLIC_PLANE_SIG}
+#   - ${CYBERFORGE_OPS_PLANE_SIG}
+
+server_tokens off;
+client_max_body_size 64k;
+limit_req_zone $binary_remote_addr zone=cf_pub_health:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=cf_ops_health:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=cf_pub_auth:10m rate=5r/s;
+limit_req_zone $binary_remote_addr zone=cf_ops_auth:10m rate=5r/s;
+limit_req_status 429;
+
+# Public Learner Portal (:8080)
+server {
+    listen 8080;
+    server_name _;
+
+    root /usr/share/nginx/html/public;
+    index index.html;
+
+    # Block internal governance API surfaces directly at the public edge (case-insensitive)
+    location ~* ^/api/(admin|moderators?|attackers|defenders|activity|reports)(/|$) {
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Cache-Control "no-store" always;
+        default_type application/json;
+        return 404 '{"detail":"Not found"}';
+    }
+
+    # Rate-limited Auth endpoints on public portal
+    location /api/auth/ {
+        limit_req zone=cf_pub_auth burst=15 nodelay;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+
+        proxy_pass http://host.docker.internal:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-CyberForge-Plane "public";
+        proxy_set_header X-CyberForge-Gateway-Sig "${CYBERFORGE_PUBLIC_PLANE_SIG}";
+    }
+
+    # Public BFF API & Health proxies (strip/overwrite any client plane headers)
+    location /api/ {
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+
+        proxy_pass http://host.docker.internal:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-CyberForge-Plane "public";
+        proxy_set_header X-CyberForge-Gateway-Sig "${CYBERFORGE_PUBLIC_PLANE_SIG}";
+    }
+
+    location /health {
+        limit_req zone=cf_pub_health burst=20 nodelay;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+
+        proxy_pass http://host.docker.internal:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-CyberForge-Plane "public";
+        proxy_set_header X-CyberForge-Gateway-Sig "${CYBERFORGE_PUBLIC_PLANE_SIG}";
+    }
+
+    # Static hashed bundle assets
+    location /assets/ {
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Public SPA fallback
+    location / {
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Content-Security-Policy "default-src 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ /index.html;
+    }
+}
+
+# Internal Governance Ops Portal (:8443)
+server {
+    listen 8443;
+    server_name _;
+
+    root /usr/share/nginx/html/ops;
+    index index.html;
+
+    # Ops BFF API & Health proxies (inject signed ops plane assertion)
+    location /api/auth/ {
+        limit_req zone=cf_ops_auth burst=15 nodelay;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+
+        proxy_pass http://host.docker.internal:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-CyberForge-Plane "ops";
+        proxy_set_header X-CyberForge-Gateway-Sig "${CYBERFORGE_OPS_PLANE_SIG}";
+    }
+
+    location /api/ {
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+
+        proxy_pass http://host.docker.internal:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-CyberForge-Plane "ops";
+        proxy_set_header X-CyberForge-Gateway-Sig "${CYBERFORGE_OPS_PLANE_SIG}";
+    }
+
+    location /health {
+        limit_req zone=cf_ops_health burst=20 nodelay;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+
+        proxy_pass http://host.docker.internal:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-CyberForge-Plane "ops";
+        proxy_set_header X-CyberForge-Gateway-Sig "${CYBERFORGE_OPS_PLANE_SIG}";
+    }
+
+    # Static hashed bundle assets
+    location /assets/ {
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Ops SPA fallback
+    location / {
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Content-Security-Policy "default-src 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
+        add_header Cache-Control "no-store" always;
+        try_files $uri $uri/ /index.html;
+    }
+}

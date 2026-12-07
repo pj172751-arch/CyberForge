@@ -1,34 +1,40 @@
 import {
   API_BASE,
+  clearCsrfCookie,
   formatFastApiError,
   getCsrfToken,
+  parseRetryAfterHeader,
   setCsrfToken,
   tryRefreshSession,
-} from './api';
+} from '../shared/api/client';
 
 const CURRENT_USER_KEY = 'cyberforge_current_user';
 const LEGACY_USERS_KEY = 'cyberforge_users';
 
-export function purgeLegacyStorage() {
+function purgeLegacyStorage() {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage?.removeItem(LEGACY_USERS_KEY);
     window.localStorage?.removeItem(CURRENT_USER_KEY);
-  } catch {}
+  } catch {
+    // Ignore storage access errors
+  }
   try {
     window.sessionStorage?.removeItem(CURRENT_USER_KEY);
-  } catch {}
+  } catch {
+    // Ignore storage access errors
+  }
 }
 
 function parseAuthErrorMessage(res, data, fallback) {
   if (res.status === 429) {
-    const retryAfter = res.headers?.get('Retry-After');
+    const retryAfter = parseRetryAfterHeader(res);
     const detail = formatFastApiError(data, 429);
     const base =
       detail && detail !== 'Request failed with status 429'
         ? detail
         : 'Too many requests. Please wait before trying again.';
-    return retryAfter && !base.includes(retryAfter)
+    return retryAfter && !base.includes(String(retryAfter))
       ? `${base} (Retry after ${retryAfter}s)`
       : base;
   }
@@ -52,14 +58,41 @@ async function postAuth(path, payload, fallbackError) {
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.user) {
-      return { success: false, error: parseAuthErrorMessage(res, data, fallbackError) };
+      return {
+        success: false,
+        error: parseAuthErrorMessage(res, data, fallbackError),
+        status: res.status,
+        retryAfter: parseRetryAfterHeader(res),
+      };
     }
     purgeLegacyStorage();
     setCsrfToken(data?.csrf_token || '');
-    return { success: true, user: data.user };
+    return {
+      success: true,
+      user: data.user,
+      capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
+      plane: data.plane || null,
+      allowedRoutes: Array.isArray(data.allowed_routes) ? data.allowed_routes : [],
+    };
   } catch {
-    return { success: false, error: 'Unable to reach CyberForge API. Ensure the backend is running.' };
+    return {
+      success: false,
+      error: 'Unable to reach CyberForge API. Ensure the backend is running.',
+      status: 0,
+      retryAfter: null,
+    };
   }
+}
+
+function unauthenticatedResult(retryAfter = null) {
+  return {
+    status: 'unauthenticated',
+    user: null,
+    capabilities: [],
+    plane: null,
+    allowedRoutes: [],
+    retryAfter,
+  };
 }
 
 export async function fetchSessionUser() {
@@ -72,13 +105,33 @@ export async function fetchSessionUser() {
 
     if (res.status === 401) {
       if (!getCsrfToken()) {
-        setCsrfToken('');
-        return null;
+        clearCsrfCookie();
+        return unauthenticatedResult();
       }
       const refreshed = await tryRefreshSession();
       if (!refreshed.ok) {
-        setCsrfToken('');
-        return null;
+        if (refreshed.status === 429) {
+          return {
+            status: 'rate_limited',
+            user: null,
+            capabilities: [],
+            plane: null,
+            allowedRoutes: [],
+            retryAfter: refreshed.retryAfter ?? 30,
+          };
+        }
+        if (refreshed.status === 0 || refreshed.status >= 500) {
+          return {
+            status: 'offline',
+            user: null,
+            capabilities: [],
+            plane: null,
+            allowedRoutes: [],
+            retryAfter: null,
+          };
+        }
+        clearCsrfCookie();
+        return unauthenticatedResult();
       }
       res = await fetch(`${API_BASE}/api/auth/me`, {
         method: 'GET',
@@ -86,23 +139,59 @@ export async function fetchSessionUser() {
       });
     }
 
+    if (res.status === 429) {
+      return {
+        status: 'rate_limited',
+        user: null,
+        capabilities: [],
+        plane: null,
+        allowedRoutes: [],
+        retryAfter: parseRetryAfterHeader(res) ?? 30,
+      };
+    }
+
+    if (res.status >= 500) {
+      return {
+        status: 'offline',
+        user: null,
+        capabilities: [],
+        plane: null,
+        allowedRoutes: [],
+        retryAfter: null,
+      };
+    }
+
     if (!res.ok) {
-      if (res.status === 401) {
-        setCsrfToken('');
+      if (res.status === 401 || res.status === 403) {
+        clearCsrfCookie();
       }
-      return null;
+      return unauthenticatedResult();
     }
 
     const data = await res.json().catch(() => null);
     if (!data?.user) {
-      return null;
+      return unauthenticatedResult();
     }
     if (data.csrf_token) {
       setCsrfToken(data.csrf_token);
     }
-    return data.user;
+    return {
+      status: 'authenticated',
+      user: data.user,
+      capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
+      plane: data.plane || null,
+      allowedRoutes: Array.isArray(data.allowed_routes) ? data.allowed_routes : [],
+      retryAfter: null,
+    };
   } catch {
-    return null;
+    return {
+      status: 'offline',
+      user: null,
+      capabilities: [],
+      plane: null,
+      allowedRoutes: [],
+      retryAfter: null,
+    };
   }
 }
 
@@ -110,7 +199,12 @@ export async function registerUser({ fullName, email, password, role }) {
   const username = (fullName || '').trim();
   const cleanEmail = (email || '').trim().toLowerCase();
   if (!username || !cleanEmail || !password) {
-    return { success: false, error: 'Username, email, and password are required.' };
+    return {
+      success: false,
+      error: 'Username, email, and password are required.',
+      status: 400,
+      retryAfter: null,
+    };
   }
   return postAuth(
     '/api/auth/register',
@@ -122,7 +216,12 @@ export async function registerUser({ fullName, email, password, role }) {
 export async function loginUser({ email, password }) {
   const credential = (email || '').trim();
   if (!credential || !password) {
-    return { success: false, error: 'Email and password are required.' };
+    return {
+      success: false,
+      error: 'Email and password are required.',
+      status: 400,
+      retryAfter: null,
+    };
   }
   return postAuth(
     '/api/auth/login',
@@ -132,26 +231,46 @@ export async function loginUser({ email, password }) {
 }
 
 export async function logoutUser() {
-  try {
+  let confirmed = false;
+  const sendLogout = async () => {
     const headers = {};
     const csrfToken = getCsrfToken();
     if (csrfToken) {
       headers['X-CyberForge-CSRF'] = csrfToken;
     }
-    await fetch(`${API_BASE}/api/auth/logout`, {
+    return fetch(`${API_BASE}/api/auth/logout`, {
       method: 'POST',
       credentials: 'include',
       headers,
     });
+  };
+
+  try {
+    let res = await sendLogout();
+    if (res.status === 403) {
+      const meRes = await fetch(`${API_BASE}/api/auth/me`, {
+        method: 'GET',
+        credentials: 'include',
+      });
+      if (meRes.ok) {
+        const meData = await meRes.json().catch(() => null);
+        if (meData?.csrf_token) {
+          setCsrfToken(meData.csrf_token);
+        }
+        res = await sendLogout();
+      }
+    }
+    confirmed = res.ok;
   } catch {
-    // Clear client session state even if network call fails
+    confirmed = false;
   } finally {
-    setCsrfToken('');
+    clearCsrfCookie();
     purgeLegacyStorage();
   }
+  return { confirmed };
 }
 
 export function clearCurrentUser() {
-  setCsrfToken('');
+  clearCsrfCookie();
   purgeLegacyStorage();
 }

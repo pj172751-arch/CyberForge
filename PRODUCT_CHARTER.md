@@ -43,10 +43,10 @@ CyberForge rejects generic dark SaaS / AI-generated dashboard tropes. Operationa
 
 Before shipping any milestone, critique the change from the perspective of each persona:
 
-1. **Attacker (Red Team Learner):** Does this feel like a real offensive workbench (HTTP Wire Inspector, structured OWASP track, `Low -> Medium Bypass -> High Evasion` escalation against live DVWA) rather than a text box checking a regex?
-2. **Defender (Blue Team / SOC Learner):** Does this mirror real incident response and code auditing (live `alerts` triage, interactive vulnerable PHP line diagnosis, proof of *why* `Medium`/`High` fail before `Impossible` holds, no giveaway answer labels)?
-3. **Moderator (Instructor / Range Operator):** Can an instructor inspect cohort OWASP mastery heatmaps, see Red-vs-Blue readiness gaps, test payloads live against DVWA while authoring challenges, and reset the DVWA range cleanly?
-4. **Admin (Platform Owner):** Can an admin monitor real measured infrastructure latency (FastAPI, Postgres, DVWA), govern cohorts/moderators cleanly, and export academic gradebooks/audit CSVs?
+1. **Attacker (Red Team Learner):** Does this feel like a real white-box offensive workbench (`Module 00` Dojo, Blind Sink Locate, `medium`/`high` line diffs, **HTTP Request Workbench** with headers/cookies/multipart upload & non-scoring `Probe`, **Mystery Mode** blind CWE classification, Socratic diagnostics, `Low -> Medium Bypass -> High Evasion` escalation against live DVWA) with zero literal payload spoilers?
+2. **Defender (Blue Team / SOC / Developer Learner):** Does this enforce authentic **3-Gate Remediation** (Blind Sink Locate -> mandatory Root-Cause Patch Audit flagging AI-Copilot blacklist traps without answer spoilers -> Multi-Tier + Live Cohort Exploit Replay proving why `medium` blocklists shatter before `impossible` holds), plus `60s Active Recall` retention drills and no 1-click shortcut buttons?
+3. **Moderator (Instructor / Range Operator on `:8443`):** Can an instructor inspect Cohort Readiness & Medium-Blacklist Trap failures (`/api/moderator/cohort-readiness`), see Red-vs-Blue completion gaps, author/calibrate challenges against DVWA, and manage cohorts cleanly inside the isolated `:8443` ops bundle?
+4. **Admin (Platform Owner on `:8443`):** Can an admin monitor real measured infrastructure health/telemetry, enforce centralized RBAC/ABAC/ReBAC governance, manage Moderators cleanly on `:8443`, and export DDE-safe academic/audit CSVs?
 
 ---
 
@@ -54,7 +54,8 @@ Before shipping any milestone, critique the change from the perspective of each 
 
 - **Full DVWA Parity:** Utilize all `14` real DVWA modules (`sqli`, `sqli_blind`, `exec`, `xss_r`, `xss_s`, `xss_d`, `csp`, `javascript`, `brute`, `weak_id`, `csrf`, `captcha`, `fi`, `upload`) across `4` structured OWASP Learning Paths and `low`/`medium`/`high`/`impossible` tiers.
 - **Zero Mock Data in Consoles:** Every table, chart, incident, source snippet, and metric must trace directly to PostgreSQL or live Docker DVWA HTTP/PHP state.
-- **Socratic Non-Spoiler Pedagogy:** Hints and the Hybrid RAG AI Mentor must diagnose the learner's exact attempt + cite real DVWA PHP lines while guiding reasoning — never dumping copy-paste winning payloads or answer keys unprompted.
+- **Socratic Non-Spoiler Pedagogy ("Locate -> Predict -> Probe -> Patch"):** Hints, Blind Sink Locate feedback, HTTP Workbench diagnostics, Patch Audit Quizzes, and the upcoming Hybrid RAG AI Mentor must diagnose the learner's exact attempt + cite real DVWA PHP lines while guiding reasoning — never dumping copy-paste winning payloads, weak digests, `"Load into Execute"` buttons, or `"Better approach:"` answer keys unprompted.
+- **Dual-Origin Bundle & Edge Separation:** Public (`:8080`, `dist/public/`) and Operations (`:8443`, `dist/ops/`) are built separately via `vite.config.js` and edge-enforced by Nginx + `backend/policy.py` (`RBAC + ABAC + ReBAC`) so public bundles never leak Admin/Moderator routes, UI views, or endpoint paths.
 
 ---
 

@@ -12,7 +12,7 @@ import {
   CheckCircle,
   SignOut,
 } from '@phosphor-icons/react';
-import { apiFetch } from '../utils/api';
+import { apiFetch } from '../shared/api/client';
 import './StickyGridScroll.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -370,10 +370,10 @@ export default function RoleLandingPage({
   );
 
   const handleContinueMission = useCallback(() => {
-    if (nextMissionChallenge && typeof onSelectChallenge === 'function') {
-      onSelectChallenge(nextMissionChallenge);
-    } else if (typeof onNavigateToTasks === 'function') {
+    if (typeof onNavigateToTasks === 'function') {
       onNavigateToTasks();
+    } else if (nextMissionChallenge && typeof onSelectChallenge === 'function') {
+      onSelectChallenge(nextMissionChallenge);
     }
   }, [nextMissionChallenge, onSelectChallenge, onNavigateToTasks]);
 
@@ -384,6 +384,31 @@ export default function RoleLandingPage({
 
   useEffect(() => {
     window.scrollTo(0, 0);
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const block = blockRef.current;
+    const title = titleRef.current;
+    const description = descRef.current;
+    const button = buttonRef.current;
+    const grid = gridRef.current;
+
+    if (reducedMotion) {
+      const items = grid ? Array.from(grid.querySelectorAll('.gallery__item')) : [];
+      const cardButtons = grid ? Array.from(grid.querySelectorAll('.gallery__item button')) : [];
+      gsap.set([title, description, button, ...items, ...cardButtons].filter(Boolean), {
+        clearProps: 'all',
+        opacity: 1,
+        pointerEvents: 'auto',
+      });
+      if (grid) {
+        gsap.set(grid, { clearProps: 'all', opacity: 1 });
+      }
+      return undefined;
+    }
 
     const lenis = new Lenis({
       lerp: 0.08,
@@ -397,12 +422,6 @@ export default function RoleLandingPage({
     };
     gsap.ticker.add(tickerCb);
     gsap.ticker.lagSmoothing(0);
-
-    const block = blockRef.current;
-    const title = titleRef.current;
-    const description = descRef.current;
-    const button = buttonRef.current;
-    const grid = gridRef.current;
 
     const ctx = gsap.context(() => {
       let items = [];
@@ -620,8 +639,8 @@ export default function RoleLandingPage({
             onClick={handleContinueMission}
             className={`min-h-[38px] px-3.5 sm:px-4 rounded-md text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5 transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
               isAttacker
-                ? 'bg-[#C81E1E] hover:bg-[#A61717]'
-                : 'bg-[#1D4ED8] hover:bg-[#1740B5]'
+                ? 'bg-[#D92D20] hover:bg-[#B42318]'
+                : 'bg-[#1E40AF] hover:bg-[#1E3A8A]'
             }`}
           >
             <span>Continue Mission</span>
@@ -664,9 +683,9 @@ export default function RoleLandingPage({
       </section>
 
       {/* BLOCK MAIN: 425vh Sticky Parallax & Interactive 3-Column DVWA Matrix */}
-      <section className="block block--main" ref={blockRef}>
-        <div className="block__wrapper">
-          <div className="content">
+      <section className="block block--main motion-reduce:min-h-0 motion-reduce:py-12" ref={blockRef}>
+        <div className="block__wrapper motion-reduce:!relative motion-reduce:!h-auto motion-reduce:!overflow-visible">
+          <div className="content motion-reduce:!relative motion-reduce:!transform-none motion-reduce:!left-auto motion-reduce:!top-auto motion-reduce:mb-8">
             <h2
               className="content__title text-[#FAF8F3]"
               ref={titleRef}
@@ -700,7 +719,7 @@ export default function RoleLandingPage({
                 <button
                   type="button"
                   onClick={handleContinueMission}
-                  className="px-4 py-2 rounded-md bg-[#C81E1E] text-white text-sm font-semibold"
+                  className="px-4 py-2 rounded-md bg-[#D92D20] hover:bg-[#B42318] text-white text-sm font-semibold transition-colors"
                 >
                   Open Studio Console
                 </button>

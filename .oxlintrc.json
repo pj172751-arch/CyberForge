@@ -4,5 +4,50 @@
   "rules": {
     "react/rules-of-hooks": "error",
     "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/App.jsx",
+        "src/main.jsx",
+        "src/public/**/*",
+        "src/components/RoleLandingPage.jsx",
+        "src/components/console/AttackerConsole.jsx",
+        "src/components/console/DefenderConsole.jsx",
+        "src/components/console/HttpWorkbench.jsx",
+        "src/components/console/LearningPathMap.jsx",
+        "src/components/console/OnboardingDojoModal.jsx",
+        "src/components/console/RecallDrillModal.jsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/ops/**", "**/opsApi*", "**/opsRoutes*", "**/ModeratorConsole*", "**/AdminConsole*"],
+                "message": "Public-plane files must never import Ops-plane code."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/**/*"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/ops/**", "**/public/**", "**/opsApi*", "**/learnerApi*", "**/opsRoutes*", "**/publicRoutes*"],
+                "message": "Shared utilities must never import plane-specific modules."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

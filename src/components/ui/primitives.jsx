@@ -13,15 +13,15 @@ const BUTTON_VARIANTS = {
   primary:
     'bg-[#111317] text-[#FAF8F3] border border-[#111317] font-semibold hover:bg-[#1C1F26] hover:border-[#1C1F26]',
   attacker:
-    'bg-[#C81E1E] text-[#FAF8F3] border border-[#C81E1E] font-semibold hover:bg-[#A61717] hover:border-[#A61717]',
+    'bg-[#D92D20] text-[#FAF8F3] border border-[#D92D20] font-semibold hover:bg-[#B42318] hover:border-[#B42318]',
   defender:
-    'bg-[#1D4ED8] text-[#FAF8F3] border border-[#1D4ED8] font-semibold hover:bg-[#1740B5] hover:border-[#1740B5]',
+    'bg-[#1E40AF] text-[#FAF8F3] border border-[#1E40AF] font-semibold hover:bg-[#1E3A8A] hover:border-[#1E3A8A]',
   secondary:
     'bg-[#FAF8F3] text-[#111317] border border-[#111317]/25 font-medium hover:bg-[#EAE4D7] hover:border-[#111317]/45',
   ghost:
     'bg-transparent text-[#1C1F26] border border-transparent font-medium hover:bg-[#EAE4D7]/75 hover:text-[#111317]',
   danger:
-    'bg-[#C81E1E]/10 text-[#B91C1C] border border-[#C81E1E]/35 font-semibold hover:bg-[#C81E1E]/18 hover:border-[#C81E1E]/60',
+    'bg-[#D92D20]/10 text-[#B42318] border border-[#D92D20]/35 font-semibold hover:bg-[#D92D20]/18 hover:border-[#D92D20]/60',
 };
 
 const BUTTON_SIZES = {
@@ -62,15 +62,15 @@ export function Button({
 }
 
 const BADGE_VARIANTS = {
-  teal: 'bg-[#1D4ED8]/10 text-[#1D4ED8] border-[#1D4ED8]/30',
-  blue: 'bg-[#1D4ED8]/10 text-[#1D4ED8] border-[#1D4ED8]/30',
-  cobalt: 'bg-[#1D4ED8]/10 text-[#1D4ED8] border-[#1D4ED8]/30',
+  teal: 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/30',
+  blue: 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/30',
+  cobalt: 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/30',
   green: 'bg-[#047857]/10 text-[#047857] border-[#047857]/30',
   emerald: 'bg-[#047857]/10 text-[#047857] border-[#047857]/30',
   amber: 'bg-[#B45309]/10 text-[#92400E] border-[#B45309]/35',
   brass: 'bg-[#B45309]/10 text-[#92400E] border-[#B45309]/35',
-  red: 'bg-[#C81E1E]/10 text-[#B91C1C] border-[#C81E1E]/30',
-  crimson: 'bg-[#C81E1E]/10 text-[#B91C1C] border-[#C81E1E]/30',
+  red: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/30',
+  crimson: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/30',
   neutral: 'bg-[#EAE4D7] text-[#1C1F26] border-[#111317]/20',
   ink: 'bg-[#111317] text-[#FAF8F3] border-[#111317]',
 };
@@ -180,12 +180,12 @@ export function Field({ label, htmlFor, error, hint, required = false, className
           className="block text-[14px] font-semibold text-[#111317]"
         >
           {label}
-          {required && <span className="text-[#C81E1E] ml-1">*</span>}
+          {required && <span className="text-[#D92D20] ml-1">*</span>}
         </label>
       )}
       {children}
       {error ? (
-        <p className="text-[13px] font-medium text-[#B91C1C]" role="alert">
+        <p className="text-[13px] font-medium text-[#B42318]" role="alert">
           {error}
         </p>
       ) : hint ? (
@@ -210,7 +210,7 @@ export const Input = React.forwardRef(function Input(
         CONTROL_BASE,
         'h-10 px-3.5',
         error
-          ? 'border-[#C81E1E] focus:border-[#C81E1E] focus:ring-[#C81E1E]'
+          ? 'border-[#D92D20] focus:border-[#D92D20] focus:ring-[#D92D20]'
           : 'border-[#111317]/25 focus:border-[#111317] focus:ring-[#111317]',
         className,
       ].join(' ')}
@@ -231,7 +231,7 @@ export const Select = React.forwardRef(function Select(
           CONTROL_BASE,
           'h-10 pl-3.5 pr-9 appearance-none cursor-pointer',
           error
-            ? 'border-[#C81E1E] focus:border-[#C81E1E] focus:ring-[#C81E1E]'
+            ? 'border-[#D92D20] focus:border-[#D92D20] focus:ring-[#D92D20]'
             : 'border-[#111317]/25 focus:border-[#111317] focus:ring-[#111317]',
           className,
         ].join(' ')}
@@ -259,7 +259,7 @@ export const Textarea = React.forwardRef(function Textarea(
         CONTROL_BASE,
         'p-3.5 resize-y',
         error
-          ? 'border-[#C81E1E] focus:border-[#C81E1E] focus:ring-[#C81E1E]'
+          ? 'border-[#D92D20] focus:border-[#D92D20] focus:ring-[#D92D20]'
           : 'border-[#111317]/25 focus:border-[#111317] focus:ring-[#111317]',
         className,
       ].join(' ')}
@@ -321,8 +321,8 @@ export function EmptyState({ icon: Icon, title, description, action, className =
 
 const ALERT_VARIANTS = {
   error: {
-    container: 'bg-[#C81E1E]/[0.07] border-[#C81E1E]/35 text-[#1C1F26]',
-    iconColor: 'text-[#C81E1E]',
+    container: 'bg-[#D92D20]/[0.07] border-[#D92D20]/35 text-[#1C1F26]',
+    iconColor: 'text-[#D92D20]',
     Icon: WarningCircle,
   },
   warning: {
@@ -336,8 +336,8 @@ const ALERT_VARIANTS = {
     Icon: CheckCircle,
   },
   info: {
-    container: 'bg-[#1D4ED8]/[0.07] border-[#1D4ED8]/30 text-[#1C1F26]',
-    iconColor: 'text-[#1D4ED8]',
+    container: 'bg-[#1E40AF]/[0.07] border-[#1E40AF]/30 text-[#1C1F26]',
+    iconColor: 'text-[#1E40AF]',
     Icon: Info,
   },
 };
@@ -386,11 +386,11 @@ export function AlertBanner({
 
 const STAT_ACCENTS = {
   default: 'text-[#4B5260]',
-  teal: 'text-[#1D4ED8]',
-  blue: 'text-[#1D4ED8]',
+  teal: 'text-[#1E40AF]',
+  blue: 'text-[#1E40AF]',
   green: 'text-[#047857]',
   amber: 'text-[#B45309]',
-  red: 'text-[#C81E1E]',
+  red: 'text-[#D92D20]',
 };
 
 export function StatTile({

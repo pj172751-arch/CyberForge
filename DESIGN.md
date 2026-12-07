@@ -20,7 +20,7 @@ Embedded technical artifacts remain high-contrast dark wells inside the archival
 - **Used for:** PHP source viewers (`low.php` / `impossible.php`), `LiveSinkVisualizer`, HTTP Wire & Payload Composer terminals, Moderator Reference Vector & Telemetry Payload blocks, and the Admin Infrastructure Darkroom Endpoint Sheet & Topology diagram.
 
 ### Restored Dark Three.js 3D Hub Contrast Rule (`RoleLandingPage.jsx`)
-The post-login 3D Mission Hub intentionally stays on a deep obsidian WebGL stage (`#070709`) powered by `AttackerParticles` / `DefenderParticles`, `RolePosterBackdrop`, Lenis smooth scrolling, and a GSAP ScrollTrigger sticky-zoom 3-column gallery. Clicking **`Continue Mission ->`** or any 3D module card transitions the learner directly from the dark 3D range map into the bright Archival War-Room Studio.
+The post-login 3D Mission Hub intentionally stays on a deep obsidian WebGL stage (`#070709`) powered by lazy-loaded Three.js `AttackerParticles` / `DefenderParticles` chunks, `RolePosterBackdrop`, Lenis smooth scrolling, and a GSAP ScrollTrigger sticky-zoom 3-column gallery (with a static visible fallback when `prefers-reduced-motion: reduce` is enabled). Clicking **`Continue Mission ->`** or any 3D module card triggers the `1.5s` `KineticTypeCurtain` sweep while prefetching the target console chunk so the learner lands in the Archival War-Room Studio cleanly.
 
 ---
 
@@ -39,8 +39,8 @@ Loaded in `index.html` and `src/index.css`:
 
 | Meaning | Ink Hex | Surface Tint |
 | :--- | :--- | :--- |
-| **Attacker / Red Team / Exploit** | Risograph Vermilion `#D92D20` (`#B42318` deep / `#C81E1E` solid) | `bg-[#D92D20]/10 border-[#D92D20]/30` |
-| **Defender / Blue Team / Harden** | Klein Cobalt `#1E40AF` (`#1E3A8A` deep / `#1D4ED8` solid) | `bg-[#1E40AF]/10 border-[#1E40AF]/30` |
+| **Attacker / Red Team / Exploit** | Risograph Vermilion `#D92D20` (`#B42318` deep ink on light paper) | `bg-[#D92D20]/10 border-[#D92D20]/30` |
+| **Defender / Blue Team / Harden** | Klein Cobalt `#1E40AF` (`#1E3A8A` deep ink on light paper) | `bg-[#1E40AF]/10 border-[#1E40AF]/30` |
 | **Verified / Healthy / Remediated** | Emerald `#047857` | `bg-[#047857]/10 border-[#047857]/30` |
 | **Moderator / Admin / Governance / Alert** | Ochre Brass `#B45309` (`#92400E` text) | `bg-[#B45309]/10 border-[#B45309]/35` |
 
@@ -56,8 +56,8 @@ Loaded in `index.html` and `src/index.css`:
 
 ## 5. Signature Design Spells & Kinetic System (`src/components/ui/spells.jsx`, `src/components/ui/kinetic.jsx`)
 
-- **`KineticTypeCurtain`:** Cancellable `~550ms` Warm Archival Vellum (`#F3EFE6`) rotated `-90°` upward letter curtain (`Big Shoulders Display` + italic `Newsreader` in Risograph Vermilion / Klein Cobalt) bridging 3D Hub ↔ Console and Track Atlas → Lab Studio.
-- **`KineticTitleRoll`:** Non-blocking `~260ms` GSAP character-slot roll on Lab Studio `h1` titles when switching challenges or escalating tiers.
+- **`KineticTypeCurtain`:** Cancellable `1.5s` Warm Archival Vellum (`#F3EFE6`) 11-row rotated `-90°` upward letter curtain (`Big Shoulders Display` + italic `Newsreader` in Risograph Vermilion / Klein Cobalt) reserved for `3D Hub <-> Console` transitions, paired with `inert` background locking and dynamic chunk prefetching before the `0.72s` midpoint.
+- **`KineticTitleRoll`:** Non-blocking `400ms` GSAP character-slot roll on Lab Studio `h1` titles when entering from Track Atlas, switching challenges, or escalating tiers (`sr-only` accessible label + word-grouped wrapping).
 - **`ArchivalShutterCard`:** Light `#FAF8F3` module cards in Track Atlas with 4 GSAP mechanical corner shutters gliding inward on hover/focus (`#01..#14`, live status, `dvwa_page_ref`, `Launch Lab ->`).
 - **`VerdictStamp`:** Spring-snapping (`.cf-stamp-snap`) tilted (`-rotate-3`) octagonal SVG seal (`EXPLOIT VERIFIED`, `PATCH VERIFIED`, `BLOCKED`, `FAILED`).
 - **`PacketBeam`:** Hardware pulse trace (`.cf-packet-sweep`) animated across a track from `Payload` to `DVWA :8081` during live execution.

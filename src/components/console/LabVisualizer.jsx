@@ -116,66 +116,100 @@ export function MissionRibbon({
   onNextTarget,
   onRefresh,
   refreshing = false,
+  mysteryMode = false,
   extraActions = null,
 }) {
+  const [hoveredId, setHoveredId] = useState(null);
   const isAttacker = role === 'attacker';
   const rankInfo = getOperatorRank(stats?.totalScore || 0);
   const completedCount = isAttacker ? stats?.solved || 0 : stats?.verified || 0;
+  const displayId = hoveredId ?? selectedId;
+  const displayIndex = challenges.findIndex((c) => c.challenge_id === displayId);
+  const displayChallenge = displayIndex >= 0 ? challenges[displayIndex] : null;
 
   return (
     <section
       aria-label="Target selector and operator rank"
-      className="min-h-[52px] shrink-0 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 px-3.5 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5"
+      className="min-h-[52px] shrink-0 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 px-3 sm:px-3.5 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 w-full max-w-full min-w-0 overflow-hidden"
     >
-      {/* 01..14 Compact Target Selector Nodes */}
-      <div className="flex items-center gap-1 overflow-x-auto cf-no-scrollbar min-w-0 py-0.5">
-        {challenges.length === 0 ? (
-          <span className="text-xs font-mono text-[#4B5260]">Syncing targets...</span>
-        ) : (
-          challenges.map((ch, idx) => {
-            const summary = summaryMap?.get(ch.challenge_id);
-            const isDone = isAttacker ? Boolean(summary?.solved) : Boolean(summary?.verified);
-            const isTried = isAttacker
-              ? !isDone && (summary?.count || 0) > 0
-              : !isDone && Boolean(summary?.latest?.security_level_applied);
-            const isSelected = selectedId === ch.challenge_id;
-            const nodeNum = String(idx + 1).padStart(2, '0');
+      {/* 01..14 Compact Target Selector Nodes + Active/Hovered Module Readout */}
+      <div className="flex items-center gap-1.5 min-w-0 w-full lg:w-auto lg:flex-1">
+        <div className="flex items-center gap-0.5 overflow-x-auto cf-no-scrollbar min-w-0 py-0.5">
+          {challenges.length === 0 ? (
+            <span className="text-xs font-mono text-[#4B5260]">Syncing targets...</span>
+          ) : (
+            challenges.map((ch, idx) => {
+              const summary = summaryMap?.get(ch.challenge_id);
+              const isDone = isAttacker ? Boolean(summary?.solved) : Boolean(summary?.verified);
+              const isTried = isAttacker
+                ? !isDone && (summary?.count || 0) > 0
+                : !isDone && Boolean(summary?.latest?.security_level_applied);
+              const isSelected = selectedId === ch.challenge_id;
+              const nodeNum = String(idx + 1).padStart(2, '0');
 
-            const nodeClass = isSelected
-              ? isAttacker
-                ? 'bg-[#C81E1E] border-[#C81E1E] text-[#FAF8F3] ring-2 ring-[#C81E1E]/30'
-                : 'bg-[#1D4ED8] border-[#1D4ED8] text-[#FAF8F3] ring-2 ring-[#1D4ED8]/30'
-              : isDone
-                ? 'bg-[#047857]/12 border-[#047857]/45 text-[#047857] hover:bg-[#047857]/20'
-                : isTried
-                  ? 'bg-[#B45309]/12 border-[#B45309]/45 text-[#92400E] hover:bg-[#B45309]/20'
-                  : 'bg-[#EAE4D7]/70 border-[#111317]/20 text-[#111317] hover:bg-[#EAE4D7]';
+              const nodeClass = isSelected
+                ? isAttacker
+                  ? 'bg-[#D92D20] border-[#D92D20] text-[#FAF8F3] ring-2 ring-[#D92D20]/30'
+                  : 'bg-[#1E40AF] border-[#1E40AF] text-[#FAF8F3] ring-2 ring-[#1E40AF]/30'
+                : isDone
+                  ? 'bg-[#047857]/12 border-[#047857]/45 text-[#047857] hover:bg-[#047857]/20'
+                  : isTried
+                    ? 'bg-[#B45309]/12 border-[#B45309]/45 text-[#92400E] hover:bg-[#B45309]/20'
+                    : 'bg-[#EAE4D7]/70 border-[#111317]/20 text-[#111317] hover:bg-[#EAE4D7]';
 
-            return (
-              <button
-                key={ch.challenge_id}
-                type="button"
-                onClick={() => onSelect?.(ch)}
-                aria-current={isSelected ? 'true' : undefined}
-                aria-label={`Target ${nodeNum}: ${ch.title} (${ch.difficulty})`}
-                title={`${nodeNum}. ${ch.title} · ${ch.difficulty}${
-                  isDone ? (isAttacker ? ' · Solved' : ' · Verified') : ''
-                }`}
-                className={[
-                  'h-8 min-w-[32px] px-1.5 rounded border font-mono text-xs font-bold tabular-nums flex items-center justify-center transition-colors shrink-0 active:scale-[0.97]',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
-                  nodeClass,
-                ].join(' ')}
-              >
-                {isDone && !isSelected ? <Check className="w-3.5 h-3.5" weight="bold" /> : nodeNum}
-              </button>
-            );
-          })
+              return (
+                <button
+                  key={ch.challenge_id}
+                  type="button"
+                  onClick={() => onSelect?.(ch)}
+                  onMouseEnter={() => setHoveredId(ch.challenge_id)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  onFocus={() => setHoveredId(ch.challenge_id)}
+                  onBlur={() => setHoveredId(null)}
+                  aria-current={isSelected ? 'true' : undefined}
+                  aria-label={
+                    mysteryMode
+                      ? `Target ${nodeNum} (${ch.difficulty})`
+                      : `Target ${nodeNum}: ${ch.title} (${ch.difficulty})`
+                  }
+                  title={
+                    mysteryMode
+                      ? `${nodeNum}. Mystery Target · ${ch.difficulty}`
+                      : `${nodeNum}. ${ch.title} · ${ch.difficulty}${
+                          isDone ? (isAttacker ? ' · Solved' : ' · Verified') : ''
+                        }`
+                  }
+                  className={[
+                    'h-8 min-w-[26px] px-1 rounded border font-mono text-xs font-bold tabular-nums flex items-center justify-center transition-colors shrink-0 active:scale-[0.97]',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
+                    nodeClass,
+                  ].join(' ')}
+                >
+                  {isDone && !isSelected ? <Check className="w-3.5 h-3.5" weight="bold" /> : nodeNum}
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {displayChallenge && (
+          <span
+            className="hidden xl:inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#EAE4D7]/75 border border-[#111317]/15 text-xs font-mono font-semibold text-[#111317] truncate max-w-[155px] shrink-0"
+            title={mysteryMode ? `Mystery Target #${displayChallenge.challenge_id}` : displayChallenge.title}
+          >
+            <span className={isAttacker ? 'text-[#B42318]' : 'text-[#1E40AF]'}>
+              {String(displayIndex + 1).padStart(2, '0')}
+            </span>
+            <span className="text-[#4B5260]" aria-hidden="true">·</span>
+            <span className="truncate">
+              {mysteryMode ? `Mystery #${displayChallenge.challenge_id}` : displayChallenge.title}
+            </span>
+          </span>
         )}
       </div>
 
       {/* Rank XP Meter + Navigation Actions */}
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 max-w-full">
         <div
           title={
             rankInfo.nextRank
@@ -185,7 +219,7 @@ export function MissionRibbon({
           className="inline-flex items-center gap-2.5 px-3 py-1 rounded bg-[#EAE4D7]/65 border border-[#111317]/15"
         >
           <Trophy
-            className={['w-4 h-4 shrink-0', isAttacker ? 'text-[#C81E1E]' : 'text-[#1D4ED8]'].join(
+            className={['w-4 h-4 shrink-0', isAttacker ? 'text-[#D92D20]' : 'text-[#1E40AF]'].join(
               ' '
             )}
             weight="bold"
@@ -194,7 +228,7 @@ export function MissionRibbon({
           <span
             className={[
               'font-display text-2xl font-extrabold leading-none tabular-nums',
-              isAttacker ? 'text-[#C81E1E]' : 'text-[#1D4ED8]',
+              isAttacker ? 'text-[#B42318]' : 'text-[#1E40AF]',
             ].join(' ')}
           >
             <AnimatedTicker value={stats?.totalScore || 0} suffix=" XP" />
@@ -204,7 +238,7 @@ export function MissionRibbon({
               <div
                 className={[
                   'h-full transition-all duration-300',
-                  isAttacker ? 'bg-[#C81E1E]' : 'bg-[#1D4ED8]',
+                  isAttacker ? 'bg-[#D92D20]' : 'bg-[#1E40AF]',
                 ].join(' ')}
                 style={{ width: `${rankInfo.pct}%` }}
               />
@@ -267,13 +301,15 @@ export function SinkCodeViewer({
   selectedLine = null,
   onSelectLine = null,
   vulnerableLines = [],
+  diffLines = [],
+  blindMode = false,
   className = '',
 }) {
   const isInteractive = typeof onSelectLine === 'function';
   const sinkHighlight =
     highlightTone === 'amber'
       ? 'bg-[#B45309]/25 text-[#FEF3C7]'
-      : 'bg-[#C81E1E]/25 text-[#FFE4E6]';
+      : 'bg-[#D92D20]/25 text-[#FFE4E6]';
 
   return (
     <div
@@ -294,9 +330,14 @@ export function SinkCodeViewer({
             weight="bold"
           />
           <span className="text-[13px] font-bold text-[#ECEFF4] truncate">{title}</span>
-          {sinkPattern && (
-            <span className="px-2 py-0.5 rounded bg-[#C81E1E]/25 border border-[#F87171]/40 text-xs font-mono font-semibold text-[#FECACA]">
+          {!blindMode && sinkPattern && (
+            <span className="px-2 py-0.5 rounded bg-[#D92D20]/25 border border-[#F87171]/40 text-xs font-mono font-semibold text-[#FECACA]">
               Sink: {sinkPattern}
+            </span>
+          )}
+          {blindMode && isInteractive && (
+            <span className="px-2 py-0.5 rounded bg-[#B45309]/30 border border-[#FBBF24]/45 text-xs font-mono font-semibold text-[#FEF3C7]">
+              Click tainted line to verify
             </span>
           )}
         </div>
@@ -315,13 +356,16 @@ export function SinkCodeViewer({
             .map((line, idx) => {
               const lineNum = idx + 1;
               const isSelected = selectedLine === lineNum;
-              const isVulnLine = vulnerableLines.includes(lineNum);
-              const isSink = isVulnLine || matchesSinkPattern(line, sinkPattern);
+              const isVulnLine = !blindMode && vulnerableLines.includes(lineNum);
+              const isSink = isVulnLine || (!blindMode && matchesSinkPattern(line, sinkPattern));
+              const isDiffLine = !isSink && Array.isArray(diffLines) && diffLines.includes(lineNum);
               const rowClass = isSelected
-                ? 'bg-[#1D4ED8]/35 text-[#FAF8F3]'
+                ? 'bg-[#1E40AF]/35 text-[#FAF8F3]'
                 : isSink
                   ? sinkHighlight
-                  : 'text-[#E5E9F0]';
+                  : isDiffLine
+                    ? 'bg-[#047857]/20 text-[#ECFDF5]'
+                    : 'text-[#E5E9F0]';
 
               if (isInteractive) {
                 return (
@@ -335,8 +379,8 @@ export function SinkCodeViewer({
                       rowClass,
                     ].join(' ')}
                   >
-                    <span className="w-9 shrink-0 pr-3 text-right select-none tabular-nums text-xs leading-6 text-[#8E96A4]">
-                      {lineNum}
+                    <span className="w-10 shrink-0 pr-3 text-right select-none tabular-nums text-xs leading-6 text-[#8E96A4]">
+                      {isDiffLine ? `+${lineNum}` : lineNum}
                     </span>
                     <span className="whitespace-pre">{line || ' '}</span>
                   </button>
@@ -348,8 +392,8 @@ export function SinkCodeViewer({
                   key={`${lineNum}-${line.slice(0, 12)}`}
                   className={['flex items-start px-3.5 py-0.5', rowClass].join(' ')}
                 >
-                  <span className="w-9 shrink-0 pr-3 text-right select-none tabular-nums text-xs leading-6 text-[#8E96A4]">
-                    {lineNum}
+                  <span className="w-10 shrink-0 pr-3 text-right select-none tabular-nums text-xs leading-6 text-[#8E96A4]">
+                    {isDiffLine ? `+${lineNum}` : lineNum}
                   </span>
                   <span className="whitespace-pre">{line || ' '}</span>
                 </div>
@@ -451,7 +495,7 @@ function getBreakoutBadge(mod, payload) {
       }
       return { label: 'Policy Probe', tone: 'neutral' };
     case 'captcha':
-      if (/step=2|passed_captcha|hidd3n_valu3|recaptcha/i.test(lower)) {
+      if (/step=2|passed_captcha|g-recaptcha-response|recaptcha/i.test(lower)) {
         return { label: 'Workflow / Header Bypass', tone: 'red' };
       }
       return { label: 'Step 1 Draft', tone: 'neutral' };
@@ -472,7 +516,7 @@ function renderAttackContext(mod, payloadText) {
     <span
       className={
         hasInput
-          ? 'text-[#FCA5A5] bg-[#C81E1E]/35 px-1.5 py-0.5 rounded font-semibold'
+          ? 'text-[#FCA5A5] bg-[#D92D20]/35 px-1.5 py-0.5 rounded font-semibold'
           : 'text-[#8E96A4] italic'
       }
     >
@@ -656,7 +700,7 @@ function renderAttackContext(mod, payloadText) {
 const DEFEND_TIER_PREVIEW = {
   low: {
     label: 'Low · Direct Pass-Through',
-    pillClass: 'bg-[#C81E1E]/25 border-[#F87171]/40 text-[#FECACA]',
+    pillClass: 'bg-[#D92D20]/25 border-[#F87171]/40 text-[#FECACA]',
     effect: 'Input reaches the execution sink without escaping, parameterization, or token checks.',
   },
   medium: {
@@ -666,7 +710,7 @@ const DEFEND_TIER_PREVIEW = {
   },
   high: {
     label: 'High · Strict Validation Boundary',
-    pillClass: 'bg-[#1D4ED8]/25 border-[#60A5FA]/40 text-[#BFDBFE]',
+    pillClass: 'bg-[#1E40AF]/25 border-[#60A5FA]/40 text-[#BFDBFE]',
     effect: 'Enforces strict type/format checks, tighter allowlists, and session token verification.',
   },
   impossible: {
@@ -744,7 +788,7 @@ export function LiveSinkVisualizer({
   const ctx = renderAttackContext(mod, payload);
   const badgeClass =
     breakout.tone === 'red'
-      ? 'bg-[#C81E1E]/25 border-[#F87171]/40 text-[#FECACA]'
+      ? 'bg-[#D92D20]/25 border-[#F87171]/40 text-[#FECACA]'
       : breakout.tone === 'amber'
         ? 'bg-[#B45309]/25 border-[#FBBF24]/40 text-[#FDE68A]'
         : 'bg-white/[0.08] border-white/[0.14] text-[#D1D5DB]';
@@ -833,7 +877,7 @@ export function HttpWireInspector({ wireTrace, role = 'attacker' }) {
               'px-2.5 py-0.5 rounded border text-xs font-mono font-semibold',
               statusOk
                 ? 'bg-[#047857]/25 border-[#34D399]/40 text-[#A7F3D0]'
-                : 'bg-[#C81E1E]/25 border-[#F87171]/40 text-[#FECACA]',
+                : 'bg-[#D92D20]/25 border-[#F87171]/40 text-[#FECACA]',
             ].join(' ')}
           >
             HTTP {wireTrace.response_status || 200}

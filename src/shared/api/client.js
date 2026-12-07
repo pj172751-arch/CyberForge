@@ -3,13 +3,14 @@ function resolveApiBase() {
   if (envUrl) {
     return envUrl.replace(/\/$/, '');
   }
-  if (typeof window !== 'undefined' && window.location?.hostname === 'localhost') {
-    return 'http://localhost:8000';
-  }
-  return 'http://127.0.0.1:8000';
+  return '';
 }
 
 export const API_BASE = resolveApiBase();
+const ACTIVE_PLANE =
+  typeof __CF_PLANE__ !== 'undefined' && __CF_PLANE__ === 'ops' ? 'ops' : 'public';
+export const CSRF_COOKIE_NAME =
+  ACTIVE_PLANE === 'ops' ? 'cyberforge_ops_csrf' : 'cyberforge_pub_csrf';
 
 const AUTH_PATHS = new Set([
   '/api/auth/login',
@@ -39,6 +40,13 @@ export function setCsrfToken(token) {
   inMemoryCsrfToken = typeof token === 'string' ? token : '';
 }
 
+export function clearCsrfCookie() {
+  setCsrfToken('');
+  if (typeof document !== 'undefined') {
+    document.cookie = `${CSRF_COOKIE_NAME}=; Max-Age=0; path=/; SameSite=Lax`;
+  }
+}
+
 export function getCsrfToken() {
   if (inMemoryCsrfToken) {
     return inMemoryCsrfToken;
@@ -46,11 +54,12 @@ export function getCsrfToken() {
   if (typeof document === 'undefined' || !document.cookie) {
     return '';
   }
+  const prefix = `${CSRF_COOKIE_NAME}=`;
   const cookies = document.cookie.split(';');
   for (const part of cookies) {
     const trimmed = part.trim();
-    if (trimmed.startsWith('cyberforge_csrf=')) {
-      const rawValue = trimmed.slice('cyberforge_csrf='.length);
+    if (trimmed.startsWith(prefix)) {
+      const rawValue = trimmed.slice(prefix.length);
       try {
         return decodeURIComponent(rawValue);
       } catch {
@@ -65,7 +74,11 @@ export function setUnauthorizedHandler(fn) {
   unauthorizedHandler = typeof fn === 'function' ? fn : null;
 }
 
-function buildApiUrl(path) {
+export function notifyUnauthorized(reason = 'session_expired') {
+  unauthorizedHandler?.(reason);
+}
+
+export function buildApiUrl(path) {
   return path.startsWith('http')
     ? path
     : `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
@@ -73,10 +86,25 @@ function buildApiUrl(path) {
 
 function getUrlPathname(url) {
   try {
-    return new URL(url, API_BASE).pathname;
+    const origin =
+      API_BASE ||
+      (typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'http://127.0.0.1');
+    return new URL(url, origin).pathname;
   } catch {
     return '';
   }
+}
+
+export function parseRetryAfterHeader(response) {
+  const raw = response?.headers?.get?.('Retry-After');
+  if (!raw) return null;
+  const parsed = Number.parseInt(String(raw).trim(), 10);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return parsed;
+  }
+  return null;
 }
 
 function shouldHandleAsSessionExpiry(url, data) {
@@ -125,7 +153,7 @@ export function formatFastApiError(data, status) {
 export async function tryRefreshSession() {
   const csrfToken = getCsrfToken();
   if (!csrfToken) {
-    return { ok: false, data: null };
+    return { ok: false, data: null, status: 401, retryAfter: null };
   }
   if (inflightRefreshPromise) {
     return inflightRefreshPromise;
@@ -134,9 +162,9 @@ export async function tryRefreshSession() {
     try {
       const latestCsrfToken = getCsrfToken();
       if (!latestCsrfToken) {
-        return { ok: false, data: null };
+        return { ok: false, data: null, status: 401, retryAfter: null };
       }
-      const res = await fetch(`${API_BASE}/api/auth/refresh`, {
+      const res = await fetch(buildApiUrl('/api/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -145,14 +173,19 @@ export async function tryRefreshSession() {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        return { ok: false, data: null };
+        return {
+          ok: false,
+          data: null,
+          status: res.status,
+          retryAfter: parseRetryAfterHeader(res),
+        };
       }
       if (data?.csrf_token) {
         setCsrfToken(data.csrf_token);
       }
-      return { ok: true, data };
+      return { ok: true, data, status: res.status, retryAfter: null };
     } catch {
-      return { ok: false, data: null };
+      return { ok: false, data: null, status: 0, retryAfter: null };
     } finally {
       inflightRefreshPromise = null;
     }
@@ -207,13 +240,15 @@ async function performApiFetch(path, options, hasRetried) {
         return performApiFetch(path, options, true);
       }
     }
-    unauthorizedHandler?.();
+    clearCsrfCookie();
+    notifyUnauthorized('session_expired');
   }
 
   if (!response.ok) {
     const error = new Error(formatFastApiError(data, response.status));
     error.status = response.status;
     error.data = data;
+    error.retryAfter = parseRetryAfterHeader(response);
     throw error;
   }
 
@@ -222,68 +257,4 @@ async function performApiFetch(path, options, hasRetried) {
 
 export async function apiFetch(path, options = {}) {
   return performApiFetch(path, options, false);
-}
-
-export async function downloadAuthenticatedCsv(path, filename = 'cyberforge-activity.csv') {
-  const url = buildApiUrl(path);
-  let response;
-  try {
-    response = await fetch(url, {
-      method: 'GET',
-      credentials: 'include',
-    });
-    if (response.status === 401) {
-      const refreshed = await tryRefreshSession();
-      if (refreshed.ok) {
-        response = await fetch(url, {
-          method: 'GET',
-          credentials: 'include',
-        });
-      }
-      if (response.status === 401) {
-        unauthorizedHandler?.();
-      }
-    }
-  } catch (err) {
-    if (err?.name === 'AbortError') throw err;
-    throw new Error('Unable to reach CyberForge API. Ensure the backend is running.');
-  }
-
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    const error = new Error(formatFastApiError(data, response.status));
-    error.status = response.status;
-    error.data = data;
-    throw error;
-  }
-
-  const blob = await response.blob();
-  const blobUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = blobUrl;
-  link.download = filename;
-  try {
-    document.body.appendChild(link);
-    link.click();
-  } finally {
-    link.remove();
-    window.setTimeout(() => {
-      URL.revokeObjectURL(blobUrl);
-    }, 1000);
-  }
-}
-
-export function exportActivityCsvUrl(params = {}) {
-  const query = new URLSearchParams();
-  if (params.event_type && params.event_type !== 'all') {
-    query.set('event_type', params.event_type);
-  }
-  if (params.challenge_id !== undefined && params.challenge_id !== null && params.challenge_id !== '') {
-    query.set('challenge_id', String(params.challenge_id));
-  }
-  if (params.search && String(params.search).trim()) {
-    query.set('search', String(params.search).trim());
-  }
-  const qs = query.toString();
-  return `${API_BASE}/api/reports/export${qs ? `?${qs}` : ''}`;
 }

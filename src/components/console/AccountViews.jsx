@@ -7,7 +7,8 @@ import {
   User,
   Warning,
 } from '@phosphor-icons/react';
-import { apiFetch, setCsrfToken } from '../../utils/api';
+import { apiFetch, CSRF_COOKIE_NAME, setCsrfToken } from '../../shared/api/client';
+import { getInitials, formatUtcTimestamp, utf8ByteLength } from '../../shared/utils/formatters';
 import { clearCurrentUser } from '../../utils/authStorage';
 import {
   AlertBanner,
@@ -55,26 +56,6 @@ const PREFERENCE_ITEMS = [
     description: 'Display Ctrl+K and 1..N shortcut numerals in workspace controls.',
   },
 ];
-
-function getInitials(user) {
-  const source = (user?.username || user?.email || 'CF').trim();
-  const parts = source.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
-function formatTimestamp(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
-}
-
-function utf8ByteLength(str) {
-  return new TextEncoder().encode(str).length;
-}
 
 export function ProfileView({ user, stats = [], onUserUpdated }) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -131,7 +112,10 @@ export function ProfileView({ user, stats = [], onUserUpdated }) {
       });
       if (result?.csrf_token) {
         setCsrfToken(result.csrf_token);
-      } else if (typeof document !== 'undefined' && document.cookie.includes('cyberforge_csrf=')) {
+      } else if (
+        typeof document !== 'undefined' &&
+        document.cookie.includes(`${CSRF_COOKIE_NAME}=`)
+      ) {
         setCsrfToken('');
       }
       setCurrentPassword('');
@@ -230,7 +214,7 @@ export function ProfileView({ user, stats = [], onUserUpdated }) {
             <div className="px-5 py-3.5 flex items-center justify-between gap-4">
               <dt className="text-[15px] font-medium text-[#4B5260]">Member Since</dt>
               <dd className="font-mono tabular-nums text-[14px] text-[#1C1F26]">
-                {formatTimestamp(user?.created_at)}
+                {formatUtcTimestamp(user?.created_at)}
               </dd>
             </div>
           </dl>
@@ -475,10 +459,10 @@ export function SettingsView({ user, onAccountDeleted }) {
         </section>
 
         {/* Right 50%: Account Lifecycle & Danger Zone Folio */}
-        <section className="lg:col-span-6 bg-[#FAF8F3] border border-[#C81E1E]/35 rounded-lg flex flex-col justify-between overflow-hidden">
+        <section className="lg:col-span-6 bg-[#FAF8F3] border border-[#D92D20]/35 rounded-lg flex flex-col justify-between overflow-hidden">
           <div>
-            <div className="px-5 py-4 border-b border-[#C81E1E]/20 bg-[#C81E1E]/[0.05] flex items-center gap-2">
-              <Warning className="w-4 h-4 text-[#C81E1E]" weight="bold" />
+            <div className="px-5 py-4 border-b border-[#D92D20]/20 bg-[#D92D20]/[0.05] flex items-center gap-2">
+              <Warning className="w-4 h-4 text-[#D92D20]" weight="bold" />
               <h2 className="text-lg font-bold text-[#111317]">Account Lifecycle</h2>
             </div>
 

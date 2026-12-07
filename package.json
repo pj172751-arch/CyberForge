@@ -4,10 +4,16 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "vite --config vite.config.js",
+    "dev:public": "vite --config vite.config.js",
+    "dev:ops": "vite --config vite.config.ops.js",
+    "build:public": "vite build --config vite.config.js",
+    "build:ops": "vite build --config vite.config.ops.js",
+    "build": "npm run build:public && npm run build:ops",
+    "check:bundles": "node scripts/check_bundle_isolation.mjs",
+    "verify": "npm run lint && npm run build && npm run check:bundles",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview --config vite.config.js"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -16,9 +22,12 @@
     "matter-js": "^0.20.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-router": "^7.18.7",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "autoprefixer": "^10.7.0",
     "oxlint": "^1.90.0",

@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   Compass,
   Crosshair,
+  Detective,
+  Lightning,
   ShieldCheck,
 } from '@phosphor-icons/react';
 import { Badge, Button } from '../ui/primitives';
@@ -94,9 +97,14 @@ export default function LearningPathMap({
   challenges = [],
   summaryMap,
   stats,
+  masteryProfile = null,
   onSelectChallenge,
   onContinueMission,
   onOpenTour,
+  onOpenDojo = null,
+  onOpenRecall = null,
+  mysteryMode = false,
+  onToggleMystery = null,
 }) {
   const isAttacker = role === 'attacker';
   const [selectedTrackId, setSelectedTrackId] = useState(null);
@@ -176,9 +184,9 @@ export default function LearningPathMap({
   const activeAccentText = isAttacker ? 'text-[#D92D20]' : 'text-[#1E40AF]';
 
   return (
-    <div className="lg:h-full lg:min-h-0 flex flex-col gap-3.5">
+    <div className="lg:h-full lg:min-h-0 flex flex-col gap-3.5 min-w-0 max-w-full">
       {/* Compact Swiss Editorial Header Strip */}
-      <section className="shrink-0 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 px-5 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <section className="shrink-0 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 px-4 sm:px-5 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 min-w-0 max-w-full">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#111317] leading-tight">
@@ -190,6 +198,11 @@ export default function LearningPathMap({
             <Badge variant="ink" className="font-mono tabular-nums">
               {completedModules}/{totalModules} Modules ({progressPct}%)
             </Badge>
+            {masteryProfile && (
+              <Badge variant={isAttacker ? 'red' : 'cobalt'} className="font-mono tabular-nums">
+                {masteryProfile.belt} · Trust {masteryProfile.trust_score}/100
+              </Badge>
+            )}
           </div>
           <p className="text-[14px] text-[#4B5260] text-pretty">
             {isAttacker
@@ -198,7 +211,31 @@ export default function LearningPathMap({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {typeof onOpenDojo === 'function' && (
+            <Button type="button" variant="secondary" size="sm" onClick={onOpenDojo}>
+              <BookOpen className="w-4 h-4 text-[#4B5260]" weight="regular" />
+              <span>Module 00 Dojo</span>
+            </Button>
+          )}
+          {typeof onOpenRecall === 'function' && (
+            <Button type="button" variant="secondary" size="sm" onClick={onOpenRecall}>
+              <Lightning className="w-4 h-4 text-[#B45309]" weight="bold" />
+              <span>60s Recall</span>
+            </Button>
+          )}
+          {typeof onToggleMystery === 'function' && (
+            <Button
+              type="button"
+              variant={mysteryMode ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={onToggleMystery}
+              title="Mask vulnerability category and classify the unknown target by CWE"
+            >
+              <Detective className="w-4 h-4" weight={mysteryMode ? 'fill' : 'regular'} />
+              <span>{mysteryMode ? 'Mystery: ON' : 'Mystery Mode'}</span>
+            </Button>
+          )}
           {typeof onOpenTour === 'function' && (
             <Button type="button" variant="secondary" size="sm" onClick={onOpenTour}>
               <Compass className="w-4 h-4 text-[#4B5260]" weight="regular" />
@@ -223,11 +260,11 @@ export default function LearningPathMap({
       </section>
 
       {/* Single-Frame Two-Column Interactive Track Atlas */}
-      <div className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
         {/* Left: Archival Foil Track Selector */}
         <aside
           aria-label="OWASP curriculum tracks"
-          className="lg:col-span-4 bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden"
+          className="lg:col-span-4 min-w-0 max-w-full bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden"
         >
           <div className="px-4 py-3 border-b border-[#111317]/15 bg-[#EAE4D7]/55 flex items-center justify-between gap-2 shrink-0">
             <h2 className="text-[15px] font-bold text-[#111317]">OWASP Tracks</h2>
@@ -303,7 +340,7 @@ export default function LearningPathMap({
         {/* Right: Active Track 2-Column Archival Shutter Grid */}
         <section
           aria-label={activeTrack ? activeTrack.title : 'Track modules'}
-          className="lg:col-span-8 bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden relative"
+          className="lg:col-span-8 min-w-0 max-w-full bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden relative"
         >
           {!activeTrack ? (
             <div className="flex-1 flex items-center justify-center p-8 text-[15px] text-[#4B5260]">
@@ -311,15 +348,20 @@ export default function LearningPathMap({
             </div>
           ) : (
             <>
-              {/* Subtle Swiss Editorial background watermark */}
+              {/* Swiss Editorial Risograph press watermark */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none select-none absolute inset-x-0 bottom-2 px-6 flex items-end justify-between opacity-[0.045] overflow-hidden"
+                className="pointer-events-none select-none absolute inset-x-0 bottom-3 px-6 flex items-end justify-between gap-4 border-t border-[#111317]/[0.08] pt-2 overflow-hidden"
               >
-                <span className="font-display font-extrabold uppercase text-[76px] leading-none tracking-[-0.02em] text-[#111317] whitespace-nowrap">
+                <span className="font-display font-extrabold uppercase text-[72px] xl:text-[80px] leading-none tracking-[-0.02em] text-[#111317]/[0.18] whitespace-nowrap">
                   {getTrackTag(activeTrack)}
                 </span>
-                <span className={`font-editorial italic text-[64px] leading-none whitespace-nowrap ${activeAccentText}`}>
+                <span
+                  className={[
+                    'font-editorial italic text-[56px] xl:text-[66px] leading-none whitespace-nowrap',
+                    isAttacker ? 'text-[#D92D20]/[0.26]' : 'text-[#1E40AF]/[0.24]',
+                  ].join(' ')}
+                >
                   {isAttacker ? 'Offensive Matrix' : 'Perimeter Shield'}
                 </span>
               </div>
@@ -341,21 +383,35 @@ export default function LearningPathMap({
                 </div>
               </div>
 
-              <div className="relative z-10 flex-1 lg:min-h-0 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-2 gap-3 content-start">
+              <div className="relative z-10 flex-1 lg:min-h-0 overflow-y-auto p-4 pb-20 grid grid-cols-1 md:grid-cols-2 gap-3 content-start">
                 {activeTrack.items.map((ch) => {
                   const summary = summaryMap?.get(ch.challenge_id);
                   const isDone = isAttacker ? Boolean(summary?.solved) : Boolean(summary?.verified);
                   const solvedTiers = summary?.solvedTiers || new Set();
                   const latestLevel = summary?.latest?.security_level_applied;
+                  const idxNum = challengeIndexMap.get(ch.challenge_id) || '01';
+                  const displayChallenge =
+                    mysteryMode && !isDone
+                      ? {
+                          ...ch,
+                          title: `Mystery Target #${idxNum}`,
+                          vulnerability_type: 'Unknown CWE',
+                          dvwa_page_ref: '/target/handler/',
+                        }
+                      : ch;
 
                   return (
                     <ArchivalShutterCard
                       key={ch.challenge_id}
-                      indexNum={challengeIndexMap.get(ch.challenge_id) || '01'}
-                      challenge={ch}
+                      indexNum={idxNum}
+                      challenge={displayChallenge}
                       role={role}
-                      trackTag={getTrackTag(activeTrack)}
-                      contextText={getModuleContext(ch)}
+                      trackTag={mysteryMode && !isDone ? 'MYSTERY' : getTrackTag(activeTrack)}
+                      contextText={
+                        mysteryMode && !isDone
+                          ? 'Inspect blind PHP source and probe responses inside Lab Studio to diagnose this vulnerability.'
+                          : getModuleContext(ch)
+                      }
                       isDone={isDone}
                       isInProgress={!isDone && (summary?.count || 0) > 0}
                       solvedTiers={solvedTiers}

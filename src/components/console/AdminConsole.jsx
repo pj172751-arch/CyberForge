@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import {
   ArrowSquareOut,
   ArrowsClockwise,
@@ -17,7 +18,19 @@ import {
   UsersThree,
   Warning,
 } from '@phosphor-icons/react';
-import { API_BASE, apiFetch } from '../../utils/api';
+import { API_BASE, apiFetch } from '../../shared/api/client';
+import {
+  formatShortDate,
+  formatUtcTimestamp,
+  getInitials,
+  utf8ByteLength,
+} from '../../shared/utils/formatters';
+import {
+  adminPathForTab,
+  classifyOpsPath,
+  getOpsDocumentTitle,
+} from '../../utils/opsRoutes';
+import { RouteFeedback } from '../ui/RouteFeedback';
 import { AlertBanner, Badge, Button, EmptyState, Field, Input, SkeletonRows } from '../ui/primitives';
 import {
   AnimatedTicker,
@@ -46,33 +59,6 @@ const SORT_OPTIONS = [
 
 const DVWA_URL = 'http://localhost:8081';
 
-function formatTimestamp(value) {
-  if (!value) return 'Unknown';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
-}
-
-function formatShortDate(value) {
-  if (!value) return 'Unknown';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toISOString().slice(0, 10);
-}
-
-function getInitials(name) {
-  const source = (name || 'MD').trim();
-  const parts = source.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
-function utf8ByteLength(str) {
-  return new TextEncoder().encode(str).length;
-}
-
 function IdentityDistributionBar({ moderatorsCount, attackersCount, defendersCount }) {
   const [hoveredKey, setHoveredKey] = useState(null);
 
@@ -89,8 +75,8 @@ function IdentityDistributionBar({ moderatorsCount, attackersCount, defendersCou
         key: 'attackers',
         label: 'Attackers',
         count: attackersCount,
-        color: '#C81E1E',
-        dotClass: 'bg-[#C81E1E]',
+        color: '#D92D20',
+        dotClass: 'bg-[#D92D20]',
       },
       {
         key: 'defenders',
@@ -196,9 +182,25 @@ function IdentityDistributionBar({ moderatorsCount, attackersCount, defendersCou
   );
 }
 
-function InfrastructureTopologySvg({ dbConnected, dbChecking }) {
+function InfrastructureTopologySvg({ dbConnected, dbChecking, dvwaStatus = 'checking' }) {
+  const opsPort =
+    typeof window !== 'undefined' && window.location?.port ? window.location.port : '8443';
   const pgColor = dbConnected ? '#10B981' : dbChecking ? '#F59E0B' : '#EF4444';
   const pgLabel = dbConnected ? 'CONNECTED' : dbChecking ? 'CHECKING' : 'DEGRADED';
+  const dvwaColor =
+    dvwaStatus === 'ok'
+      ? '#60A5FA'
+      : dvwaStatus === 'setup_required' || dvwaStatus === 'checking'
+        ? '#F59E0B'
+        : '#EF4444';
+  const dvwaSvgLabel =
+    dvwaStatus === 'ok'
+      ? 'ONLINE'
+      : dvwaStatus === 'setup_required'
+        ? 'SETUP'
+        : dvwaStatus === 'checking'
+          ? 'CHECKING'
+          : 'OFFLINE';
 
   return (
     <div className="cf-darkroom rounded-lg bg-[#0E1014] border border-[#111317]/25 p-3">
@@ -206,7 +208,7 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking }) {
         viewBox="0 0 420 198"
         className="w-full h-auto block"
         role="img"
-        aria-label="CyberForge infrastructure topology linking Console 5173, FastAPI 8000, Postgres 5433, and DVWA 8081"
+        aria-label={`CyberForge infrastructure topology linking Ops ${opsPort}, FastAPI 8000, Postgres 5433, and DVWA 8081`}
       >
         {/* Orthogonal Routing Bus */}
         <path d="M 118 99 L 164 99" stroke="#F59E0B" strokeWidth="1.75" fill="none" />
@@ -217,14 +219,20 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking }) {
           strokeDasharray={dbConnected ? 'none' : '4 3'}
           fill="none"
         />
-        <path d="M 274 112 L 302 112 L 302 148 L 320 148" stroke="#60A5FA" strokeWidth="1.75" fill="none" />
+        <path
+          d="M 274 112 L 302 112 L 302 148 L 320 148"
+          stroke={dvwaColor}
+          strokeWidth="1.75"
+          strokeDasharray={dvwaStatus === 'ok' ? 'none' : '4 3'}
+          fill="none"
+        />
 
         {/* Junction Nodes */}
         <circle cx="141" cy="99" r="3" fill="#F59E0B" />
         <circle cx="302" cy="50" r="3" fill={pgColor} />
-        <circle cx="302" cy="148" r="3" fill="#60A5FA" />
+        <circle cx="302" cy="148" r="3" fill={dvwaColor} />
 
-        {/* Node 1: Console :5173 */}
+        {/* Node 1: Ops Portal */}
         <g>
           <rect
             x="8"
@@ -238,10 +246,10 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking }) {
           />
           <circle cx="22" cy="86" r="3.5" fill="#F59E0B" />
           <text x="32" y="90" fill="#ECEFF4" fontSize="12" fontWeight="700">
-            Console
+            Ops Portal
           </text>
           <text x="22" y="112" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
-            Vite :5173
+            Ops :{opsPort}
           </text>
         </g>
 
@@ -303,18 +311,19 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking }) {
             height="68"
             rx="6"
             fill="#151820"
-            stroke="rgba(96,165,250,0.55)"
+            stroke={dvwaColor}
+            strokeOpacity="0.65"
             strokeWidth="1"
           />
-          <circle cx="332" cy="132" r="3.5" fill="#60A5FA" />
+          <circle cx="332" cy="132" r="3.5" fill={dvwaColor} />
           <text x="341" y="136" fill="#ECEFF4" fontSize="12" fontWeight="700">
             DVWA
           </text>
           <text x="332" y="154" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             web :8081
           </text>
-          <text x="332" y="172" fill="#94A3B8" fontSize="12" fontFamily="JetBrains Mono, monospace">
-            isolated
+          <text x="332" y="172" fill={dvwaColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
+            {dvwaSvgLabel}
           </text>
         </g>
       </svg>
@@ -323,7 +332,35 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking }) {
 }
 
 export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
-  const [activeTab, setActiveTab] = useState('overview');
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const resolvedApiEndpoint =
+    API_BASE ||
+    (typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'Same-Origin BFF');
+
+  const routeInfo = useMemo(
+    () => classifyOpsPath(location.pathname, 'admin'),
+    [location.pathname]
+  );
+  const activeTab = routeInfo.tab;
+
+  useEffect(() => {
+    document.title = getOpsDocumentTitle(location.pathname, 'admin');
+  }, [location.pathname]);
+
+  const setActiveTab = useCallback(
+    (nextTab) => {
+      const targetPath = adminPathForTab(nextTab);
+      if (location.pathname !== targetPath) {
+        navigate(targetPath);
+      }
+    },
+    [navigate, location.pathname]
+  );
+
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('newest');
   const [moderatorsPage, setModeratorsPage] = useState(1);
@@ -331,6 +368,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
   const [stats, setStats] = useState(null);
   const [moderators, setModerators] = useState([]);
   const [dbHealth, setDbHealth] = useState({ status: 'checking', database: 'checking' });
+  const [dvwaHealth, setDvwaHealth] = useState({ status: 'checking' });
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -376,31 +414,36 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
     };
   }, []);
 
-  const fetchDashboardData = useCallback(async () => {
-    const [statsRes, modsRes, healthRes] = await Promise.all([
+  const fetchDashboardData = useCallback(async ({ forceDvwa = false } = {}) => {
+    const dvwaHealthPath = forceDvwa ? '/health/dvwa?force=1' : '/health/dvwa';
+    const [statsRes, modsRes, healthRes, dvwaRes] = await Promise.all([
       apiFetch('/api/admin/stats'),
       apiFetch('/api/moderators'),
       apiFetch('/health/db').catch(() => ({ status: 'error', database: 'offline' })),
+      apiFetch(dvwaHealthPath).catch(() => ({ status: 'offline', reachable: false, initialized: false })),
     ]);
-    return { statsRes, modsRes, healthRes };
+    return { statsRes, modsRes, healthRes, dvwaRes };
   }, []);
 
   const loadData = useCallback(
-    async ({ notify = false } = {}) => {
+    async ({ notify = false, forceDvwa = false } = {}) => {
       setRefreshing(true);
       setError('');
 
       try {
-        const { statsRes, modsRes, healthRes } = await fetchDashboardData();
+        const { statsRes, modsRes, healthRes, dvwaRes } = await fetchDashboardData({
+          forceDvwa: forceDvwa || notify,
+        });
         setStats(statsRes);
         setModerators(Array.isArray(modsRes) ? modsRes : []);
         setDbHealth(healthRes || { status: 'error', database: 'offline' });
+        setDvwaHealth(dvwaRes || { status: 'offline', reachable: false, initialized: false });
         setLastSyncedAt(new Date().toISOString());
         if (notify) {
           pushToast({
             variant: 'success',
             title: 'Telemetry Synced',
-            message: 'Platform metrics, moderator roster, and Postgres health refreshed.',
+            message: 'Platform metrics, moderator roster, Postgres, and DVWA health refreshed.',
           });
         }
       } catch (err) {
@@ -425,11 +468,12 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
     let cancelled = false;
     async function init() {
       try {
-        const { statsRes, modsRes, healthRes } = await fetchDashboardData();
+        const { statsRes, modsRes, healthRes, dvwaRes } = await fetchDashboardData();
         if (cancelled) return;
         setStats(statsRes);
         setModerators(Array.isArray(modsRes) ? modsRes : []);
         setDbHealth(healthRes || { status: 'error', database: 'offline' });
+        setDvwaHealth(dvwaRes || { status: 'offline', reachable: false, initialized: false });
         setLastSyncedAt(new Date().toISOString());
         setError('');
       } catch (err) {
@@ -456,7 +500,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
         setActiveTab('moderators');
       }
     },
-    [activeTab]
+    [activeTab, setActiveTab]
   );
 
   const handleSortChange = useCallback((nextSort) => {
@@ -487,6 +531,14 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
     dbHealth?.status === 'ok' && dbHealth?.database === 'connected';
   const dbChecking =
     dbHealth?.status === 'checking' || dbHealth?.database === 'checking';
+  const dvwaStatus =
+    dvwaHealth?.status === 'checking'
+      ? 'checking'
+      : dvwaHealth?.status === 'ok' || (dvwaHealth?.reachable && dvwaHealth?.initialized)
+        ? 'ok'
+        : dvwaHealth?.status === 'setup_required' || (dvwaHealth?.reachable && !dvwaHealth?.initialized)
+          ? 'setup_required'
+          : 'offline';
 
   const maxWorkload = useMemo(() => {
     if (!moderators.length) return 1;
@@ -774,7 +826,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
           ]
         : []),
     ];
-  }, [navItems, moderators, openProvisionInspector, openModeratorInspector, loadData, onOpenOverview]);
+  }, [navItems, moderators, openProvisionInspector, openModeratorInspector, loadData, onOpenOverview, setActiveTab]);
 
   const profileStats = useMemo(
     () => [
@@ -831,7 +883,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
       {
         table: 'attacker',
         domain: 'Red Team',
-        barColor: 'bg-[#C81E1E]',
+        barColor: 'bg-[#D92D20]',
         badgeVariant: 'red',
         count: stats?.attackers_count ?? 0,
         purpose: 'Offensive security trainee accounts',
@@ -839,7 +891,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
       {
         table: 'defender',
         domain: 'Blue Team',
-        barColor: 'bg-[#1D4ED8]',
+        barColor: 'bg-[#1E40AF]',
         badgeVariant: 'blue',
         count: stats?.defenders_count ?? 0,
         purpose: 'Defensive remediation trainee accounts',
@@ -855,7 +907,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
       {
         table: 'attempts',
         domain: 'Telemetry',
-        barColor: 'bg-[#C81E1E]',
+        barColor: 'bg-[#D92D20]',
         badgeVariant: 'red',
         count: stats?.total_attempts ?? 0,
         purpose: 'Recorded attacker exploit payload submissions',
@@ -899,6 +951,30 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
       />
     </button>
   );
+
+  if (routeInfo.status !== 'ok') {
+    return (
+      <CommandDeckShell
+        user={user}
+        roleTheme="admin"
+        roleLabel="ROOT GOVERNANCE"
+        navItems={navItems}
+        activeTab=""
+        onTabChange={setActiveTab}
+        commandGroups={commandGroups}
+        headerActions={headerActions}
+        onSignOut={onSignOut}
+      >
+        <RouteFeedback
+          code={routeInfo.status === 'forbidden' ? 403 : 404}
+          requestedPath={location.pathname}
+          primaryLabel="Return to Overview"
+          onPrimary={() => navigate(adminPathForTab('overview'), { replace: true })}
+        />
+        <TactileToast toasts={toasts} onDismiss={dismissToast} />
+      </CommandDeckShell>
+    );
+  }
 
   return (
     <CommandDeckShell
@@ -967,9 +1043,9 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
             <SpotlightSurface accent="crimson" padding="px-4 py-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-[#4B5260]">Red Team Seats</span>
-                <ShieldCheck className="w-4 h-4 text-[#C81E1E]" weight="bold" />
+                <ShieldCheck className="w-4 h-4 text-[#D92D20]" weight="bold" />
               </div>
-              <div className="font-display text-[36px] sm:text-[40px] font-extrabold text-[#C81E1E] leading-none mt-1">
+              <div className="font-display text-[36px] sm:text-[40px] font-extrabold text-[#B42318] leading-none mt-1">
                 <AnimatedTicker value={stats?.attackers_count ?? 0} />
               </div>
               <div className="text-xs font-medium text-[#4B5260] mt-1 font-mono tabular-nums">
@@ -993,9 +1069,9 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
             <SpotlightSurface accent="cobalt" padding="px-4 py-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-[#4B5260]">Published Labs</span>
-                <ChartBar className="w-4 h-4 text-[#1D4ED8]" weight="bold" />
+                <ChartBar className="w-4 h-4 text-[#1E40AF]" weight="bold" />
               </div>
-              <div className="font-display text-[36px] sm:text-[40px] font-extrabold text-[#1D4ED8] leading-none mt-1">
+              <div className="font-display text-[36px] sm:text-[40px] font-extrabold text-[#1E40AF] leading-none mt-1">
                 <AnimatedTicker value={stats?.challenges_count ?? 0} />
               </div>
               <div className="text-xs font-medium text-[#4B5260] mt-1 font-mono tabular-nums">
@@ -1063,7 +1139,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <div className="w-8 h-8 rounded bg-[#B45309]/12 border border-[#B45309]/35 flex items-center justify-center text-xs font-mono font-bold text-[#92400E] shrink-0">
-                                {getInitials(mod.username)}
+                                {getInitials(mod.username, 'MD')}
                               </div>
                               <div className="min-w-0">
                                 <div className="text-[14px] font-bold text-[#111317] truncate">
@@ -1087,7 +1163,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                               )}
                               {trCount > 0 && (
                                 <div
-                                  className="h-full bg-[#1D4ED8]"
+                                  className="h-full bg-[#1E40AF]"
                                   style={{ width: `${Math.max(traineePct, 5)}%` }}
                                 />
                               )}
@@ -1122,12 +1198,16 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                 </Badge>
               </div>
 
-              <InfrastructureTopologySvg dbConnected={dbConnected} dbChecking={dbChecking} />
+              <InfrastructureTopologySvg
+                dbConnected={dbConnected}
+                dbChecking={dbChecking}
+                dvwaStatus={dvwaStatus}
+              />
 
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between gap-2 text-[13px]">
                   <span className="font-semibold text-[#4B5260] shrink-0">FastAPI :8000</span>
-                  <CopyChip value={API_BASE} label={API_BASE} />
+                  <CopyChip value={resolvedApiEndpoint} label={resolvedApiEndpoint} />
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[13px]">
                   <span className="font-semibold text-[#4B5260] shrink-0">PostgreSQL :5433</span>
@@ -1271,7 +1351,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                           <td className="py-2 px-4">
                             <div className="flex items-center gap-2.5">
                               <div className="w-8 h-8 rounded bg-[#B45309]/12 border border-[#B45309]/35 flex items-center justify-center text-xs font-mono font-bold text-[#92400E] shrink-0">
-                                {getInitials(mod.username)}
+                                {getInitials(mod.username, 'MD')}
                               </div>
                               <div className="min-w-0 flex items-center gap-2">
                                 <span className="font-bold text-[#111317] truncate">
@@ -1310,7 +1390,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                                 )}
                                 {trCount > 0 && (
                                   <div
-                                    className="h-full bg-[#1D4ED8]"
+                                    className="h-full bg-[#1E40AF]"
                                     style={{ width: `${Math.max(traineePct, 5)}%` }}
                                   />
                                 )}
@@ -1318,7 +1398,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                             </div>
                           </td>
                           <td className="py-2 px-4 font-mono tabular-nums text-xs text-[#4B5260] whitespace-nowrap">
-                            {formatShortDate(mod.created_at)}
+                            {formatShortDate(mod.created_at, 'Unknown')}
                           </td>
                           <td className="py-2 px-4 text-right whitespace-nowrap">
                             <Button
@@ -1369,7 +1449,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
             <div className="flex items-center gap-3 shrink-0">
               {lastSyncedAt && (
                 <span className="hidden md:inline text-xs font-mono tabular-nums text-[#4B5260]">
-                  Synced {formatTimestamp(lastSyncedAt)}
+                  Synced {formatUtcTimestamp(lastSyncedAt, 'Unknown')}
                 </span>
               )}
               <Button
@@ -1405,28 +1485,54 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                 <div className="text-[15px] font-bold font-mono text-[#111317] truncate">
                   8 core tables · 7 security rings
                 </div>
-                <CopyChip value={API_BASE} label={API_BASE} />
+                <CopyChip value={resolvedApiEndpoint} label={resolvedApiEndpoint} />
               </div>
               <Badge variant="amber">ACTIVE</Badge>
             </SpotlightSurface>
 
             <SpotlightSurface accent="cobalt" padding="p-3.5" className="flex items-center justify-between gap-3">
               <div className="min-w-0 space-y-1">
-                <div className="text-xs font-bold text-[#4B5260]">DVWA :8081</div>
+                <div className="text-xs font-bold text-[#4B5260] flex items-center gap-2">
+                  <span>DVWA :8081 (/health/dvwa)</span>
+                  {dvwaHealth?.cached && (
+                    <span className="font-mono text-[#92400E]">
+                      · Cached {dvwaHealth.cache_age_seconds ?? 0}s ago
+                    </span>
+                  )}
+                </div>
                 <div className="text-[15px] font-bold font-mono text-[#111317] truncate">
-                  MariaDB 10.4 · range_isolated
+                  MariaDB 10.4 · range_isolated (internal)
                 </div>
                 <CopyChip value={DVWA_URL} label={DVWA_URL} />
               </div>
-              <a
-                href={DVWA_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="h-9 px-3 rounded-md border border-[#111317]/20 bg-[#F3EFE6] hover:bg-[#EAE4D7] text-xs font-semibold text-[#111317] inline-flex items-center gap-1.5 transition-colors shrink-0"
-              >
-                <LinkSimple className="w-3.5 h-3.5" weight="regular" />
-                <span>Open</span>
-              </a>
+              <div className="flex flex-col items-end gap-1.5 shrink-0">
+                <Badge
+                  variant={
+                    dvwaStatus === 'ok'
+                      ? 'green'
+                      : dvwaStatus === 'setup_required' || dvwaStatus === 'checking'
+                        ? 'amber'
+                        : 'red'
+                  }
+                >
+                  {dvwaStatus === 'ok'
+                    ? 'ONLINE'
+                    : dvwaStatus === 'setup_required'
+                      ? 'SETUP NEEDED'
+                      : dvwaStatus === 'checking'
+                        ? 'CHECKING'
+                        : 'OFFLINE'}
+                </Badge>
+                <a
+                  href={DVWA_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="h-8 px-2.5 rounded-md border border-[#111317]/20 bg-[#F3EFE6] hover:bg-[#EAE4D7] text-xs font-semibold text-[#111317] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <LinkSimple className="w-3.5 h-3.5" weight="regular" />
+                  <span>Open</span>
+                </a>
+              </div>
             </SpotlightSurface>
           </div>
 
@@ -1501,7 +1607,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                 <div className="space-y-2 font-mono text-[13px]">
                   <div className="p-2.5 rounded bg-[#161922] border border-white/10 flex items-center justify-between gap-2">
                     <span className="text-[#94A3B8]">API Plane</span>
-                    <span className="text-[#ECEFF4] truncate">{API_BASE}</span>
+                    <span className="text-[#ECEFF4] truncate">{resolvedApiEndpoint}</span>
                   </div>
                   <div className="p-2.5 rounded bg-[#161922] border border-white/10 flex items-center justify-between gap-2">
                     <span className="text-[#94A3B8]">Postgres Host</span>
@@ -1518,11 +1624,11 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                     Control &amp; Health Probes
                   </div>
                   <pre className="p-3 rounded bg-[#07080B] border border-white/10 font-mono text-xs text-[#CBD5E1] leading-relaxed overflow-x-auto">
-{`GET  ${API_BASE}/health/db
-GET  ${API_BASE}/health/dvwa
-GET  ${API_BASE}/api/admin/stats
-GET  ${API_BASE}/api/moderators
-POST ${API_BASE}/api/auth/refresh`}
+{`GET  ${resolvedApiEndpoint}/health/db
+GET  ${resolvedApiEndpoint}/health/dvwa
+GET  ${resolvedApiEndpoint}/api/admin/stats
+GET  ${resolvedApiEndpoint}/api/moderators
+POST ${resolvedApiEndpoint}/api/auth/refresh`}
                   </pre>
                 </div>
               </div>
@@ -1555,7 +1661,7 @@ POST ${API_BASE}/api/auth/refresh`}
         subtitle={
           inspectorMode === 'create'
             ? 'Create a new moderator operator with unique username and email.'
-            : `Joined ${formatTimestamp(selectedModerator?.created_at)}`
+            : `Joined ${formatUtcTimestamp(selectedModerator?.created_at, 'Unknown')}`
         }
         badge={
           inspectorMode === 'inspect' && selectedModerator ? (
@@ -1596,7 +1702,7 @@ POST ${API_BASE}/api/auth/refresh`}
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-[#4B5260]">Trainees</div>
-                  <div className="font-display text-2xl font-extrabold tabular-nums text-[#1D4ED8] mt-0.5">
+                  <div className="font-display text-2xl font-extrabold tabular-nums text-[#1E40AF] mt-0.5">
                     {selectedModerator.accounts_managed ?? 0}
                   </div>
                 </div>
@@ -1679,13 +1785,13 @@ POST ${API_BASE}/api/auth/refresh`}
 
           {inspectorMode === 'inspect' && selectedModerator && (
             <div className="pt-4 border-t border-[#111317]/15 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#C81E1E]">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#B42318]">
                 <Warning className="w-4 h-4 shrink-0" weight="bold" />
                 <span>Revoke Moderator Access</span>
               </div>
 
               {!confirmingDelete ? (
-                <div className="flex items-center justify-between gap-3 rounded-lg bg-[#C81E1E]/[0.06] border border-[#C81E1E]/30 p-3">
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-[#D92D20]/[0.06] border border-[#D92D20]/30 p-3">
                   <p className="text-[13px] text-[#1C1F26] leading-relaxed">
                     Removes only this moderator account; dependent challenges and trainees remain unlinked.
                   </p>
@@ -1701,7 +1807,7 @@ POST ${API_BASE}/api/auth/refresh`}
                   </Button>
                 </div>
               ) : (
-                <div className="rounded-lg bg-[#C81E1E]/[0.08] border border-[#C81E1E]/40 p-3.5 space-y-3">
+                <div className="rounded-lg bg-[#D92D20]/[0.08] border border-[#D92D20]/40 p-3.5 space-y-3">
                   <p className="text-[13px] text-[#1C1F26] leading-relaxed">
                     Confirm permanent removal of{' '}
                     <span className="font-bold text-[#111317]">{selectedModerator.username}</span>?

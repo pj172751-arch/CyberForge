@@ -3,6 +3,7 @@ import collections
 import datetime
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -19,10 +20,17 @@ from sqlalchemy.orm import Session
 from .database import get_db
 from .models import Admin, Attacker, Defender, Moderator
 
-ACCESS_COOKIE_NAME = "cyberforge_session"
-REFRESH_COOKIE_NAME = "cyberforge_refresh"
-CSRF_COOKIE_NAME = "cyberforge_csrf"
+ACCESS_COOKIE_NAME = "cyberforge_pub_session"
+REFRESH_COOKIE_NAME = "cyberforge_pub_refresh"
+CSRF_COOKIE_NAME = "cyberforge_pub_csrf"
 CSRF_HEADER_NAME = "X-CyberForge-CSRF"
+PLANE_HEADER_NAME = "X-CyberForge-Plane"
+GATEWAY_SIG_HEADER_NAME = "X-CyberForge-Gateway-Sig"
+
+PLANE_COOKIE_NAMES: Dict[str, Tuple[str, str, str]] = {
+    "public": ("cyberforge_pub_session", "cyberforge_pub_refresh", "cyberforge_pub_csrf"),
+    "ops": ("cyberforge_ops_session", "cyberforge_ops_refresh", "cyberforge_ops_csrf"),
+}
 
 JWT_ISSUER = "cyberforge"
 JWT_AUDIENCE = "cyberforge-ui"
@@ -32,15 +40,50 @@ REFRESH_TOKEN_TTL = int(os.getenv("REFRESH_TOKEN_TTL", "604800"))
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").strip().lower() == "true"
 TRUST_PROXY_HEADERS = os.getenv("TRUST_PROXY_HEADERS", "false").strip().lower() == "true"
 
+_EPHEMERAL_JWT_SECRET = secrets.token_urlsafe(48)
+_EPHEMERAL_GATEWAY_SECRET = secrets.token_urlsafe(48)
+
 _raw_jwt_secret = os.getenv("JWT_SECRET", "").strip()
 if len(_raw_jwt_secret) < 32:
-    JWT_SECRET = secrets.token_urlsafe(48)
+    if COOKIE_SECURE:
+        raise RuntimeError("JWT_SECRET (>=32 chars) must be explicitly configured when COOKIE_SECURE=true")
+    JWT_SECRET = _EPHEMERAL_JWT_SECRET
     print(
         "[CyberForge Security Warning] JWT_SECRET env var missing or shorter than 32 chars; "
         "using ephemeral random JWT_SECRET for this process (sessions will invalidate on restart)."
     )
 else:
     JWT_SECRET = _raw_jwt_secret
+
+_raw_gateway_secret = os.getenv("CYBERFORGE_GATEWAY_SECRET", "").strip()
+if len(_raw_gateway_secret) < 32:
+    if COOKIE_SECURE:
+        raise RuntimeError(
+            "CYBERFORGE_GATEWAY_SECRET (>=32 chars) must be explicitly configured when COOKIE_SECURE=true"
+        )
+    CYBERFORGE_GATEWAY_SECRET = _EPHEMERAL_GATEWAY_SECRET
+    print(
+        "[CyberForge Security Warning] CYBERFORGE_GATEWAY_SECRET env var missing or shorter than 32 chars; "
+        "using ephemeral dev gateway secret."
+    )
+else:
+    CYBERFORGE_GATEWAY_SECRET = _raw_gateway_secret
+
+DEFAULT_PUBLIC_CORS_ORIGINS: Tuple[str, ...] = (
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+    "http://127.0.0.1:8080",
+    "http://localhost:8080",
+)
+
+DEFAULT_OPS_CORS_ORIGINS: Tuple[str, ...] = (
+    "http://127.0.0.1:5174",
+    "http://localhost:5174",
+    "http://127.0.0.1:8443",
+    "http://localhost:8443",
+)
+
+DEFAULT_CORS_ORIGINS: Tuple[str, ...] = DEFAULT_PUBLIC_CORS_ORIGINS + DEFAULT_OPS_CORS_ORIGINS
 
 ROLE_MODELS: Dict[str, Tuple[Type, str]] = {
     "attacker": (Attacker, "attacker_id"),
@@ -88,6 +131,33 @@ _ip_strikes: Dict[str, collections.deque] = {}
 _jailed_ips: Dict[str, float] = {}
 
 _STRIKE_WINDOW_SECONDS = 600.0
+_MAX_IN_MEMORY_ENTRIES = 10_000
+
+
+def _trim_dict_to_cap(mapping: dict, max_entries: int = _MAX_IN_MEMORY_ENTRIES) -> None:
+    """Evict oldest keys when an in-memory security table reaches capacity."""
+    while len(mapping) >= max_entries:
+        oldest_key = next(iter(mapping))
+        del mapping[oldest_key]
+
+
+def _prune_rate_buckets_locked(now: float) -> None:
+    empty_keys = [k for k, dq in _rate_buckets.items() if not dq or dq[-1] <= now - 3600.0]
+    for k in empty_keys:
+        del _rate_buckets[k]
+    _trim_dict_to_cap(_rate_buckets)
+
+
+def _prune_jail_state_locked(now: float) -> None:
+    strike_cutoff = now - _STRIKE_WINDOW_SECONDS
+    stale_strikes = [k for k, dq in _ip_strikes.items() if not dq or dq[-1][0] <= strike_cutoff]
+    for k in stale_strikes:
+        del _ip_strikes[k]
+    expired_jail = [k for k, until in _jailed_ips.items() if until <= now]
+    for k in expired_jail:
+        del _jailed_ips[k]
+    _trim_dict_to_cap(_ip_strikes)
+    _trim_dict_to_cap(_jailed_ips)
 
 
 @dataclass
@@ -100,6 +170,12 @@ class AuthenticatedUser:
     jti: str
     exp: float
     family_id: Optional[str] = None
+    plane: str = "public"
+
+
+def get_plane_cookie_names(plane: str) -> Tuple[str, str, str]:
+    """Return (session_cookie, refresh_cookie, csrf_cookie) isolated to the given plane."""
+    return PLANE_COOKIE_NAMES["ops"] if plane == "ops" else PLANE_COOKIE_NAMES["public"]
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -136,7 +212,7 @@ def encode_jwt(payload: dict) -> str:
     return f"{header_b64}.{payload_b64}.{_b64url_encode(sig)}"
 
 
-def decode_jwt(token: str, expected_type: str) -> dict:
+def decode_jwt(token: str, expected_type: str, expected_plane: Optional[str] = None) -> dict:
     """Verify an HS256 JWT strictly and return its validated claims."""
     exc_unauth = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -174,6 +250,12 @@ def decode_jwt(token: str, expected_type: str) -> dict:
     if payload.get("iss") != JWT_ISSUER or payload.get("aud") != JWT_AUDIENCE:
         raise exc_unauth
     if payload.get("typ") != expected_type:
+        raise exc_unauth
+
+    token_plane = payload.get("plane")
+    if token_plane not in {"public", "ops"}:
+        raise exc_unauth
+    if expected_plane is not None and token_plane != expected_plane:
         raise exc_unauth
 
     exp = payload.get("exp")
@@ -221,6 +303,9 @@ def _prune_revocation_state_locked(now: float) -> None:
     for k in expired_fams:
         del _refresh_families[k]
 
+    _trim_dict_to_cap(_revoked_jtis)
+    _trim_dict_to_cap(_refresh_families)
+
 
 def revoke_jti(jti: str, exp: float) -> None:
     """Add a token JTI to the thread-safe denylist until its expiry."""
@@ -249,9 +334,11 @@ def _issue_session_tokens_locked(
     role: str,
     password_hash: str,
     family_id: Optional[str] = None,
+    plane: str = "public",
 ) -> dict:
     now = time.time()
     _prune_revocation_state_locked(now)
+    norm_plane = "ops" if plane == "ops" else "public"
     fam = family_id or secrets.token_urlsafe(24)
     access_jti = secrets.token_urlsafe(24)
     refresh_jti = secrets.token_urlsafe(24)
@@ -264,6 +351,7 @@ def _issue_session_tokens_locked(
         "iss": JWT_ISSUER,
         "aud": JWT_AUDIENCE,
         "typ": "access",
+        "plane": norm_plane,
         "sub": str(user_id),
         "role": role,
         "jti": access_jti,
@@ -276,6 +364,7 @@ def _issue_session_tokens_locked(
         "iss": JWT_ISSUER,
         "aud": JWT_AUDIENCE,
         "typ": "refresh",
+        "plane": norm_plane,
         "sub": str(user_id),
         "role": role,
         "jti": refresh_jti,
@@ -290,6 +379,7 @@ def _issue_session_tokens_locked(
         _refresh_families[fam] = {
             "user_id": int(user_id),
             "role": role,
+            "plane": norm_plane,
             "current_jti": refresh_jti,
             "used_jtis": set(),
             "active_access_jti": access_jti,
@@ -301,6 +391,7 @@ def _issue_session_tokens_locked(
     else:
         existing_family["user_id"] = int(user_id)
         existing_family["role"] = role
+        existing_family["plane"] = norm_plane
         existing_family["current_jti"] = refresh_jti
         existing_family["active_access_jti"] = access_jti
         existing_family["active_access_exp"] = access_exp
@@ -313,6 +404,7 @@ def _issue_session_tokens_locked(
         "refresh_token": encode_jwt(refresh_payload),
         "csrf_token": csrf_token,
         "family_id": fam,
+        "plane": norm_plane,
         "access_jti": access_jti,
         "refresh_jti": refresh_jti,
         "access_exp": access_exp,
@@ -325,10 +417,17 @@ def issue_session_tokens(
     role: str,
     password_hash: str,
     family_id: Optional[str] = None,
+    plane: str = "public",
 ) -> dict:
-    """Issue a new access, refresh, and CSRF token tuple bound to a session family."""
+    """Issue a new access, refresh, and CSRF token tuple bound to a session family and plane."""
     with _revocation_lock:
-        return _issue_session_tokens_locked(user_id, role, password_hash, family_id=family_id)
+        return _issue_session_tokens_locked(
+            user_id,
+            role,
+            password_hash,
+            family_id=family_id,
+            plane=plane,
+        )
 
 
 def _revoke_family_locked(family_id: str, now: float) -> None:
@@ -356,9 +455,14 @@ def revoke_family(family_id: str) -> None:
         _revoke_family_locked(family_id, now)
 
 
-def rotate_refresh_token(refresh_token: str, db: Session) -> Tuple[AuthenticatedUser, dict]:
-    """Verify a refresh JWT, enforce one-time-use family rotation, and issue new tokens."""
-    payload = decode_jwt(refresh_token, expected_type="refresh")
+def rotate_refresh_token(
+    refresh_token: str,
+    db: Session,
+    expected_plane: str = "public",
+) -> Tuple[AuthenticatedUser, dict]:
+    """Verify a refresh JWT against expected_plane, enforce one-time-use rotation, and issue new tokens."""
+    norm_plane = "ops" if expected_plane == "ops" else "public"
+    payload = decode_jwt(refresh_token, expected_type="refresh", expected_plane=norm_plane)
     user_id = int(payload["sub"])
     role = payload["role"]
     jti = payload["jti"]
@@ -380,6 +484,11 @@ def rotate_refresh_token(refresh_token: str, db: Session) -> Tuple[Authenticated
     with _revocation_lock:
         _prune_revocation_state_locked(now)
         family = _refresh_families.get(fam)
+        if family is not None and family.get("plane") != norm_plane:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session is not valid for this plane",
+            )
         if jti in _revoked_jtis:
             _revoke_family_locked(fam, now)
             raise HTTPException(
@@ -409,7 +518,13 @@ def rotate_refresh_token(refresh_token: str, db: Session) -> Tuple[Authenticated
         family["used_jtis"].add(jti)
         if exp > now:
             _revoked_jtis[jti] = max(_revoked_jtis.get(jti, 0.0), exp)
-        tokens = _issue_session_tokens_locked(user_id, role, row.password, family_id=fam)
+        tokens = _issue_session_tokens_locked(
+            user_id,
+            role,
+            row.password,
+            family_id=fam,
+            plane=norm_plane,
+        )
 
     auth_user = AuthenticatedUser(
         id=getattr(row, id_attr),
@@ -420,14 +535,17 @@ def rotate_refresh_token(refresh_token: str, db: Session) -> Tuple[Authenticated
         jti=tokens["access_jti"],
         exp=float(tokens["access_exp"]),
         family_id=fam,
+        plane=norm_plane,
     )
     return auth_user, tokens
 
 
-def set_session_cookies(response: Response, tokens: dict) -> None:
-    """Attach HttpOnly session/refresh cookies and readable double-submit CSRF cookie."""
+def set_session_cookies(response: Response, tokens: dict, plane: Optional[str] = None) -> None:
+    """Attach plane-namespaced HttpOnly session/refresh cookies and CSRF cookie."""
+    norm_plane = plane or tokens.get("plane") or "public"
+    access_cookie, refresh_cookie, csrf_cookie = get_plane_cookie_names(norm_plane)
     response.set_cookie(
-        key=ACCESS_COOKIE_NAME,
+        key=access_cookie,
         value=tokens["access_token"],
         httponly=True,
         samesite="lax",
@@ -436,7 +554,7 @@ def set_session_cookies(response: Response, tokens: dict) -> None:
         max_age=ACCESS_TOKEN_TTL,
     )
     response.set_cookie(
-        key=REFRESH_COOKIE_NAME,
+        key=refresh_cookie,
         value=tokens["refresh_token"],
         httponly=True,
         samesite="lax",
@@ -445,7 +563,7 @@ def set_session_cookies(response: Response, tokens: dict) -> None:
         max_age=REFRESH_TOKEN_TTL,
     )
     response.set_cookie(
-        key=CSRF_COOKIE_NAME,
+        key=csrf_cookie,
         value=tokens["csrf_token"],
         httponly=False,
         samesite="lax",
@@ -455,24 +573,25 @@ def set_session_cookies(response: Response, tokens: dict) -> None:
     )
 
 
-def clear_session_cookies(response: Response) -> None:
-    """Expire all authentication and CSRF cookies with matching attributes."""
+def clear_session_cookies(response: Response, plane: str = "public") -> None:
+    """Expire plane-namespaced authentication and CSRF cookies with matching attributes."""
+    access_cookie, refresh_cookie, csrf_cookie = get_plane_cookie_names(plane)
     response.delete_cookie(
-        key=ACCESS_COOKIE_NAME,
+        key=access_cookie,
         path="/",
         httponly=True,
         samesite="lax",
         secure=COOKIE_SECURE,
     )
     response.delete_cookie(
-        key=REFRESH_COOKIE_NAME,
+        key=refresh_cookie,
         path="/api/auth",
         httponly=True,
         samesite="lax",
         secure=COOKIE_SECURE,
     )
     response.delete_cookie(
-        key=CSRF_COOKIE_NAME,
+        key=csrf_cookie,
         path="/",
         httponly=False,
         samesite="lax",
@@ -480,17 +599,101 @@ def clear_session_cookies(response: Response) -> None:
     )
 
 
+def _split_origins(raw: str) -> list[str]:
+    return [
+        origin.strip().rstrip("/")
+        for origin in raw.split(",")
+        if origin.strip() and origin.strip() != "*"
+    ]
+
+
+def get_cors_origins_for_plane(plane: str) -> list[str]:
+    """Return strict per-plane CORS/CSRF origin allowlist (never cross-contaminate public and ops)."""
+    norm_plane = "ops" if plane == "ops" else "public"
+    if norm_plane == "ops":
+        env_origins = _split_origins(os.getenv("CORS_OPS_ORIGINS", ""))
+        if COOKIE_SECURE:
+            return env_origins if env_origins else list(DEFAULT_OPS_CORS_ORIGINS)
+        merged: list[str] = []
+        for origin in (*env_origins, *DEFAULT_OPS_CORS_ORIGINS):
+            if origin not in merged:
+                merged.append(origin)
+        return merged
+
+    raw_public = os.getenv("CORS_PUBLIC_ORIGINS", "").strip()
+    if raw_public:
+        env_origins = _split_origins(raw_public)
+    else:
+        ops_set = set(DEFAULT_OPS_CORS_ORIGINS)
+        env_origins = [o for o in _split_origins(os.getenv("CORS_ORIGINS", "")) if o not in ops_set]
+
+    if COOKIE_SECURE:
+        return env_origins if env_origins else list(DEFAULT_PUBLIC_CORS_ORIGINS)
+    merged = []
+    for origin in (*env_origins, *DEFAULT_PUBLIC_CORS_ORIGINS):
+        if origin not in merged:
+            merged.append(origin)
+    return merged
+
+
+def compute_plane_signature(plane: str) -> str:
+    """Compute HMAC-SHA256 signature for a CyberForge gateway plane."""
+    normalized = (plane or "").strip().lower()
+    msg = f"cyberforge-plane:{normalized}".encode("utf-8")
+    return hmac.new(CYBERFORGE_GATEWAY_SECRET.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
+def resolve_request_plane(request: Request) -> Tuple[str, bool]:
+    """Resolve and cryptographically verify X-CyberForge-Plane; fail closed to ('public', False)."""
+    raw_plane = (request.headers.get(PLANE_HEADER_NAME) or "").strip().lower()
+    sig = (request.headers.get(GATEWAY_SIG_HEADER_NAME) or "").strip().lower()
+    if raw_plane == "ops" and sig and hmac.compare_digest(sig, compute_plane_signature("ops")):
+        return ("ops", True)
+    if raw_plane == "public" and sig and hmac.compare_digest(sig, compute_plane_signature("public")):
+        return ("public", True)
+    return ("public", False)
+
+
+def _is_trusted_gateway_peer(request: Request) -> bool:
+    """Return True only when the peer is loopback/Docker-bridge AND presents a valid gateway sig."""
+    _, plane_verified = resolve_request_plane(request)
+    if not plane_verified:
+        return False
+    peer = request.client.host if request.client and request.client.host else ""
+    if peer in {"127.0.0.1", "::1", "testclient"}:
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(peer)
+        return ip_obj.is_loopback or ip_obj.is_private
+    except ValueError:
+        return False
+
+
+def _parse_valid_ip(candidate: str) -> Optional[str]:
+    clean = (candidate or "").strip()
+    if not clean or len(clean) > 64:
+        return None
+    try:
+        return str(ipaddress.ip_address(clean))
+    except ValueError:
+        return None
+
+
 def get_client_ip(request: Request) -> str:
-    """Extract client IP address safely without trusting spoofable headers by default."""
-    if TRUST_PROXY_HEADERS:
-        xff = request.headers.get("x-forwarded-for", "").strip()
-        if xff:
-            first = xff.split(",")[0].strip()
-            if first:
-                return first
-        x_real = request.headers.get("x-real-ip", "").strip()
+    """Extract client IP safely without trusting spoofable headers from untrusted callers."""
+    trusted_gateway = _is_trusted_gateway_peer(request)
+    if TRUST_PROXY_HEADERS or trusted_gateway:
+        x_real = _parse_valid_ip(request.headers.get("x-real-ip", ""))
         if x_real:
             return x_real
+        xff = request.headers.get("x-forwarded-for", "").strip()
+        if xff:
+            parts = [p.strip() for p in xff.split(",") if p.strip()]
+            if parts:
+                # Rightmost hop was appended by our trusted reverse proxy.
+                parsed = _parse_valid_ip(parts[-1])
+                if parsed:
+                    return parsed
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
@@ -502,6 +705,8 @@ def check_rate_limit(bucket: str, key: str, limit: int, window_seconds: int) -> 
     cutoff = now - float(window_seconds)
     bucket_key = (bucket, key)
     with _rate_limit_lock:
+        if len(_rate_buckets) >= _MAX_IN_MEMORY_ENTRIES:
+            _prune_rate_buckets_locked(now)
         dq = _rate_buckets.get(bucket_key)
         if dq is None:
             dq = collections.deque()
@@ -531,6 +736,8 @@ def record_security_strike(ip: str, weight: int = 1, reason: str = "") -> Option
     strike_weight = max(1, int(weight))
 
     with _jail_lock:
+        if len(_ip_strikes) >= _MAX_IN_MEMORY_ENTRIES or len(_jailed_ips) >= _MAX_IN_MEMORY_ENTRIES:
+            _prune_jail_state_locked(now)
         dq = _ip_strikes.get(ip)
         if dq is None:
             dq = collections.deque()
@@ -574,14 +781,17 @@ def check_ip_jail(ip: str) -> None:
         )
 
 
-def extract_access_token(request: Request) -> Tuple[Optional[str], bool]:
-    """Return (token, from_bearer_header) from Authorization header or HttpOnly session cookie."""
+def extract_access_token(request: Request, plane: Optional[str] = None) -> Tuple[Optional[str], bool]:
+    """Return (token, from_bearer_header) from Authorization header or plane-namespaced session cookie."""
     auth_header = request.headers.get("authorization") or ""
     if auth_header.lower().startswith("bearer "):
         token = auth_header[7:].strip()
         if token:
             return token, True
-    cookie_token = request.cookies.get(ACCESS_COOKIE_NAME)
+    if plane is None:
+        plane, _ = resolve_request_plane(request)
+    access_cookie, _, _ = get_plane_cookie_names(plane)
+    cookie_token = request.cookies.get(access_cookie)
     if cookie_token:
         stripped = cookie_token.strip()
         if stripped:
@@ -589,22 +799,25 @@ def extract_access_token(request: Request) -> Tuple[Optional[str], bool]:
     return None, False
 
 
-def get_current_user(
+def _authenticate_request(
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session,
+    record_missing_strike: bool = True,
 ) -> AuthenticatedUser:
-    """Authenticate the caller via access JWT, revocation list, live DB row, and pwd_fp."""
+    """Authenticate caller via access JWT bound to active plane, revocation list, live DB row, and pwd_fp."""
     ip = get_client_ip(request)
-    token, _ = extract_access_token(request)
+    plane, _ = resolve_request_plane(request)
+    token, _ = extract_access_token(request, plane=plane)
     if not token:
-        record_security_strike(ip, weight=1, reason="missing_access_token")
+        if record_missing_strike:
+            record_security_strike(ip, weight=1, reason="missing_access_token")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required",
         )
 
     try:
-        payload = decode_jwt(token, expected_type="access")
+        payload = decode_jwt(token, expected_type="access", expected_plane=plane)
     except HTTPException:
         record_security_strike(ip, weight=1, reason="invalid_access_token")
         raise
@@ -644,29 +857,24 @@ def get_current_user(
         jti=payload["jti"],
         exp=float(payload["exp"]),
         family_id=payload.get("fam") if isinstance(payload.get("fam"), str) else None,
+        plane=plane,
     )
 
 
-def require_roles(*allowed_roles: str):
-    """FastAPI dependency enforcing that the authenticated user holds one of allowed_roles."""
+def get_current_user(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> AuthenticatedUser:
+    """Authenticate protected endpoints, recording strikes on missing/invalid tokens."""
+    return _authenticate_request(request, db, record_missing_strike=True)
 
-    def _role_guard(
-        request: Request,
-        current_user: AuthenticatedUser = Depends(get_current_user),
-    ) -> AuthenticatedUser:
-        if current_user.role not in allowed_roles:
-            record_security_strike(
-                get_client_ip(request),
-                weight=2,
-                reason="rbac_forbidden",
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions",
-            )
-        return current_user
 
-    return _role_guard
+def get_current_user_silent_missing(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> AuthenticatedUser:
+    """Authenticate /api/auth/me without penalizing unauthenticated reloads when cookie is absent."""
+    return _authenticate_request(request, db, record_missing_strike=False)
 
 
 def sanitize_csv_cell(value) -> str:

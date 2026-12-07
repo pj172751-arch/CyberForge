@@ -1,4 +1,5 @@
 import datetime
+import os
 import re
 from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -9,7 +10,7 @@ from .security import validate_strong_password
 RoleType = Literal["admin", "moderator", "attacker", "defender"]
 
 _DVWA_PAGE_REF_RE = re.compile(
-    r"vulnerabilities/[a-z0-9_]+/(?:\?[a-z0-9_=&%-]*)?",
+    r"(?:vulnerabilities|modern)/[a-z0-9_]+/(?:\?[a-z0-9_=&%-]*)?",
     re.IGNORECASE,
 )
 
@@ -38,7 +39,7 @@ def validate_dvwa_page_ref(value: str) -> str:
     if "://" in lowered or lowered.startswith(("http:", "https:", "//")) or ".." in cleaned or "@" in cleaned:
         raise ValueError("dvwa_page_ref must be a relative vulnerabilities/<module>/ path")
     if not _DVWA_PAGE_REF_RE.fullmatch(cleaned):
-        raise ValueError("dvwa_page_ref must match vulnerabilities/<module>/[?query]")
+        raise ValueError("dvwa_page_ref must match vulnerabilities/<module>/ or modern/<module>/")
     return cleaned
 
 
@@ -117,27 +118,6 @@ class AccountDeleteRequest(BaseModel):
     role: Optional[RoleType] = None
     user_id: Optional[int] = None
     password: str = Field(min_length=1, max_length=256)
-
-
-# --- Account Creation / Management Schemas ---
-class AccountCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    username: str = Field(min_length=2, max_length=50)
-    email: EmailStr
-    password: str = Field(min_length=10, max_length=72)
-    admin_id: Optional[int] = None
-    moderator_id: Optional[int] = None
-
-    @field_validator("password")
-    @classmethod
-    def check_password_strength(cls, v: str) -> str:
-        return validate_strong_password(v)
-
-    @model_validator(mode="after")
-    def check_password_against_identity(self):
-        validate_strong_password(self.password, username=self.username, email=str(self.email))
-        return self
 
 
 class ModeratorCreate(BaseModel):
@@ -362,14 +342,26 @@ class ChallengeSourceResponse(BaseModel):
     sources_by_tier: dict[str, str] = {}
     sink_pattern: Optional[str] = None
     vulnerable_lines: list[int] = []
+    sink_located: bool = False
     track_id: str = ""
     track_title: str = ""
     track_order: int = 0
     stage_guides: dict[str, dict] = {}
+    incident_brief: dict = {}
     owasp_category: str
+    cwe_id: Optional[str] = None
+    cwe_label: Optional[str] = None
     hints: list[dict]
+    unlocked_hint_tier: int = 1
+    total_hint_tiers: int = 3
+    tier_diffs: dict[str, list[int]] = {}
     debrief: dict
     patch_quiz: dict
+    cwe_options: list[dict] = []
+    mystery_mode: bool = False
+    mystery_classified: bool = False
+    solved_tiers: list[str] = []
+    verified: bool = False
 
 
 class DvwaHealthResponse(BaseModel):
@@ -379,6 +371,61 @@ class DvwaHealthResponse(BaseModel):
     reachable: bool
     initialized: bool
     base_url: str
+    cached: bool = False
+    cache_age_seconds: int = 0
+
+
+def _validate_kv_map(mapping: Optional[dict[str, str]], label: str) -> Optional[dict[str, str]]:
+    if mapping is None:
+        return None
+    if len(mapping) > 8:
+        raise ValueError(f"Too many {label} entries")
+    cleaned: dict[str, str] = {}
+    for k, v in mapping.items():
+        ks = str(k).strip()
+        vs = str(v).strip()
+        if any(ch in ks for ch in ("\r", "\n", "\x00")) or any(ch in vs for ch in ("\r", "\n", "\x00")):
+            raise ValueError(f"CR/LF/NUL characters are forbidden in {label}")
+        if not ks or len(ks) > 64 or len(vs) > 256:
+            raise ValueError(f"Invalid key or value length in {label}")
+        cleaned[ks] = vs
+    return cleaned
+
+
+def _validate_clean_short_str(val: Optional[str], label: str, max_len: int = 120) -> Optional[str]:
+    if val is None:
+        return None
+    s = val.strip()
+    if not s:
+        return None
+    if any(ch in s for ch in ("\r", "\n", "\x00")):
+        raise ValueError(f"CR/LF/NUL characters are forbidden in {label}")
+    if len(s) > max_len:
+        raise ValueError(f"{label} must be at most {max_len} characters")
+    return s
+
+
+def _validate_safe_upload_filename(val: Optional[str]) -> Optional[str]:
+    cleaned = _validate_clean_short_str(val, "filename", max_len=64)
+    if cleaned is None:
+        return None
+    if "/" in cleaned or "\\" in cleaned or ".." in cleaned:
+        raise ValueError("Upload filename must be a plain basename without path separators or '..'")
+    base = os.path.basename(cleaned)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}", base):
+        raise ValueError("Upload filename contains unsupported characters")
+    return base
+
+
+def _validate_file_header_enum(val: Optional[str]) -> Optional[str]:
+    if val is None:
+        return None
+    s = str(val).strip().lower()
+    if not s:
+        return None
+    if s not in {"none", "gif89a", "png", "jpeg"}:
+        raise ValueError("file_header must be one of: none, gif89a, png, jpeg")
+    return s
 
 
 # --- Attempt Schemas (Attacker) ---
@@ -389,6 +436,12 @@ class AttemptCreate(BaseModel):
     challenge_id: int
     payload_used: str = Field(min_length=1, max_length=4000)
     target_security_level: Optional[str] = "low"
+    method: Optional[Literal["GET", "POST"]] = None
+    headers: Optional[dict[str, str]] = None
+    cookies: Optional[dict[str, str]] = None
+    filename: Optional[str] = Field(default=None, max_length=64)
+    mime_type: Optional[str] = Field(default=None, max_length=80)
+    file_header: Optional[Literal["none", "gif89a", "png", "jpeg"]] = None
 
     @field_validator("payload_used")
     @classmethod
@@ -399,6 +452,31 @@ class AttemptCreate(BaseModel):
         if len(cleaned) > 4000:
             raise ValueError("payload_used must be at most 4000 characters")
         return cleaned
+
+    @field_validator("headers")
+    @classmethod
+    def sanitize_headers(cls, v: Optional[dict[str, str]]) -> Optional[dict[str, str]]:
+        return _validate_kv_map(v, "headers")
+
+    @field_validator("cookies")
+    @classmethod
+    def sanitize_cookies(cls, v: Optional[dict[str, str]]) -> Optional[dict[str, str]]:
+        return _validate_kv_map(v, "cookies")
+
+    @field_validator("filename")
+    @classmethod
+    def sanitize_attempt_filename(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_safe_upload_filename(v)
+
+    @field_validator("mime_type")
+    @classmethod
+    def sanitize_attempt_mime(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_clean_short_str(v, "mime_type", max_len=80)
+
+    @field_validator("file_header", mode="before")
+    @classmethod
+    def normalize_attempt_file_header(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_file_header_enum(v)
 
 
 class AttemptResponse(BaseModel):
@@ -413,11 +491,12 @@ class AttemptResponse(BaseModel):
     timestamp: datetime.datetime
     score_earned: int
     target_security_level: str = "low"
-    verification_mode: Optional[Literal["dvwa_live", "heuristic_fallback"]] = None
+    verification_mode: Optional[Literal["dvwa_live", "simulated_workflow", "heuristic_fallback"]] = None
     dvwa_http_status: Optional[int] = None
     dvwa_security_level: Optional[str] = None
     evidence: Optional[str] = None
     wire_trace: Optional[dict] = None
+    diagnostic: Optional[dict] = None
 
 
 # --- Defense Schemas (Defender) ---
@@ -428,6 +507,7 @@ class DefenseCreate(BaseModel):
     challenge_id: int
     security_level_applied: str
     patch_option_id: Optional[str] = Field(default=None, max_length=64)
+    located_line: Optional[int] = Field(default=None, ge=1, le=5000)
 
     @field_validator("security_level_applied")
     @classmethod
@@ -449,14 +529,127 @@ class DefenseResponse(BaseModel):
     verified: bool
     timestamp: datetime.datetime
     score_earned: int
-    verification_mode: Optional[Literal["dvwa_live", "heuristic_fallback"]] = None
+    verification_mode: Optional[Literal["dvwa_live", "simulated_workflow", "heuristic_fallback"]] = None
     dvwa_http_status: Optional[int] = None
     dvwa_security_level: Optional[str] = None
     evidence: Optional[str] = None
     baseline_before: Optional[dict] = None
+    replay_matrix: list[dict] = []
+    sink_located: bool = False
     patch_correct: Optional[bool] = None
     patch_feedback: Optional[str] = None
+    patch_is_copilot_trap: Optional[bool] = None
     wire_trace: Optional[dict] = None
+    diagnostic: Optional[dict] = None
+
+
+# --- Interactive Pedagogy Schemas ---
+class LocateSinkRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    line_number: int = Field(ge=1, le=5000)
+
+
+class LocateSinkResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    correct: bool
+    sink_located: bool
+    feedback: str
+    vulnerable_lines: list[int] = []
+    sink_pattern: Optional[str] = None
+
+
+class ProbeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    payload_used: str = Field(min_length=1, max_length=4000)
+    target_security_level: Optional[str] = "low"
+    method: Optional[Literal["GET", "POST"]] = None
+    headers: Optional[dict[str, str]] = None
+    cookies: Optional[dict[str, str]] = None
+    filename: Optional[str] = Field(default=None, max_length=64)
+    mime_type: Optional[str] = Field(default=None, max_length=80)
+    file_header: Optional[Literal["none", "gif89a", "png", "jpeg"]] = None
+
+    @field_validator("payload_used")
+    @classmethod
+    def sanitize_probe_payload(cls, v: str) -> str:
+        cleaned = v.replace("\x00", "")
+        if not cleaned:
+            raise ValueError("payload_used cannot be empty")
+        if len(cleaned) > 4000:
+            raise ValueError("payload_used must be at most 4000 characters")
+        return cleaned
+
+    @field_validator("headers")
+    @classmethod
+    def sanitize_probe_headers(cls, v: Optional[dict[str, str]]) -> Optional[dict[str, str]]:
+        return _validate_kv_map(v, "headers")
+
+    @field_validator("cookies")
+    @classmethod
+    def sanitize_probe_cookies(cls, v: Optional[dict[str, str]]) -> Optional[dict[str, str]]:
+        return _validate_kv_map(v, "cookies")
+
+    @field_validator("filename")
+    @classmethod
+    def sanitize_probe_filename(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_safe_upload_filename(v)
+
+    @field_validator("mime_type")
+    @classmethod
+    def sanitize_probe_mime(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_clean_short_str(v, "mime_type", max_len=80)
+
+    @field_validator("file_header", mode="before")
+    @classmethod
+    def normalize_probe_file_header(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_file_header_enum(v)
+
+
+class ProbeResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    challenge_id: int
+    target_security_level: str
+    dvwa_http_status: Optional[int] = None
+    verification_mode: Literal["dvwa_live", "simulated_workflow", "heuristic_fallback"] = "dvwa_live"
+    evidence: str
+    wire_trace: Optional[dict] = None
+    diagnostic: Optional[dict] = None
+
+
+class MysteryClassifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cwe_id: str = Field(min_length=3, max_length=32)
+
+
+class MysteryClassifyResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    correct: bool
+    mystery_classified: bool
+    feedback: str
+    cwe_id: Optional[str] = None
+    cwe_label: Optional[str] = None
+    owasp_category: Optional[str] = None
+
+
+class RecallCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    module_key: str = Field(min_length=1, max_length=32)
+    answer_vulnerable: bool
+
+
+class RecallCheckResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    correct: bool
+    cwe_label: str
+    explanation: str
 
 
 # --- Alert & Activity Schemas ---

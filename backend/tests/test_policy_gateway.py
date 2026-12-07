@@ -1,0 +1,790 @@
+import datetime
+import unittest
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from starlette.datastructures import Headers
+
+import backend.main as main_mod
+import backend.policy as policy_mod
+import backend.security as sec
+from backend.auth import hash_password
+from backend.database import Base, get_db
+from backend.models import Admin, Alert, Attempt, Attacker, Challenge, Defender, Moderator
+
+
+class PolicyGatewayTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.engine = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(bind=cls.engine)
+        cls.TestingSessionLocal = sessionmaker(
+            autocommit=False,
+            autoflush=False,
+            bind=cls.engine,
+        )
+        cls._orig_session_local = main_mod.SessionLocal
+        main_mod.SessionLocal = cls.TestingSessionLocal
+
+        def override_get_db():
+            db = cls.TestingSessionLocal()
+            try:
+                yield db
+            finally:
+                db.close()
+
+        main_mod.app.dependency_overrides[get_db] = override_get_db
+
+    @classmethod
+    def tearDownClass(cls):
+        main_mod.app.dependency_overrides.clear()
+        main_mod.SessionLocal = cls._orig_session_local
+        cls.engine.dispose()
+
+    def setUp(self):
+        Base.metadata.drop_all(bind=self.engine)
+        Base.metadata.create_all(bind=self.engine)
+        with sec._jail_lock:
+            sec._ip_strikes.clear()
+            sec._jailed_ips.clear()
+        with sec._rate_limit_lock:
+            sec._rate_buckets.clear()
+        with sec._revocation_lock:
+            sec._revoked_jtis.clear()
+            sec._refresh_families.clear()
+
+        with self.TestingSessionLocal() as db:
+            now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+            pw = hash_password("CyberForge#2026!")
+
+            self.admin = Admin(
+                username="root_admin",
+                email="root@cyberforge.local",
+                password=pw,
+                created_at=now,
+            )
+            db.add(self.admin)
+            db.flush()
+
+            self.mod_a = Moderator(
+                admin_id=self.admin.admin_id,
+                username="mod_alpha",
+                email="mod_a@cyberforge.local",
+                password=pw,
+                created_at=now,
+            )
+            self.mod_b = Moderator(
+                admin_id=self.admin.admin_id,
+                username="mod_beta",
+                email="mod_b@cyberforge.local",
+                password=pw,
+                created_at=now,
+            )
+            db.add_all([self.mod_a, self.mod_b])
+            db.flush()
+
+            self.att_a = Attacker(
+                moderator_id=self.mod_a.moderator_id,
+                username="att_alpha",
+                email="att_a@cyberforge.local",
+                password=pw,
+                created_at=now,
+            )
+            self.att_b = Attacker(
+                moderator_id=self.mod_b.moderator_id,
+                username="att_beta",
+                email="att_b@cyberforge.local",
+                password=pw,
+                created_at=now,
+            )
+            self.att_unassigned = Attacker(
+                moderator_id=None,
+                username="att_selfreg",
+                email="att_self@cyberforge.local",
+                password=pw,
+                created_at=now,
+            )
+            self.def_a = Defender(
+                moderator_id=self.mod_a.moderator_id,
+                username="def_alpha",
+                email="def_a@cyberforge.local",
+                password=pw,
+                created_at=now,
+            )
+            db.add_all([self.att_a, self.att_b, self.att_unassigned, self.def_a])
+            db.flush()
+
+            self.ch_a = Challenge(
+                moderator_id=self.mod_a.moderator_id,
+                title="Mod A SQLi",
+                vulnerability_type="SQLi",
+                difficulty="Medium",
+                dvwa_page_ref="vulnerabilities/sqli/",
+                reference_payload="' OR '1'='1",
+            )
+            self.ch_b = Challenge(
+                moderator_id=self.mod_b.moderator_id,
+                title="Mod B XSS",
+                vulnerability_type="XSS",
+                difficulty="Easy",
+                dvwa_page_ref="vulnerabilities/xss_r/",
+                reference_payload="<script>alert(1)</script>",
+            )
+            self.ch_unassigned = Challenge(
+                moderator_id=None,
+                title="Shared LFI",
+                vulnerability_type="LFI",
+                difficulty="Medium",
+                dvwa_page_ref="vulnerabilities/fi/?page=",
+                reference_payload="../../../../../etc/passwd",
+            )
+            db.add_all([self.ch_a, self.ch_b, self.ch_unassigned])
+            db.flush()
+
+            db.add_all(
+                [
+                    Attempt(
+                        attacker_id=self.att_a.attacker_id,
+                        challenge_id=self.ch_a.challenge_id,
+                        payload_used="' OR '1'='1",
+                        status="success",
+                        timestamp=now,
+                        score_earned=100,
+                    ),
+                    Attempt(
+                        attacker_id=self.att_b.attacker_id,
+                        challenge_id=self.ch_b.challenge_id,
+                        payload_used="<script>alert(1)</script>",
+                        status="success",
+                        timestamp=now,
+                        score_earned=50,
+                    ),
+                    Alert(
+                        challenge_id=self.ch_a.challenge_id,
+                        alert_type="DEFENSE_APPLIED",
+                        message="Mod A challenge hardened",
+                        timestamp=now,
+                    ),
+                    Alert(
+                        challenge_id=self.ch_b.challenge_id,
+                        alert_type="DEFENSE_APPLIED",
+                        message="Mod B secret challenge alert",
+                        timestamp=now,
+                    ),
+                    Alert(
+                        challenge_id=None,
+                        alert_type="GOVERNANCE_AUDIT",
+                        message="Admin audit secret event",
+                        timestamp=now,
+                    ),
+                    Alert(
+                        challenge_id=None,
+                        alert_type="RECON_BLOCKED",
+                        message="Blocked recon probe /.env from 198.51.100.77",
+                        timestamp=now,
+                    ),
+                ]
+            )
+            db.commit()
+            for obj in (
+                self.admin,
+                self.mod_a,
+                self.mod_b,
+                self.att_a,
+                self.att_b,
+                self.att_unassigned,
+                self.def_a,
+                self.ch_a,
+                self.ch_b,
+                self.ch_unassigned,
+            ):
+                db.refresh(obj)
+
+        self.client = TestClient(main_mod.app)
+
+    def _plane_headers(self, plane: str, sig_override: str | None = None) -> dict:
+        sig = sig_override if sig_override is not None else sec.compute_plane_signature(plane)
+        return {
+            "X-CyberForge-Plane": plane,
+            "X-CyberForge-Gateway-Sig": sig,
+        }
+
+    def _origin_for_plane(self, plane: str) -> str:
+        return "http://127.0.0.1:8443" if plane == "ops" else "http://127.0.0.1:8080"
+
+    def _login(self, username: str, plane: str, client_ip: str | None = None) -> tuple[TestClient, dict]:
+        c = TestClient(main_mod.app)
+        headers = {
+            **self._plane_headers(plane),
+            "Origin": self._origin_for_plane(plane),
+            "Sec-Fetch-Site": "same-origin",
+        }
+        if client_ip:
+            headers["X-Real-IP"] = client_ip
+        res = c.post(
+            "/api/auth/login",
+            json={"username_or_email": username, "password": "CyberForge#2026!"},
+            headers=headers,
+        )
+        return c, res.json() if res.status_code == 200 else {"status_code": res.status_code, "body": res.json()}
+
+    def test_auth_me_silent_missing_vs_forged_token_strikes(self):
+        pub_headers = {**self._plane_headers("public"), "X-Real-IP": "10.20.30.40"}
+        for _ in range(25):
+            r = self.client.get("/api/auth/me", headers=pub_headers)
+            self.assertEqual(r.status_code, 401)
+
+        with sec._jail_lock:
+            self.assertEqual(len(sec._ip_strikes.get("10.20.30.40", [])), 0)
+            self.assertNotIn("10.20.30.40", sec._jailed_ips)
+
+        bad_headers = {
+            **self._plane_headers("public"),
+            "X-Real-IP": "10.20.30.41",
+            "Authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxIn0.",
+        }
+        for _ in range(20):
+            r = self.client.get("/api/auth/me", headers=bad_headers)
+            self.assertIn(r.status_code, (401, 429))
+
+        blocked = self.client.get("/api/auth/me", headers=bad_headers)
+        self.assertEqual(blocked.status_code, 429)
+
+    def test_cross_plane_cors_fetch_metadata_and_corp(self):
+        # P0-1: Public Origin on Ops plane is rejected for GET, OPTIONS, and POST with zero ACAO header
+        ops_preflight = self.client.options(
+            "/api/moderators",
+            headers={
+                **self._plane_headers("ops"),
+                "Origin": "http://127.0.0.1:8080",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        self.assertEqual(ops_preflight.status_code, 403)
+        self.assertNotIn("access-control-allow-origin", ops_preflight.headers)
+
+        ops_get_from_pub = self.client.get(
+            "/api/moderators",
+            headers={
+                **self._plane_headers("ops"),
+                "Origin": "http://127.0.0.1:8080",
+                "Sec-Fetch-Site": "same-site",
+            },
+        )
+        self.assertEqual(ops_get_from_pub.status_code, 403)
+        self.assertNotIn("access-control-allow-origin", ops_get_from_pub.headers)
+        self.assertEqual(ops_get_from_pub.headers.get("cross-origin-resource-policy"), "same-origin")
+
+        # Valid same-plane Origin receives ACAO + CORP: same-origin
+        valid_pub_preflight = self.client.options(
+            "/api/challenges",
+            headers={
+                **self._plane_headers("public"),
+                "Origin": "http://127.0.0.1:8080",
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        self.assertEqual(valid_pub_preflight.status_code, 204)
+        self.assertEqual(valid_pub_preflight.headers.get("access-control-allow-origin"), "http://127.0.0.1:8080")
+        self.assertEqual(valid_pub_preflight.headers.get("cross-origin-resource-policy"), "same-origin")
+
+    def test_namespaced_cookies_cross_plane_isolation_and_dead_cookie_cleanup(self):
+        # P0-2 & P1-3 & P1-5
+        self.assertNotEqual(sec._EPHEMERAL_JWT_SECRET, sec._EPHEMERAL_GATEWAY_SECRET)
+
+        admin_client, admin_login = self._login("root_admin", "ops")
+        self.assertIsNone(admin_login.get("access_token"))
+        self.assertIn("cyberforge_ops_session", admin_client.cookies)
+        self.assertIn("cyberforge_ops_csrf", admin_client.cookies)
+        self.assertNotIn("cyberforge_pub_session", admin_client.cookies)
+
+        # Simulate a browser on :8080 (same host 127.0.0.1) carrying Admin's ops cookies:
+        # Public /api/auth/me must ignore ops cookies (return 401), AND Public /api/auth/refresh
+        # must NOT revoke Admin's live ops session even if someone replays the ops refresh value!
+        ops_refresh_val = admin_client.cookies.get("cyberforge_ops_refresh")
+        pub_browser = TestClient(main_mod.app)
+        pub_browser.cookies.set("cyberforge_ops_session", admin_client.cookies.get("cyberforge_ops_session"))
+        pub_browser.cookies.set("cyberforge_ops_refresh", ops_refresh_val, path="/api/auth")
+        pub_browser.cookies.set("cyberforge_ops_csrf", admin_login["csrf_token"])
+
+        me_pub = pub_browser.get("/api/auth/me", headers=self._plane_headers("public"))
+        self.assertEqual(me_pub.status_code, 401)
+
+        # Replay ops refresh token as if it were in pub_refresh cookie -> rejected 401, pub cookies cleared,
+        # and Admin's ops session STILL works!
+        pub_browser.cookies.set("cyberforge_pub_refresh", ops_refresh_val, path="/api/auth")
+        pub_browser.cookies.set("cyberforge_pub_csrf", "dead-csrf")
+        ref_pub = pub_browser.post(
+            "/api/auth/refresh",
+            headers={
+                **self._plane_headers("public"),
+                "Origin": "http://127.0.0.1:8080",
+                "Sec-Fetch-Site": "same-origin",
+                "X-CyberForge-CSRF": "dead-csrf",
+            },
+        )
+        self.assertEqual(ref_pub.status_code, 401)
+        set_cookie_str = " | ".join(ref_pub.headers.get_list("set-cookie"))
+        self.assertIn("cyberforge_pub_session=", set_cookie_str)
+        self.assertIn("cyberforge_pub_refresh=", set_cookie_str)
+        self.assertIn("cyberforge_pub_csrf=", set_cookie_str)
+
+        # Admin's ops session remains completely intact and usable!
+        still_alive = admin_client.get("/api/auth/me", headers=self._plane_headers("ops"))
+        self.assertEqual(still_alive.status_code, 200)
+        self.assertEqual(still_alive.json()["user"]["username"], "root_admin")
+
+    def test_gateway_plane_auth_csrf_bearer_and_anti_spoof(self):
+        # Spoofed ops header without valid sig -> admin login fails with uniform 401
+        spoofed = self.client.post(
+            "/api/auth/login",
+            json={"username_or_email": "root_admin", "password": "CyberForge#2026!"},
+            headers={
+                "X-CyberForge-Plane": "ops",
+                "X-CyberForge-Gateway-Sig": "deadbeef" * 8,
+                "Origin": "http://127.0.0.1:8080",
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        self.assertEqual(spoofed.status_code, 401)
+        self.assertEqual(spoofed.json()["detail"], "Invalid username/email or password")
+
+        # Public plane rejects admin login identically
+        pub_admin = self.client.post(
+            "/api/auth/login",
+            json={"username_or_email": "root_admin", "password": "CyberForge#2026!"},
+            headers={
+                **self._plane_headers("public"),
+                "Origin": "http://127.0.0.1:8080",
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        self.assertEqual(pub_admin.status_code, 401)
+
+        # Ops plane rejects attacker login and rejects registration with 403
+        ops_att = self.client.post(
+            "/api/auth/login",
+            json={"username_or_email": "att_alpha", "password": "CyberForge#2026!"},
+            headers={
+                **self._plane_headers("ops"),
+                "Origin": "http://127.0.0.1:8443",
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        self.assertEqual(ops_att.status_code, 401)
+
+        ops_reg = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "sneaky_ops",
+                "email": "sneaky@cyberforge.io",
+                "password": "ValidPassword#2026",
+                "role": "attacker",
+            },
+            headers={
+                **self._plane_headers("ops"),
+                "Origin": "http://127.0.0.1:8443",
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        self.assertEqual(ops_reg.status_code, 403)
+
+        # P0-6: Missing Origin + missing Sec-Fetch-Site rejected even with valid gateway sig
+        missing_origin = self.client.post(
+            "/api/auth/login",
+            json={"username_or_email": "att_alpha", "password": "CyberForge#2026!"},
+            headers=self._plane_headers("public"),
+        )
+        self.assertEqual(missing_origin.status_code, 403)
+
+        # P0-6: Missing Origin WITH valid gateway sig AND explicit Sec-Fetch-Site: same-origin succeeds
+        same_origin_proxy = self.client.post(
+            "/api/auth/login",
+            json={"username_or_email": "att_alpha", "password": "CyberForge#2026!"},
+            headers={**self._plane_headers("public"), "Sec-Fetch-Site": "same-origin"},
+        )
+        self.assertEqual(same_origin_proxy.status_code, 200)
+        self.assertIsNone(same_origin_proxy.json().get("access_token"))
+
+        # P0-6: Dummy Bearer header cannot bypass CSRF on /api/auth/logout or cookie-backed mutations
+        att_client, att_login = self._login("att_alpha", "public")
+        bearer_logout = att_client.post(
+            "/api/auth/logout",
+            headers={
+                **self._plane_headers("public"),
+                "Origin": "http://127.0.0.1:8080",
+                "Sec-Fetch-Site": "same-origin",
+                "Authorization": "Bearer dummy-token",
+            },
+        )
+        self.assertEqual(bearer_logout.status_code, 403)
+        # Verify attacker's refresh session was NOT revoked by that blocked logout
+        refresh_ok = att_client.post(
+            "/api/auth/refresh",
+            headers={
+                **self._plane_headers("public"),
+                "Origin": "http://127.0.0.1:8080",
+                "Sec-Fetch-Site": "same-origin",
+                "X-CyberForge-CSRF": att_login["csrf_token"],
+            },
+        )
+        self.assertEqual(refresh_ok.status_code, 200)
+
+    def test_trusted_gateway_ip_anti_spoofing(self):
+        untrusted_req = SimpleNamespace(
+            headers=Headers({"x-real-ip": "8.8.8.8", "x-forwarded-for": "8.8.4.4"}),
+            client=SimpleNamespace(host="198.51.100.12"),
+        )
+        self.assertEqual(sec.get_client_ip(untrusted_req), "198.51.100.12")
+
+        trusted_req = SimpleNamespace(
+            headers=Headers({
+                "x-cyberforge-plane": "ops",
+                "x-cyberforge-gateway-sig": sec.compute_plane_signature("ops"),
+                "x-forwarded-for": "1.1.1.1, 203.0.113.99",
+            }),
+            client=SimpleNamespace(host="172.18.0.5"),
+        )
+        self.assertEqual(sec.get_client_ip(trusted_req), "203.0.113.99")
+
+    def test_rbac_abac_and_rebac_enforcement(self):
+        # P0-3: Defender /api/alerts hides GOVERNANCE_AUDIT and RECON_BLOCKED
+        def_client, _ = self._login("def_alpha", "public")
+        def_alerts = def_client.get("/api/alerts", headers=self._plane_headers("public"))
+        self.assertEqual(def_alerts.status_code, 200)
+        def_alert_types = {a["alert_type"] for a in def_alerts.json()}
+        self.assertNotIn("GOVERNANCE_AUDIT", def_alert_types)
+        self.assertNotIn("RECON_BLOCKED", def_alert_types)
+        self.assertIn("DEFENSE_APPLIED", def_alert_types)
+
+        att_client, att_login = self._login("att_alpha", "public")
+        self.assertEqual(att_login["plane"], "public")
+        self.assertIn("attempt:submit", att_login["capabilities"])
+
+        self.assertEqual(
+            att_client.get("/api/admin/stats", headers=self._plane_headers("ops", "bad")).status_code,
+            403,
+        )
+        self.assertEqual(
+            att_client.get(
+                f"/api/attempts?attacker_id={self.att_b.attacker_id}",
+                headers=self._plane_headers("public"),
+            ).status_code,
+            403,
+        )
+        ch_list = att_client.get("/api/challenges", headers=self._plane_headers("public")).json()
+        self.assertTrue(all(ch["reference_payload"] is None for ch in ch_list))
+
+        # Signed ops session for Moderator A
+        mod_a_client, mod_a_login = self._login("mod_alpha", "ops")
+        self.assertEqual(mod_a_login["plane"], "ops")
+        mod_a_csrf = mod_a_login["csrf_token"]
+
+        self.assertEqual(
+            mod_a_client.get("/api/admin/stats", headers=self._plane_headers("ops")).status_code,
+            403,
+        )
+        self.assertEqual(
+            mod_a_client.get("/api/moderators", headers=self._plane_headers("ops")).status_code,
+            403,
+        )
+        # Plane isolation rejects ops cookie on public plane (401); public attacker gets 403;
+        # and direct policy.authorize ABAC rejects ops-only action on public plane (403).
+        self.assertEqual(
+            mod_a_client.get("/api/activity", headers=self._plane_headers("public")).status_code,
+            401,
+        )
+        self.assertEqual(
+            att_client.get("/api/activity", headers=self._plane_headers("public")).status_code,
+            403,
+        )
+        pub_req = SimpleNamespace(
+            headers=Headers(self._plane_headers("public")),
+            client=SimpleNamespace(host="127.0.0.1"),
+        )
+        mod_actor = sec.AuthenticatedUser(
+            id=self.mod_a.moderator_id,
+            role="moderator",
+            username=self.mod_a.username,
+            email=self.mod_a.email,
+            created_at=self.mod_a.created_at,
+            jti="test-jti",
+            exp=9999999999.0,
+            plane="ops",
+        )
+        with self.assertRaises(main_mod.HTTPException) as ctx_abac:
+            policy_mod.authorize(mod_actor, policy_mod.Action.ACTIVITY_READ, pub_req)
+        self.assertEqual(ctx_abac.exception.status_code, 403)
+
+        # P0-4: Moderator A /api/tracks and /api/challenges exclude Mod B
+        mod_tracks = mod_a_client.get("/api/tracks", headers=self._plane_headers("ops")).json()
+        track_ch_ids = {ch["challenge_id"] for tr in mod_tracks for ch in tr["challenges"]}
+        self.assertIn(self.ch_a.challenge_id, track_ch_ids)
+        self.assertIn(self.ch_unassigned.challenge_id, track_ch_ids)
+        self.assertNotIn(self.ch_b.challenge_id, track_ch_ids)
+
+        # P0-4: Moderator A /api/activity & /api/alerts exclude Mod B + GOVERNANCE_AUDIT + RECON_BLOCKED
+        mod_alerts = mod_a_client.get("/api/alerts", headers=self._plane_headers("ops")).json()
+        self.assertTrue(all(a["challenge_id"] != self.ch_b.challenge_id for a in mod_alerts))
+        self.assertTrue(all(a["alert_type"] not in {"GOVERNANCE_AUDIT", "RECON_BLOCKED"} for a in mod_alerts))
+
+        mod_activity = mod_a_client.get("/api/activity", headers=self._plane_headers("ops")).json()
+        self.assertTrue(all(item["challenge_id"] != self.ch_b.challenge_id for item in mod_activity))
+        self.assertTrue(all(item["status"] not in {"GOVERNANCE_AUDIT", "RECON_BLOCKED"} for item in mod_activity))
+
+        self.assertEqual(
+            mod_a_client.get(
+                f"/api/activity?challenge_id={self.ch_b.challenge_id}",
+                headers=self._plane_headers("ops"),
+            ).status_code,
+            403,
+        )
+
+        # P1-4: Moderator A cannot update/delete unassigned shared canonical challenges or self-registered trainees
+        self.assertEqual(
+            mod_a_client.put(
+                f"/api/challenges/{self.ch_unassigned.challenge_id}",
+                json={"title": "Mod A Claimed"},
+                headers={
+                    **self._plane_headers("ops"),
+                    "Origin": "http://127.0.0.1:8443",
+                    "Sec-Fetch-Site": "same-origin",
+                    "X-CyberForge-CSRF": mod_a_csrf,
+                },
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            mod_a_client.delete(
+                f"/api/attackers/{self.att_unassigned.attacker_id}",
+                headers={
+                    **self._plane_headers("ops"),
+                    "Origin": "http://127.0.0.1:8443",
+                    "Sec-Fetch-Site": "same-origin",
+                    "X-CyberForge-CSRF": mod_a_csrf,
+                },
+            ).status_code,
+            403,
+        )
+
+        # ReBAC: Moderator A denied updating or deleting Moderator B's challenge & operator
+        self.assertEqual(
+            mod_a_client.put(
+                f"/api/challenges/{self.ch_b.challenge_id}",
+                json={"title": "Hijacked"},
+                headers={
+                    **self._plane_headers("ops"),
+                    "Origin": "http://127.0.0.1:8443",
+                    "Sec-Fetch-Site": "same-origin",
+                    "X-CyberForge-CSRF": mod_a_csrf,
+                },
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            mod_a_client.delete(
+                f"/api/attackers/{self.att_b.attacker_id}",
+                headers={
+                    **self._plane_headers("ops"),
+                    "Origin": "http://127.0.0.1:8443",
+                    "Sec-Fetch-Site": "same-origin",
+                    "X-CyberForge-CSRF": mod_a_csrf,
+                },
+            ).status_code,
+            403,
+        )
+
+        # Admin has root override + export with nonexistent challenge_id=999999 returns 404 (not 500!)
+        admin_client, admin_login = self._login("root_admin", "ops", client_ip="10.99.0.4")
+        admin_csrf = admin_login["csrf_token"]
+        admin_headers = {**self._plane_headers("ops"), "X-Real-IP": "10.99.0.4"}
+        bad_export = admin_client.get(
+            "/api/reports/export?challenge_id=999999",
+            headers=admin_headers,
+        )
+        self.assertEqual(bad_export.status_code, 404)
+
+        export_res = admin_client.get("/api/reports/export", headers=admin_headers)
+        self.assertEqual(export_res.status_code, 200)
+
+        del_res = admin_client.delete(
+            f"/api/challenges/{self.ch_b.challenge_id}",
+            headers={
+                **admin_headers,
+                "Origin": "http://127.0.0.1:8443",
+                "Sec-Fetch-Site": "same-origin",
+                "X-CyberForge-CSRF": admin_csrf,
+            },
+        )
+        self.assertEqual(del_res.status_code, 200)
+
+        with self.TestingSessionLocal() as db:
+            audits = (
+                db.query(Alert)
+                .filter(Alert.alert_type == "GOVERNANCE_AUDIT")
+                .order_by(Alert.alert_id.asc())
+                .all()
+            )
+            messages = [a.message for a in audits]
+            self.assertTrue(any("activity:export" in m for m in messages))
+            self.assertTrue(any("challenge:delete" in m for m in messages))
+
+    def test_milestone_1_seven_security_fixes(self):
+        import threading
+        from unittest.mock import patch
+        import backend.dvwa as dvwa_mod
+
+        # Fix 2: Public-plane failed login noise cannot lock out Admin on Ops plane
+        for i in range(7):
+            self.client.post(
+                "/api/auth/login",
+                json={"username_or_email": "root_admin", "password": f"WrongPass#{i}!"},
+                headers={
+                    **self._plane_headers("public"),
+                    "Origin": "http://127.0.0.1:8080",
+                    "Sec-Fetch-Site": "same-origin",
+                    "X-Real-IP": f"10.55.0.{i + 1}",
+                },
+            )
+        ops_ok, ops_data = self._login("root_admin", "ops", client_ip="10.55.1.1")
+        self.assertEqual(ops_data.get("status"), "success")
+
+        # Fix 3: /health/dvwa caches for 8s; only Admin on ops plane bypasses cache with ?force=1
+        dvwa_mod.clear_dvwa_health_cache()
+        probe_calls = [0]
+
+        def fake_probe(base_url, timeout):
+            probe_calls[0] += 1
+            return {"status": "ok", "reachable": True, "initialized": True, "base_url": base_url}
+
+        with patch.object(dvwa_mod, "_probe_dvwa_health_live", side_effect=fake_probe):
+            h1 = self.client.get("/health/dvwa", headers={**self._plane_headers("public"), "X-Real-IP": "10.56.0.1"})
+            h2 = self.client.get("/health/dvwa?force=1", headers={**self._plane_headers("public"), "X-Real-IP": "10.56.0.2"})
+            h3 = ops_ok.get("/health/dvwa?force=1", headers={**self._plane_headers("ops"), "X-Real-IP": "10.56.0.3"})
+            self.assertEqual(h1.status_code, 200)
+            self.assertFalse(h1.json()["cached"])
+            self.assertTrue(h2.json()["cached"])
+            self.assertFalse(h3.json()["cached"])
+            self.assertEqual(probe_calls[0], 2)
+
+        # Fix 4: Split 429 copy + Retry-After header + bounded upload overwrite name
+        self.assertEqual(dvwa_mod._bound_upload_storage_name("my_random_shell_123.php"), "cf_probe.php")
+        self.assertEqual(dvwa_mod._bound_upload_storage_name("polyglot_999.php.jpg"), "cf_probe.php.jpg")
+        user_sem = dvwa_mod._USER_DVWA_SEMS.setdefault("attacker:999", threading.BoundedSemaphore(1))
+        user_sem.acquire()
+        try:
+            with patch.dict("os.environ", {}):
+                with self.assertRaises(main_mod.HTTPException) as exc_slot:
+                    with dvwa_mod.acquire_dvwa_slot("attacker:999"):
+                        pass
+                self.assertEqual(exc_slot.exception.status_code, 429)
+                self.assertIn("Retry-After", exc_slot.exception.headers)
+                self.assertIn("your account", exc_slot.exception.detail)
+        finally:
+            user_sem.release()
+
+        # Fix 5: Bounded dict pruning caps
+        with sec._rate_limit_lock:
+            for k in range(sec._MAX_IN_MEMORY_ENTRIES + 5):
+                sec._rate_buckets[("test", f"k{k}")] = __import__("collections").deque([0.0])
+        sec.check_rate_limit("test", "fresh_key", limit=5, window_seconds=60)
+        with sec._rate_limit_lock:
+            self.assertLessEqual(len(sec._rate_buckets), sec._MAX_IN_MEMORY_ENTRIES)
+
+        # Fix 6: Multi-cohort learner ReBAC + unassigned self-registered visibility + SOC-phrased Defender alerts
+        att_a_client, att_a_login = self._login("att_alpha", "public", client_ip="10.57.0.1")
+        att_a_ch_ids = {ch["challenge_id"] for ch in att_a_client.get("/api/challenges", headers=self._plane_headers("public")).json()}
+        self.assertIn(self.ch_a.challenge_id, att_a_ch_ids)
+        self.assertIn(self.ch_unassigned.challenge_id, att_a_ch_ids)
+        self.assertNotIn(self.ch_b.challenge_id, att_a_ch_ids)
+        self.assertEqual(att_a_client.get(f"/api/challenges/{self.ch_b.challenge_id}/source", headers=self._plane_headers("public")).status_code, 403)
+
+        att_free_client, _ = self._login("att_selfreg", "public", client_ip="10.57.0.3")
+        att_free_ch_ids = {ch["challenge_id"] for ch in att_free_client.get("/api/challenges", headers=self._plane_headers("public")).json()}
+        self.assertIn(self.ch_unassigned.challenge_id, att_free_ch_ids)
+        self.assertNotIn(self.ch_b.challenge_id, att_free_ch_ids)
+        self.assertEqual(att_free_client.get(f"/api/challenges/{self.ch_b.challenge_id}/source", headers=self._plane_headers("public")).status_code, 403)
+
+        with self.TestingSessionLocal() as db:
+            import datetime
+            db.add(
+                Alert(
+                    challenge_id=self.ch_a.challenge_id,
+                    alert_type="EXPLOIT_ATTEMPT",
+                    message=f"Attacker 'att_alpha' launched medium payload on '{self.ch_a.title}' (Status: success)",
+                    timestamp=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+                )
+            )
+            db.commit()
+        def_a_client, _ = self._login("def_alpha", "public", client_ip="10.57.0.2")
+        def_alerts = def_a_client.get("/api/alerts", headers=self._plane_headers("public")).json()
+        self.assertTrue(all(a["challenge_id"] != self.ch_b.challenge_id for a in def_alerts))
+        self.assertFalse(any("att_alpha" in a["message"] for a in def_alerts))
+        self.assertFalse(any("REDACTED" in a["message"] for a in def_alerts))
+
+        # Fix 7: Logout when JS CSRF cookie absent succeeds ONLY with same-origin + valid Origin; custom "1'='1" fallback removed
+        custom_ch = Challenge(
+            moderator_id=None,
+            title="Custom Vector",
+            vulnerability_type="Other",
+            difficulty="Medium",
+            dvwa_page_ref="vulnerabilities/sqli/",
+            reference_payload="EXACT_ONLY_TOKEN",
+        )
+        self.assertFalse(main_mod._evaluate_attempt_payload(custom_ch, "' OR '1'='1"))
+        self.assertTrue(main_mod._evaluate_attempt_payload(custom_ch, "EXACT_ONLY_TOKEN"))
+
+        att_a_client.cookies.delete("cyberforge_pub_csrf", path="/")
+        safe_logout = att_a_client.post(
+            "/api/auth/logout",
+            headers={
+                **self._plane_headers("public"),
+                "Origin": "http://127.0.0.1:8080",
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        self.assertEqual(safe_logout.status_code, 200)
+
+        # Fix 8 (Bar-Raiser P1): Cross-moderator student PII isolation on shared canonical challenges
+        with self.TestingSessionLocal() as db:
+            import datetime
+            db.add(
+                Alert(
+                    challenge_id=self.ch_unassigned.challenge_id,
+                    alert_type="EXPLOIT_ATTEMPT",
+                    message=f"Attacker 'att_beta' launched low payload on '{self.ch_unassigned.title}' (Status: success)",
+                    timestamp=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+                )
+            )
+            db.commit()
+        mod_a_client, _ = self._login("mod_alpha", "ops", client_ip="10.58.0.1")
+        mod_b_client, _ = self._login("mod_beta", "ops", client_ip="10.58.0.2")
+        mod_a_alerts = mod_a_client.get("/api/alerts", headers={**self._plane_headers("ops"), "X-Real-IP": "10.58.0.1"}).json()
+        mod_a_activity = mod_a_client.get("/api/activity", headers={**self._plane_headers("ops"), "X-Real-IP": "10.58.0.1"}).json()
+        mod_a_csv = mod_a_client.get("/api/reports/export", headers={**self._plane_headers("ops"), "X-Real-IP": "10.58.0.1"}).text
+        mod_b_alerts = mod_b_client.get("/api/alerts", headers={**self._plane_headers("ops"), "X-Real-IP": "10.58.0.2"}).json()
+        self.assertFalse(any("att_beta" in a["message"] for a in mod_a_alerts))
+        self.assertFalse(any("att_beta" in a["subtitle"] for a in mod_a_activity))
+        self.assertNotIn("att_beta", mod_a_csv)
+        self.assertTrue(any("att_beta" in a["message"] for a in mod_b_alerts))
+
+        # Fix 9 (Bar-Raiser P1): Shared-NAT /health/dvwa isolation between public & ops planes
+        dvwa_mod.clear_dvwa_health_cache()
+        nat_ip = "10.59.0.10"
+        with patch.object(dvwa_mod, "_probe_dvwa_health_live", side_effect=fake_probe):
+            for _ in range(65):
+                pub_h = self.client.get("/health/dvwa", headers={**self._plane_headers("public"), "X-Real-IP": nat_ip})
+                self.assertEqual(pub_h.status_code, 200)
+            ops_h = ops_ok.get("/health/dvwa?force=1", headers={**self._plane_headers("ops"), "X-Real-IP": nat_ip})
+            self.assertEqual(ops_h.status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,7 +6,8 @@ import {
   SignOut,
   X,
 } from '@phosphor-icons/react';
-import { API_BASE, apiFetch } from '../../utils/api';
+import { API_BASE, apiFetch } from '../../shared/api/client';
+import { getInitials } from '../../shared/utils/formatters';
 import { CommandPaletteModal } from '../ui/spells';
 
 function CyberForgeDeckMark({ accentColor }) {
@@ -40,15 +41,6 @@ function CyberForgeDeckMark({ accentColor }) {
   );
 }
 
-function getUserInitials(user) {
-  const source = (user?.username || user?.email || 'CF').trim();
-  const parts = source.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
 const ROLE_THEMES = {
   admin: {
     accentHex: '#B45309',
@@ -73,26 +65,26 @@ const ROLE_THEMES = {
     inputFocusClass: 'focus:border-[#B45309]',
   },
   attacker: {
-    accentHex: '#C81E1E',
+    accentHex: '#D92D20',
     defaultLabel: 'RED TEAM OPS',
-    pillClass: 'bg-[#C81E1E]/10 text-[#B91C1C] border-[#C81E1E]/35',
-    avatarClass: 'bg-[#C81E1E]/10 border-[#C81E1E]/40 text-[#B91C1C] hover:bg-[#C81E1E]/18',
-    activeTabRule: 'border-[#C81E1E] text-[#111317]',
-    activeBadgeClass: 'bg-[#C81E1E] text-[#FAF8F3] border-[#C81E1E]',
-    mobileActiveClass: 'bg-[#C81E1E]/10 text-[#B91C1C] border-[#C81E1E]/35',
-    focusRingClass: 'focus-visible:ring-[#C81E1E]',
-    inputFocusClass: 'focus:border-[#C81E1E]',
+    pillClass: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/35',
+    avatarClass: 'bg-[#D92D20]/10 border-[#D92D20]/40 text-[#B42318] hover:bg-[#D92D20]/18',
+    activeTabRule: 'border-[#D92D20] text-[#111317]',
+    activeBadgeClass: 'bg-[#D92D20] text-[#FAF8F3] border-[#D92D20]',
+    mobileActiveClass: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/35',
+    focusRingClass: 'focus-visible:ring-[#D92D20]',
+    inputFocusClass: 'focus:border-[#D92D20]',
   },
   defender: {
-    accentHex: '#1D4ED8',
+    accentHex: '#1E40AF',
     defaultLabel: 'BLUE TEAM DEFENSE',
-    pillClass: 'bg-[#1D4ED8]/10 text-[#1D4ED8] border-[#1D4ED8]/35',
-    avatarClass: 'bg-[#1D4ED8]/10 border-[#1D4ED8]/40 text-[#1D4ED8] hover:bg-[#1D4ED8]/18',
-    activeTabRule: 'border-[#1D4ED8] text-[#111317]',
-    activeBadgeClass: 'bg-[#1D4ED8] text-[#FAF8F3] border-[#1D4ED8]',
-    mobileActiveClass: 'bg-[#1D4ED8]/10 text-[#1D4ED8] border-[#1D4ED8]/35',
-    focusRingClass: 'focus-visible:ring-[#1D4ED8]',
-    inputFocusClass: 'focus:border-[#1D4ED8]',
+    pillClass: 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/35',
+    avatarClass: 'bg-[#1E40AF]/10 border-[#1E40AF]/40 text-[#1E3A8A] hover:bg-[#1E40AF]/18',
+    activeTabRule: 'border-[#1E40AF] text-[#111317]',
+    activeBadgeClass: 'bg-[#1E40AF] text-[#FAF8F3] border-[#1E40AF]',
+    mobileActiveClass: 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/35',
+    focusRingClass: 'focus-visible:ring-[#1E40AF]',
+    inputFocusClass: 'focus:border-[#1E40AF]',
   },
 };
 
@@ -124,6 +116,11 @@ export default function CommandDeckShell({
   const theme = ROLE_THEMES[roleTheme] || ROLE_THEMES.moderator;
   const accentHex = theme.accentHex;
   const resolvedRoleLabel = roleLabel || theme.defaultLabel;
+  const resolvedApiEndpoint =
+    API_BASE ||
+    (typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'Same-Origin BFF');
 
   useEffect(() => {
     let cancelled = false;
@@ -250,7 +247,7 @@ export default function CommandDeckShell({
 
   const statusDot =
     dbHealth === 'error'
-      ? 'bg-[#C81E1E]'
+      ? 'bg-[#D92D20]'
       : dbHealth === 'checking' || dvwaHealth === 'checking'
         ? 'bg-[#B45309]'
         : dbHealth === 'ok' && dvwaHealth === 'ok'
@@ -282,13 +279,13 @@ export default function CommandDeckShell({
       ? 'text-[#047857]'
       : dvwaHealth === 'setup_required' || dvwaHealth === 'checking'
         ? 'text-[#B45309]'
-        : 'text-[#C81E1E]';
+        : 'text-[#B42318]';
 
   return (
-    <div className="cf-archival-canvas min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden bg-[#F3EFE6] text-[#111317] flex flex-col">
+    <div className="cf-archival-canvas min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden bg-[#F3EFE6] text-[#111317] flex flex-col w-full max-w-full overflow-x-clip">
       {/* Unified 60px Top Archival Instrument Bar */}
       <header className="sticky top-0 lg:static h-[60px] shrink-0 bg-[#FAF8F3] border-b border-[#111317]/15 z-30">
-        <div className="w-full h-full mx-auto max-w-[1440px] px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div className="w-full h-full mx-auto max-w-[1440px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
           {/* Brand + Role Stamp */}
           <div className="flex items-center gap-2 min-w-0 shrink-0">
             <CyberForgeDeckMark accentColor={accentHex} />
@@ -461,7 +458,7 @@ export default function CommandDeckShell({
                 <div className="absolute right-0 top-full mt-2 w-72 bg-[#FAF8F3] border border-[#111317]/25 rounded-lg p-3.5 z-50 space-y-2.5 text-[#111317]">
                   <div className="flex items-center justify-between border-b border-[#111317]/15 pb-2">
                     <span className="text-[13px] font-bold text-[#111317] flex items-center gap-1.5">
-                      <Database className="w-4 h-4 text-[#1D4ED8]" weight="regular" />
+                      <Database className="w-4 h-4 text-[#1E40AF]" weight="regular" />
                       Runtime Endpoints
                     </span>
                     <span className="text-xs font-mono text-[#4B5260]">v1.0.0</span>
@@ -482,7 +479,7 @@ export default function CommandDeckShell({
                             ? 'text-[#047857]'
                             : dbHealth === 'checking'
                               ? 'text-[#B45309]'
-                              : 'text-[#C81E1E]',
+                              : 'text-[#B42318]',
                         ].join(' ')}
                       >
                         {dbHealth === 'ok' ? 'CONNECTED' : dbHealth === 'checking' ? 'CHECKING' : 'OFFLINE'}
@@ -497,9 +494,9 @@ export default function CommandDeckShell({
                   </div>
                   <div
                     className="pt-2 border-t border-[#111317]/15 text-xs font-mono text-[#4B5260] truncate"
-                    title={`${API_BASE} · ${dvwaBaseUrl}`}
+                    title={`${resolvedApiEndpoint} · ${dvwaBaseUrl}`}
                   >
-                    {API_BASE}
+                    {resolvedApiEndpoint}
                   </div>
                 </div>
               )}
@@ -519,7 +516,7 @@ export default function CommandDeckShell({
                 theme.avatarClass,
               ].join(' ')}
             >
-              {getUserInitials(user)}
+              {getInitials(user)}
             </button>
 
             {onSignOut && (
@@ -542,7 +539,7 @@ export default function CommandDeckShell({
       </header>
 
       {/* Main Content Chassis — Single-frame bounded on desktop lg+, natural scroll on <lg */}
-      <main className="flex-1 lg:min-h-0 lg:overflow-hidden flex flex-col w-full mx-auto max-w-[1440px] px-4 sm:px-6 py-4">
+      <main className="flex-1 lg:min-h-0 lg:overflow-hidden flex flex-col w-full min-w-0 max-w-[1440px] mx-auto px-3 sm:px-6 py-3 sm:py-4 overflow-x-clip">
         {onSearchChange && (
           <div className="lg:hidden mb-3 relative flex items-center shrink-0">
             <MagnifyingGlass
@@ -572,15 +569,15 @@ export default function CommandDeckShell({
             )}
           </div>
         )}
-        <div className="flex-1 lg:min-h-0 flex flex-col">{children}</div>
+        <div className="flex-1 lg:min-h-0 flex flex-col min-w-0 max-w-full">{children}</div>
       </main>
 
       {/* Mobile Bottom Navigation Bar (<lg only) */}
       <nav
         aria-label="Mobile console navigation"
-        className="lg:hidden sticky bottom-0 z-30 bg-[#FAF8F3] border-t border-[#111317]/15 px-2 py-1.5"
+        className="lg:hidden sticky bottom-0 z-30 bg-[#FAF8F3] border-t border-[#111317]/15 px-1.5 py-1.5 w-full max-w-full overflow-x-hidden"
       >
-        <div className="flex items-center justify-start sm:justify-center gap-1 overflow-x-auto cf-no-scrollbar">
+        <div className="grid grid-flow-col auto-cols-fr items-center gap-1 w-full max-w-full">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = item.id === activeTab;
@@ -591,7 +588,7 @@ export default function CommandDeckShell({
                 onClick={() => onTabChange?.(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 className={[
-                  'flex items-center gap-1.5 px-3 py-2 rounded-md border text-[13px] font-semibold whitespace-nowrap transition-colors shrink-0',
+                  'flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 rounded-md border text-xs font-semibold min-w-0 transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2',
                   theme.focusRingClass,
                   isActive
@@ -605,9 +602,9 @@ export default function CommandDeckShell({
                     weight={isActive ? 'fill' : 'regular'}
                   />
                 )}
-                <span>{item.label}</span>
+                <span className="truncate max-w-full leading-tight">{item.label}</span>
                 {item.badge !== undefined && item.badge !== null && (
-                  <span className="px-1.5 py-0.5 rounded bg-[#EAE4D7] border border-[#111317]/15 text-xs font-mono tabular-nums text-[#111317] leading-none">
+                  <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-[#EAE4D7] border border-[#111317]/15 text-xs font-mono tabular-nums text-[#111317] leading-none shrink-0">
                     {item.badge}
                   </span>
                 )}

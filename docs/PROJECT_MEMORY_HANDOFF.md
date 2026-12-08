@@ -1,8 +1,8 @@
 # CyberForge — Master Project Memory & Continuity Handoff (`HEAD: 549b912` -> Milestone 1 + Future Roadmap)
 
 > **Purpose of This File:** Complete, self-contained engineering memory created so the founder and future AI sessions can resume immediately after API credits reset and Docker Desktop is started — with zero lost architectural context, zero lost product ideas, exact verification telemetry, and detailed blueprints through **Milestone 4**.  
-> **Updated:** `2026-12-08 01:22 IST` | **Milestone 1 Status:** **100% Complete — All 7 Gates, Live E2E & Unanimous Swarm Sign-Off (`#177`, `#181`, `#182`) Verified**  
-> **Working Tree State:** Ready for `git commit` + `git push` to `origin/main` covering **Pillar 1/2 Dual-Origin Architecture + Option B 14-Module Interactive Pedagogy + Milestone 1 Slices 1A–1D + Gate 7 Live Verification**.
+> **Updated:** `2026-12-08 20:51 IST` | **Milestone 1 (`b8a410b`) & Milestone 2A (Local Verified) Status:** **100% Complete — All 7 Gates, Live Dual-Origin E2E & Unanimous Swarm Sign-Off (`#209`, `#210`, `#211`) Verified**  
+> **Working Tree State:** Clean verified **Milestone 2A** changes ready for explicit commit/push authorization (or direct transition into **Milestone 3A** `cf-modern-range :8082`).
 
 ---
 
@@ -259,56 +259,30 @@ Executed cleanly and verified offline (`backend/models.py` zero diff):
 
 ---
 
-## 6. Deep Blueprints for Upcoming Milestones (M2 -> M3 -> M4 -> Future Hubs)
+## 6. Deep Blueprints for Upcoming Milestones (M2A -> M3A -> M3B -> M2B -> M4)
 
-Synthesized verbatim from `@edtech-architect` (`#162`), `@psych-questioner` (`#161`), `@cto-architect` (`#163`, `#165`), `@bar-raiser` (`#164`), and `docs/FORGE_01_COMPANION_CONCEPT.md` so no strategic or technical detail is lost:
+> **Canonical Master Spec (Updated `2026-12-08` after Live TryHackMe Research, Firecrawl OSS Audit & 6-Question `/grill-me` Sign-Off):** See [2026-12-08-cyberforge-nextgen-academy-design.md](plans/2026-12-08-cyberforge-nextgen-academy-design.md) for the complete approved architecture, 5-Path · 28-Unit Catalog, MIT target attribution (`VAmPI`, `DVGA`, `AI-PT-Lab`, `DVMCP`), 3-Engine containment rules, and Bar-Raiser security invariants. Milestone 1 is now committed & pushed at `b8a410b` on `main`.
 
-### Milestone 2 — Public Landing Page (`/`), Behavioral Retention & M2 Ponytail Consolidations
-**Core Purpose:** Convert `/` from an immediate redirect (`App.jsx:806` -> `/signup`) into an ethical, fast-loading (<100 KB gzip initial load) TryHackMe/PortSwigger-caliber Archival War-Room landing funnel, while upgrading learner onboarding, spaced repetition, and non-punitive skill scoring—all under the frozen 8-table DB.
+Synthesized from `@psych-questioner` (`#185`, `#191`), `@edtech-architect` (`#186`, `#192`), `@cto-architect` (`#187`, `#193`), `@bar-raiser` (`#188`, `#194`), and `docs/FORGE_01_COMPANION_CONCEPT.md`:
 
-1. **Routing & Lazy-Loading Architecture (`src/App.jsx`, `src/utils/publicRoutes.js`):**
-   - Unauthenticated `GET /` renders a new lazy-loaded `PublicLandingPage` (`<100 KB` gzip initial payload — strictly separate from `three-webgl` 344 KB and `matter-js` 83 KB).
-   - Authenticated `GET /` redirects to `/home` (preserving `RoleLandingPage.jsx` Three.js 3D Mission Hub behind login — zero double-splash annoyance).
-   - `/login` and `/signup` accept `?role=attacker|defender` query pre-selection passed cleanly from landing CTAs.
-2. **7-Section Public Landing Page Blueprint (Zero AI Slop, Zero Unauthenticated Backend Risk):**
-   - **Section 1 — Editorial Top Bar:** Hex emblem + anchor links (`Curriculum`, `Red vs. Blue`, `For Educators`) + `Sign In` (`/login`) + `Start Free Lab` (`/signup`).
-   - **Section 2 — Split Hero (Archival Paper Left / 30s Client-Side Darkroom Widget Right):**
-     - *H1:* **"Break Real Code. Prove the Patch Holds."** with substance bar (`14 Live Modules · Real HTTP Wires · 4-Tier Source Diffs · Zero Mocked Flags`) and dual CTAs (`Start Learning` & `Deploy for Class`).
-     - *30-Second Zero-Login Interactive Micro-Challenge (100% deterministic client-side JS — **zero unauthenticated HTTP traffic to FastAPI/DVWA**, **zero `dangerouslySetInnerHTML`/`eval()`**):* Shows a 10-line PHP SQLi snippet (`low` vs `medium` vs `impossible`). Visitor clicks the vulnerable sink line OR tests `' OR '1'='1` / `1 OR 1=1` locally -> watches `medium`'s `mysqli_real_escape_string` fail live -> flips to `impossible` PDO -> clicks *"Fix it for real in CyberForge"* (`/signup?role=defender`).
-   - **Section 3 — Audience & Skill-Level Selector Tabs (TryHackMe-Inspired Archival Tabs):**
-     - `Starting From Scratch` | `CS Student / Dev (Red Team)` | `Blue Team / AppSec` | `University Instructor` — showing tailored first-15-minute path and competencies.
-   - **Section 4 — Red <-> Blue Live Causal Loop Showcase:** Visualizes *Attacker HTTP Wire -> Live SOC Alert -> Defender Blind Sink Locate -> Multi-Tier Replay Matrix (`Low/Med/High BREACHED` -> `Impossible NEUTRALIZED`)*.
-   - **Section 5 — Interactive 4-Track Syllabus Accordion:** Expandable OWASP/CWE preview of all 14 DVWA labs (+ V2 Modern API roadmap preview).
-   - **Section 6 — For Universities & Engineering Cohorts (`#educators`):** Single-command `docker compose up`, isolated `:8443` Ops Governance Console, ReBAC cohorts, Red-vs-Blue readiness matrix, DDE-safe CSV gradebook, 7 Security Rings.
-   - **Section 7 — Transparent Technical FAQ + Honest Scope Footer:** 5 crisp FAQ entries + CTA.
-3. **Behavioral Psychology & Learning Loop Upgrades (`@psych-questioner` `#161` + `@bar-raiser` `#164` Guardrails):**
-   - **Interactive Module 00 Dojo (`OnboardingDojoModal.jsx`):** Replace 3 passive read-only slides with a 60-second client-side hands-on micro-lab (click 1 sink -> run 1 simulated probe -> inspect 1 wire diff) building immediate self-efficacy before Lab 1.
-   - **Optional 2-Minute Diagnostic Placement Check:** 4 rapid code/wire triage cards recommending *Dojo Foundations*, *Track I*, or *Mystery Assessment* (autonomy-preserving: advisory, never locks tracks).
-   - **Fix `RecallDrillModal.jsx` Priming & Guessing (`RecallDrillModal.jsx:57-58, 108`):** Remove pre-answer `Module: {module_key}` leak; replace `(idx + 1) % 14` linear loop with timestamp decay priority (`Fresh <7d` / `Fading 7-21d` / `Needs Review >21d` computed from Postgres `attempts.timestamp` / `defenses.timestamp` — zero schema change); upgrade from 50/50 binary guess to 2-step retrieval (`Vulnerable/Safe` + identify CWE / flaw line -> ~12.5% guess floor). Show calm `"N Skills Fading · 90s Refresh"` pill on `/tracks`.
-   - **Rebalance `trust_score` (`tutor_engine.py:334-340`):** Stop punishing productive experimentation (`failed_attempts`); compute from **Coverage + Unassisted/Mystery Accuracy** (note per `@bar-raiser` `#164`: keep stateless `RecallDrill` ungraded in `trust_score` until V2 persists cooldown-gated SRS tables so learners cannot farm 100/100).
-   - **Anonymized Aggregate Cohort Signals:** Surface cohort causality inside studios (`"3 cohort Red payloads hit sqli/medium — prove your patch stops them"`) strictly using **ReBAC-filtered integer counts only** (zero usernames or raw attacker strings).
-   - **Anti-Patterns Explicitly Excluded (`ponytail:`):** No Duolingo streak anxiety, no speed-farming public leaderboards, no passive video walls, no unauthenticated `/verify/:id` public dossiers.
-4. **M2 Safe Code Consolidations (`@cto-architect` `#169` deferred items):**
-   - Merge `AttackerParticles.jsx` (`392` LOC) and `DefenderParticles.jsx` (`419` LOC) into parameterized `RoleParticleField.jsx` (~-320 net LOC) with mandatory Playwright/visual regression check on `/home`.
-   - Consolidate duplicated `inferModuleKey` + `handleLocateSink` across `LearningPathMap.jsx`, `RoleLandingPage.jsx`, `AttackerConsole.jsx`, and `DefenderConsole.jsx`.
-   - Incrementally slice large console tabs only on components actively edited (`DefenderConsole`, `AttackerConsole`, `ModeratorConsole`, `AdminConsole`).
+### Milestone 2A (**100% Complete & Verified `2026-12-08`**) — Core Learning Engine, 5-Path Roadmap & Anti-Cramping 4-Beat Studio
+**Core Purpose:** Transformed the core learning system FIRST (zero new containers, frozen 8-table `backend/models.py`) so every existing DVWA lab and all future M3A/M3B targets inherit the 10-minute *aha!* arc, generous spacious layout discipline, and transferable AppSec skills:
+1. **Modular Data-Driven Curriculum (`backend/curriculum/`):** Strict Pydantic `extra="forbid"` schemas (`schema.py`, `loader.py`) validating `paths.json` (5 Paths, 3 Experience Lenses, durations, advisory prereqs, Topic Rewinds), `foundations.json` (4 interactive Path 0 client-side micro-labs + optional 2-min Diagnostic Placement Check), `dvwa_injection_client.json`, `dvwa_auth_server.json`, plus `35`-LOC `backend/lab_guides.py` strangler-fig shim.
+2. **Spoiler-Free API & Non-Punitive Mastery (`backend/tutor_engine.py`, `backend/routers/learner.py`, `backend/schemas.py`):** Bounded `_PROBED_CHALLENGES` (`<=10k`) enabling curiosity-driven Hint Tier 2 unlock (`Sink Locate + Probe`), dynamic track scaling, non-punitive `trust_score` (no `failed_attempts` deduction), Postgres timestamp decay (`fresh`/`fading`/`review_due`), `GET /api/curriculum/roadmap`, and server-gated `cross_stack_fixes` (`PHP`/`Python`/`Node` + PR checklist) + Cross-Role *"Other Side of the Wire"* debriefs on `/api/challenges/{id}/source`.
+3. **Spacious Roadmap & 4-Beat Studio UI (`src/components/console/`):** Upgraded `LearningPathMap.jsx` (3-Lens Experience Selector, single state-driven CTA, no 5-button header clutter), interactive `OnboardingDojoModal.jsx` (with `cf_path0_answers` persistence + role-tinted CTA), `CrossStackTransferCard.jsx`, tabbed 4-Beat Studios (`AttackerConsole.jsx`, `DefenderConsole.jsx` + `"Apply & Verify Replay"` copy + locked Transfer banner), and unprimed 2-step `RecallDrillModal.jsx` (no `Module:` spoiler, opaque `drill_id`, decay ordering).
+4. **Verified Evidence (`2026-12-08`):** `21/21` Python unittests OK (`test_curriculum_integrity.py`), `npm run verify` (`oxlint` `0/0`, max chunk `344.3 KB`, `ZERO_LEAKS_OK`), `detect.mjs` (`[]`), empty `backend/models.py` diff, live dual-origin Playwright E2E on `:8080` (`1440x900` & `390x844`) + `:8443` (`0` console errors), and unanimous swarm sign-off: `@psych-questioner` `[psych-pass]` (`#209`), `@cto-architect` `[cto-ship-approved]` (`#210`), `@bar-raiser` `[bar-raised-pass]` (`#211`).
+5. **M3A-Entry Hygiene Queue (`#210`, `#211` Non-Blocking P2s):** Before adding Python/GraphQL UI in M3A: (a) extract shared `StudioBriefPanel.jsx` from `AttackerConsole`/`DefenderConsole` (`<3,000` LOC ceiling), (b) move `UPCOMING_MODULE_TITLES` into `paths.json` and drop unused `grade_recall_drill` wrapper, (c) add `CrossStackTransferCard.jsx` to `.oxlintrc.json` public override & fail-closed Mystery Mode `language`/`stage_guides` inside `get_public_guide()`.
 
-### Milestone 3 — Modern AppSec Micro-Range (`cf-modern-range` Phase 2A) + 42-Mission DVWA Arcs
-**Strategic Consensus (`#162`, `#164`, `#165`):** Reject heavyweight third-party monoliths (`crAPI` ~2 GB RAM; `Juice Shop` global shared SQLite state breaks multi-student classrooms and lacks 4-tier source diffs). Instead, build **`cf-modern-range`** (lightweight multi-tier Python/FastAPI JSON API target container) preserving CyberForge's unfair advantage: **real `low`/`medium`/`high`/`impossible` source diffs + Blind Sink Locate + HTTP Wire Traces + Cohort Defense Replay** on 2026 AppSec interviews topics!
+### Milestone 3A — Engine 2 (`cf-modern-range :8082` Phase 2A REST & GraphQL APIs)
+- Dedicated `modern_range` (`128m`, `read_only`, non-root, `cap_drop:[ALL]`, zero secrets) + `modern_range_proxy` (`32m`) on isolated `modern_range_isolated` (`internal: true`).
+- `ModernRangeAdapter` reads `.py` tier handlers directly from disk (zero `/__meta/source` HTTP endpoint), shares unified per-user slot semaphore, and implements **5 stateless 4-tier Python modules** adapting MIT `VAmPI` & `DVGA` patterns (`modern/idor_bola/`, `modern/jwt_auth/`, `modern/mass_assign/`, `modern/gql_introspect_idor/`, `modern/gql_batch_auth/`).
 
-1. **Frozen Schema Compatibility (`backend/models.py` stays 8 tables!):**
-   - Already pre-wired in M1 via `backend/schemas.py` (`(?:vulnerabilities|modern)/[a-z0-9_]+/...`) and `backend/targets/base.py::resolve_target_adapter()`.
-   - Add `ModernTargetAdapter` alongside `DvwaAdapter` in `backend/targets/modern.py`, registered in `ADAPTERS["modern"]`.
-2. **Container Containment (`docker-compose.yml`):**
-   - Dedicated `modern_range` service on `modern_range_isolated: { driver: bridge, internal: true }` bridged via secret-free proxy on `127.0.0.1:8082:8082`, with `read_only: true`, `no-new-privileges:true`, `cap_drop: [ALL]`, zero `host.docker.internal`, zero secrets.
-3. **Phase 2A First 3 Safe Modern Modules (Zero OS-RCE / Zero Socket-SSRF Breakout Risk):**
-   - `modern/idor_bola/` — REST/JSON Broken Object Level Authorization (`low`: sequential `?user_id=`, `medium`: Base64/weak token, `high`: missing tenant scope on nested endpoint, `impossible`: session principal ownership + UUIDv4 / policy guard).
-   - `modern/jwt_auth/` — JWT `alg: none` & weak HMAC / unverified `kid` forgery across 4 hardening tiers.
-   - `modern/mass_assign/` — Role/privilege escalation via JSON body over-posting (`is_admin`/`moderator_id` injection vs explicit allowlisted Pydantic schema / DTO).
-4. **Making Existing 14 DVWA Modules 5x Deeper Immediately:**
-   - **3-Act Mission Arc per Module (`42` structured arcs from `14` modules):** Concept & Taint Primer -> Act I Guided `low` -> Act II `medium`/`high` Diff Evasion -> Act III Blind Mystery Mode + Defender 3-Gate Replay.
-   - **Guided vs. Unguided CTF Toggle** (CTF locks hints for self-assessment).
-   - **Cross-Stack Transfer Cards:** Post-solve debrief maps each PHP root-cause fix (`PDO`, `htmlspecialchars`, CSRF tokens, `escapeshellarg`) to **Python/FastAPI** & **Node/Express** equivalents + PR review checklist items.
+### Milestone 3B — Engine 3 (`cf-ai-range :8083` OWASP LLM 2025 + Agentic `ASI01–ASI10` + MCP)
+- Dedicated `ai_range` + `ai_range_proxy` on `ai_range_isolated` (`internal: true`), `0` API keys, **100% deterministic local Glass-Box Prompt / BM25-RAG / JSON-RPC-2.0-MCP execution pipeline by default** (`<15ms`, reproducible Defender replay) + optional `docker compose --profile ollama`.
+- **5 stateless 4-tier Python modules** adapting MIT `AI-PT-Lab` & `DVMCP` (`ai/prompt_inject/`, `ai/rag_poison/`, `ai/mcp_tool_poison/`, `ai/agent_excessive_agency/`, `ai/ai_triage_evasion/`) enforced by an AST sandbox gate banning `subprocess`/`socket`/outbound HTTP.
+
+### Milestone 2B — Public `/` Editorial Landing Page & Particle Cleanup
+- Lazy `<100 KB` gzip `/` funnel (`70/30` student/dev-first hero + client-side 30s interactive widget + `#educators` university cohort wedge) showcasing the full 3-engine academy; `/home` 3D Hub preserved behind login; `AttackerParticles` + `DefenderParticles` unified cleanly.
 
 ### Milestone 4 — High-Risk Modern Ranges, V2 Pedagogy Persistence & Bespoke Ops Hubs
 **Gate:** Only execute after Sem-5 Project-I grading / frozen-schema requirement is lifted (if touching DB) AND `internal: true` + `read_only: true` containment is verified live:

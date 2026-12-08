@@ -1,0 +1,223 @@
+{
+  "course_id": "course_0_foundations",
+  "title": "Course 0.1 · HTTP, Sessions & Taint Flow",
+  "subtitle": "Four interactive client-side micro-labs that establish source-to-sink reasoning before live DVWA execution.",
+  "labs": [
+    {
+      "id": "L0.1",
+      "order": 1,
+      "title": "HTTP Wire Anatomy",
+      "badge": "Wire",
+      "estimated_mins": 5,
+      "interaction_type": "wire_inspect",
+      "summary": "Distinguish request line, headers, cookies, and body channels on a raw HTTP request.",
+      "prompt": "Inspect this captured HTTP request and identify which channel carries each attacker-controlled value.",
+      "code_or_wire": "POST /api/profile/lookup?tab=audit HTTP/1.1\nHost: portal.cyberforge.local\nCookie: session_id=9f3a; pref_lang=en\nContent-Type: application/x-www-form-urlencoded\n\naccount_id=42&mode=full",
+      "interactive_config": {
+        "steps": [
+          {
+            "id": "wire_s1",
+            "prompt": "Which channel transports 'account_id=42' in this request?",
+            "options": [
+              {"id": "query", "label": "URL Query String"},
+              {"id": "cookie", "label": "Cookie Header"},
+              {"id": "body", "label": "HTTP Request Body"}
+            ],
+            "correct_id": "body",
+            "feedback": "Form-encoded parameters after the blank header separator live in the HTTP request body ($_POST)."
+          },
+          {
+            "id": "wire_s2",
+            "prompt": "Which channel transports 'pref_lang=en' and can be modified freely by any client?",
+            "options": [
+              {"id": "header_cookie", "label": "Cookie Request Header"},
+              {"id": "server_env", "label": "Server-Only Session Store"},
+              {"id": "status_line", "label": "HTTP Status Line"}
+            ],
+            "correct_id": "header_cookie",
+            "feedback": "Cookies are HTTP request headers supplied by the browser or curl and must be treated as untrusted input."
+          }
+        ]
+      },
+      "success_explanation": "Every HTTP field sent by a client—query strings, headers, cookies, filenames, and bodies—is untrusted input at the server boundary."
+    },
+    {
+      "id": "L0.2",
+      "order": 2,
+      "title": "Source -> Broken Guard -> Sink Taint Trace",
+      "badge": "Taint",
+      "estimated_mins": 5,
+      "interaction_type": "taint_trace",
+      "summary": "Trace untrusted input through an incomplete sanitization step into a dangerous execution sink.",
+      "prompt": "Follow the variable flow below and pinpoint why the guard fails before the final sink.",
+      "code_or_wire": "$raw = $_POST['host'];              // Line 1\n$clean = str_replace(';', '', $raw); // Line 2\n$out = shell_exec('ping -c 1 ' . $clean); // Line 3",
+      "interactive_config": {
+        "taint_nodes": [
+          {"stage": "source", "label": "POST Parameter", "detail": "$_POST['host'] accepts arbitrary bytes from the HTTP body.", "code_hint": "$raw = $_POST['host'];"},
+          {"stage": "guard", "label": "Single Character Strip", "detail": "str_replace(';', '', $raw) removes only semicolons.", "code_hint": "$clean = str_replace(';', '', $raw);"},
+          {"stage": "sink", "label": "OS Shell Invocation", "detail": "shell_exec() spawns /bin/sh with concatenated string data.", "code_hint": "shell_exec('ping -c 1 ' . $clean);"}
+        ],
+        "steps": [
+          {
+            "id": "taint_s1",
+            "prompt": "Which line is the final execution sink?",
+            "options": [
+              {"id": "l1", "label": "Line 1 ($_POST['host'])"},
+              {"id": "l2", "label": "Line 2 (str_replace)"},
+              {"id": "l3", "label": "Line 3 (shell_exec)"}
+            ],
+            "correct_id": "l3",
+            "feedback": "Line 3 invokes the operating system shell interpreter on concatenated input."
+          },
+          {
+            "id": "taint_s2",
+            "prompt": "Why does the Line 2 guard fail to secure the sink?",
+            "options": [
+              {"id": "g_blocklist", "label": "Blocklisting ';' leaves other shell metacharacters intact"},
+              {"id": "g_post", "label": "POST parameters cannot be sanitized in PHP"},
+              {"id": "g_ping", "label": "ping refuses IP addresses"}
+            ],
+            "correct_id": "g_blocklist",
+            "feedback": "Blocklists omit alternative shell separators such as pipes or logical operators; strict format allowlisting is required."
+          }
+        ]
+      },
+      "success_explanation": "Security audits always read backwards from the sensitive Sink to verify whether every Source passes a structural Guard."
+    },
+    {
+      "id": "L0.3",
+      "order": 3,
+      "title": "Why Naive Blocklists Break",
+      "badge": "Sandbox",
+      "estimated_mins": 5,
+      "interaction_type": "filter_bypass",
+      "summary": "Experiment with single-pass str_replace() sanitization to observe case and nesting collapse bypasses.",
+      "prompt": "Test inputs against a single-pass str_replace(['../', '<script>'], '', $input) filter and observe what survives.",
+      "code_or_wire": "$sanitized = str_replace(['../', '<script>'], '', $input);\n// Single non-recursive replacement pass",
+      "interactive_config": {
+        "filter_sandbox": {
+          "function_name": "str_replace(['../', '<script>'], '', input)",
+          "blocked_tokens": ["../", "<script>"],
+          "preset_inputs": ["../config.php", "....//config.php", "<ScRiPt>demo()</ScRiPt>", "<scr<script>ipt>demo()"],
+          "pattern_type": "str_replace_once",
+          "expected_bypass_hint": "Try nesting a blocked token inside itself or changing letter case.",
+          "test_cases": [
+            {"input": "../config.php", "output": "config.php", "bypassed": false, "note": "Single literal '../' stripped."},
+            {"input": "....//config.php", "output": "../config.php", "bypassed": true, "note": "Removing inner '../' collapses surrounding chars into '../'."},
+            {"input": "<ScRiPt>demo()</ScRiPt>", "output": "<ScRiPt>demo()</ScRiPt>", "bypassed": true, "note": "str_replace is case-sensitive."},
+            {"input": "<scr<script>ipt>demo()", "output": "<script>demo()", "bypassed": true, "note": "Nested tag reconstructs '<script>' after one pass."}
+          ]
+        },
+        "steps": [
+          {
+            "id": "filter_s1",
+            "prompt": "What does str_replace('../', '', '....//etc') return after one pass?",
+            "options": [
+              {"id": "out_clean", "label": "'etc'"},
+              {"id": "out_trav", "label": "'../etc'"},
+              {"id": "out_err", "label": "Throws ValueError"}
+            ],
+            "correct_id": "out_trav",
+            "feedback": "Removing the middle '../' leaves the outer '..' and '/' adjacent, reconstructing '../etc'."
+          }
+        ]
+      },
+      "success_explanation": "Blacklists treat syntax as flat text instead of parsing structure. Allowlists and parameterized APIs eliminate the ambiguity."
+    },
+    {
+      "id": "L0.4",
+      "order": 4,
+      "title": "Reading 4-Tier Server Diffs",
+      "badge": "Diff",
+      "estimated_mins": 5,
+      "interaction_type": "diff_audit",
+      "summary": "Contrast Low, Medium, High, and Impossible server code to spot heuristic patches vs root-cause fixes.",
+      "prompt": "Audit the four progression tiers below and identify which tier fixes the root cause structurally.",
+      "code_or_wire": "LOW:        $q = \"SELECT * FROM users WHERE id = '$id'\";\nMEDIUM:     $id = mysqli_real_escape_string($db, $id);\n            $q = \"SELECT * FROM users WHERE id = $id\";\nHIGH:       if (is_numeric($id)) { $q = \"SELECT * FROM users WHERE id = '$id'\"; }\nIMPOSSIBLE: $stmt = $db->prepare('SELECT * FROM users WHERE id = :id');\n            $stmt->bindParam(':id', $id, PDO::PARAM_INT);",
+      "interactive_config": {
+        "diff_tiers": [
+          {"tier": "low", "summary": "Raw string interpolation inside single quotes.", "verdict": "vulnerable"},
+          {"tier": "medium", "summary": "Quote escaping applied, but quotes removed from SQL clause.", "verdict": "bypassable"},
+          {"tier": "high", "summary": "Numeric type check added, though query still interpolates strings.", "verdict": "bypassable"},
+          {"tier": "impossible", "summary": "PDO prepared statement separates SQL grammar from integer data.", "verdict": "hardened"}
+        ],
+        "steps": [
+          {
+            "id": "diff_s1",
+            "prompt": "Why is the MEDIUM tier still exploitable despite calling mysqli_real_escape_string?",
+            "options": [
+              {"id": "unquoted", "label": "The SQL clause leaves $id unquoted, so quotes are unnecessary"},
+              {"id": "deprecated", "label": "mysqli_real_escape_string only runs on GET requests"},
+              {"id": "charset", "label": "PDO automatically disables escaping"}
+            ],
+            "correct_id": "unquoted",
+            "feedback": "Quote escaping protects string literals, not bare numeric SQL tokens."
+          },
+          {
+            "id": "diff_s2",
+            "prompt": "Which property makes IMPOSSIBLE a true root-cause fix across any input?",
+            "options": [
+              {"id": "sep", "label": "Prepared statements bind values outside the SQL parser"},
+              {"id": "len", "label": "It limits output rows with LIMIT 1"},
+              {"id": "msg", "label": "It suppresses MariaDB error messages"}
+            ],
+            "correct_id": "sep",
+            "feedback": "Parameterized binding guarantees user input can never alter SQL syntax."
+          }
+        ]
+      },
+      "success_explanation": "In every CyberForge lab, Medium and High represent realistic partial fixes; Impossible demonstrates true root-cause remediation."
+    }
+  ],
+  "placement_check": {
+    "title": "Quick Skill Calibration",
+    "subtitle": "Answer 4 short code checks (zero penalty) to spotlight the best starting Path for your experience.",
+    "questions": [
+      {
+        "id": "pq_1",
+        "prompt": "A PHP endpoint runs `mysqli_real_escape_string` on `$_POST['id']` then executes `WHERE user_id = $id`. Is it safe?",
+        "snippet": "$id = mysqli_real_escape_string($db, $_POST['id']);\n$sql = \"SELECT name FROM users WHERE user_id = $id\";",
+        "options": [
+          {"id": "a", "label": "Safe, because quotes are escaped", "level_weight": 0},
+          {"id": "b", "label": "Not sure — depends on MariaDB version", "level_weight": 1},
+          {"id": "c", "label": "Vulnerable, because $id is unquoted numeric SQL", "level_weight": 3}
+        ]
+      },
+      {
+        "id": "pq_2",
+        "prompt": "Server validates `$_GET['lang']` against an allowlist, while client JS reads `decodeURI(location.href)` into `document.write()`. What happens?",
+        "snippet": "const sel = decodeURI(document.location.href).split('lang=')[1];\ndocument.write('<option>' + sel + '</option>');",
+        "options": [
+          {"id": "a", "label": "Server allowlist blocks all DOM script execution", "level_weight": 0},
+          {"id": "b", "label": "Query params are safe, though headers might fail", "level_weight": 1},
+          {"id": "c", "label": "URL hash fragments (#...) bypass the server and execute client-side", "level_weight": 3}
+        ]
+      },
+      {
+        "id": "pq_3",
+        "prompt": "An API checks `if user.is_authenticated` on `GET /api/invoices/{id}` without verifying `invoice.owner_id == user.id`. What is this flaw?",
+        "snippet": "@app.get('/api/invoices/{invoice_id}')\ndef read_invoice(invoice_id: int, user=Depends(auth)):\n    return db.get(Invoice, invoice_id)",
+        "options": [
+          {"id": "a", "label": "Authentication works, so access is safe", "level_weight": 0},
+          {"id": "b", "label": "Cross-Site Request Forgery", "level_weight": 1},
+          {"id": "c", "label": "Broken Object Level Authorization (BOLA / IDOR)", "level_weight": 3}
+        ]
+      },
+      {
+        "id": "pq_4",
+        "prompt": "An AI support agent retrieves external knowledge-base chunks into its system prompt and holds a `send_email` tool. What is the main risk?",
+        "snippet": "prompt = SYSTEM_INSTRUCTIONS + '\\nContext:\\n' + retrieved_doc\nagent.run(prompt, tools=[send_email, read_crm])",
+        "options": [
+          {"id": "a", "label": "Only high token latency", "level_weight": 0},
+          {"id": "b", "label": "SQL syntax errors inside embeddings", "level_weight": 1},
+          {"id": "c", "label": "Indirect prompt injection triggering unauthorized tool calls", "level_weight": 3}
+        ]
+      }
+    ],
+    "recommended_lens_map": [
+      {"min_score": 0, "max_score": 4, "lens_id": "scratch", "rationale": "Start with Course 0.1 Foundations to build wire, taint, and diff intuition before Track I."},
+      {"min_score": 5, "max_score": 8, "lens_id": "basics", "rationale": "Jump directly into Path 1 classic DVWA tracks and preview Modern API & AI paths."},
+      {"min_score": 9, "max_score": 12, "lens_id": "specialist", "rationale": "Spotlight Modern APIs, Agentic AI Security, and blind Mystery Mode capstones."}
+    ]
+  }
+}

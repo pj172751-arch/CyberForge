@@ -1,0 +1,450 @@
+import datetime
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from sqlalchemy import create_engine
+
+import backend.lab_guides as shim_mod
+import backend.main as main_mod
+import backend.security as sec
+import backend.tutor_engine as tutor_mod
+from backend.auth import hash_password
+from backend.curriculum import (
+    ALL_CWE_OPTIONS,
+    LAB_GUIDES,
+    LEARNING_TRACKS,
+    get_foundations_catalog,
+    get_paths_catalog,
+    get_public_recall_drill,
+)
+from backend.database import Base, get_db
+from backend.dvwa import DvwaCheckResult
+from backend.models import Admin, Attempt, Attacker, Challenge, Defense, Defender, Moderator
+
+
+SAMPLE_PHP_LOW = """<?php
+if (isset($_GET['Submit'])) {
+    $id = $_GET['id'];
+    $query = "SELECT first_name, last_name FROM users WHERE user_id = '$id';";
+    $result = mysqli_query($GLOBALS["___mysqli_ston"], $query);
+}
+?>"""
+
+SAMPLE_PHP_MED = """<?php
+if (isset($_POST['Submit'])) {
+    $id = $_POST['id'];
+    $id = mysqli_real_escape_string($GLOBALS["___mysqli_ston"], $id);
+    $query = "SELECT first_name, last_name FROM users WHERE user_id = $id;";
+    $result = mysqli_query($GLOBALS["___mysqli_ston"], $query);
+}
+?>"""
+
+SAMPLE_PHP_IMP = """<?php
+if (isset($_GET['Submit'])) {
+    $id = $_GET['id'];
+    if (is_numeric($id)) {
+        $data = $db->prepare('SELECT first_name, last_name FROM users WHERE user_id = (:id) LIMIT 1;');
+        $data->bindParam(':id', $id, PDO::PARAM_INT);
+        $data->execute();
+    }
+}
+?>"""
+
+CANONICAL_REFS = [
+    ("SQLi Lab", "SQLi", "Easy", "vulnerabilities/sqli/", "' OR '1'='1"),
+    ("Reflected XSS", "XSS", "Easy", "vulnerabilities/xss_r/", "<script>alert(1)</script>"),
+    ("Stored XSS", "XSS", "Medium", "vulnerabilities/xss_s/", "<script>alert(1)</script>"),
+    ("DOM XSS", "XSS", "Medium", "vulnerabilities/xss_d/", "<script>alert(1)</script>"),
+    ("File Disclosure", "LFI", "Medium", "vulnerabilities/fi/?page=", "../../../../../etc/passwd"),
+    ("Command Injection", "RCE", "Hard", "vulnerabilities/exec/", "127.0.0.1; id"),
+    ("Blind SQLi", "SQLi (Blind)", "Hard", "vulnerabilities/sqli_blind/", "1' AND '1'='1"),
+    ("File Upload", "Upload", "Hard", "vulnerabilities/upload/", "cf_probe.php"),
+    ("Weak Session IDs", "Weak Session", "Medium", "vulnerabilities/weak_id/", "2"),
+    ("CSRF Forgery", "CSRF", "Medium", "vulnerabilities/csrf/", "password_new=password&password_conf=password&Change=Change"),
+    ("Brute Force", "Brute Force", "Easy", "vulnerabilities/brute/", "admin:password"),
+    ("CSP Bypass", "CSP Bypass", "Hard", "vulnerabilities/csp/", "https://pastebin.com/raw/R570EE00"),
+    ("CAPTCHA Skip", "CAPTCHA", "Medium", "vulnerabilities/captcha/", "step=2&password_new=password&password_conf=password&Change=Change"),
+    ("JS Token Forge", "JavaScript", "Medium", "vulnerabilities/javascript/", "phrase=success&token=38581812b435834ebf84ebcc2c6424d6"),
+]
+
+
+class CurriculumIntegrityTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.engine = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(bind=cls.engine)
+        cls.TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=cls.engine)
+        cls._orig_session_local = main_mod.SessionLocal
+        main_mod.SessionLocal = cls.TestingSessionLocal
+
+        def override_get_db():
+            db = cls.TestingSessionLocal()
+            try:
+                yield db
+            finally:
+                db.close()
+
+        main_mod.app.dependency_overrides[get_db] = override_get_db
+
+    @classmethod
+    def tearDownClass(cls):
+        main_mod.app.dependency_overrides.clear()
+        main_mod.SessionLocal = cls._orig_session_local
+        cls.engine.dispose()
+
+    def setUp(self):
+        Base.metadata.drop_all(bind=self.engine)
+        Base.metadata.create_all(bind=self.engine)
+        tutor_mod.clear_pedagogy_state()
+        with sec._jail_lock:
+            sec._ip_strikes.clear()
+            sec._jailed_ips.clear()
+        with sec._rate_limit_lock:
+            sec._rate_buckets.clear()
+        with sec._revocation_lock:
+            sec._revoked_jtis.clear()
+            sec._refresh_families.clear()
+
+        with self.TestingSessionLocal() as db:
+            now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+            pw = hash_password("CyberForge#2026!")
+            self.admin = Admin(username="admin_m2a", email="admin_m2a@cyberforge.dev", password=pw, created_at=now)
+            db.add(self.admin)
+            db.flush()
+            self.mod = Moderator(
+                admin_id=self.admin.admin_id,
+                username="mod_m2a",
+                email="mod_m2a@cyberforge.dev",
+                password=pw,
+                created_at=now,
+            )
+            db.add(self.mod)
+            db.flush()
+            self.attacker = Attacker(
+                moderator_id=self.mod.moderator_id,
+                username="att_m2a",
+                email="att_m2a@cyberforge.dev",
+                password=pw,
+                created_at=now,
+            )
+            self.defender = Defender(
+                moderator_id=self.mod.moderator_id,
+                username="def_m2a",
+                email="def_m2a@cyberforge.dev",
+                password=pw,
+                created_at=now,
+            )
+            db.add_all([self.attacker, self.defender])
+            db.flush()
+
+            self.challenges = []
+            for title, vtype, diff, ref_url, ref_payload in CANONICAL_REFS:
+                ch = Challenge(
+                    moderator_id=self.mod.moderator_id,
+                    title=title,
+                    vulnerability_type=vtype,
+                    difficulty=diff,
+                    dvwa_page_ref=ref_url,
+                    reference_payload=ref_payload,
+                )
+                db.add(ch)
+                self.challenges.append(ch)
+            db.commit()
+            for ch in self.challenges:
+                db.refresh(ch)
+            self.attacker_id = self.attacker.attacker_id
+            self.defender_id = self.defender.defender_id
+
+    def _plane_headers(self, plane: str, client_ip: str = "10.77.0.1") -> dict:
+        return {
+            "X-CyberForge-Plane": plane,
+            "X-CyberForge-Gateway-Sig": sec.compute_plane_signature(plane),
+            "X-Real-IP": client_ip,
+        }
+
+    def _login(self, username: str, plane: str, client_ip: str = "10.77.0.1") -> tuple[TestClient, dict]:
+        c = TestClient(main_mod.app)
+        origin = "http://127.0.0.1:8443" if plane == "ops" else "http://127.0.0.1:8080"
+        res = c.post(
+            "/api/auth/login",
+            json={"username_or_email": username, "password": "CyberForge#2026!"},
+            headers={
+                **self._plane_headers(plane, client_ip=client_ip),
+                "Origin": origin,
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        self.assertEqual(res.status_code, 200, res.text)
+        return c, res.json()
+
+    def test_curriculum_schema_coverage_and_shim_parity(self):
+        paths_cat = get_paths_catalog()
+        foundations_cat = get_foundations_catalog()
+
+        self.assertEqual(len(paths_cat.experience_lenses), 3)
+        self.assertEqual(len(paths_cat.paths), 5)
+        self.assertEqual(len(foundations_cat.labs), 4)
+        self.assertEqual(len(foundations_cat.placement_check.questions), 4)
+        self.assertEqual(
+            [lab.interaction_type for lab in foundations_cat.labs],
+            ["wire_inspect", "taint_trace", "filter_bypass", "diff_audit"],
+        )
+
+        live_modules = [m for tr in LEARNING_TRACKS for m in tr["modules"]]
+        self.assertEqual(len(live_modules), 14)
+        self.assertEqual(len(ALL_CWE_OPTIONS), 11)
+
+        seen_drill_ids = set()
+        vuln_spoilers = ("sql injection", "xss", "csrf", "lfi", "command injection", "captcha", "csp")
+        for mod in live_modules:
+            guide = LAB_GUIDES[mod]
+            self.assertEqual(len(guide["taint_pipeline"]), 3)
+            self.assertEqual(len(guide["cross_stack_fixes"]["pr_checklist"]), 3)
+            self.assertIn("for_attacker", guide["cross_role_debrief"])
+            self.assertIn("for_defender", guide["cross_role_debrief"])
+            drill = guide["recall_drill"]
+            self.assertNotIn(mod, drill["drill_id"])
+            seen_drill_ids.add(drill["drill_id"])
+            prompt_lower = drill["prompt"].lower()
+            for term in vuln_spoilers:
+                self.assertNotIn(term, prompt_lower)
+
+        self.assertEqual(len(seen_drill_ids), 14)
+        self.assertIs(shim_mod.get_public_guide, main_mod.get_public_guide)
+
+        # Verify bounded _PROBED_CHALLENGES purge & clear semantics
+        tutor_mod.mark_challenge_probed("attacker", 99, 101)
+        self.assertTrue(tutor_mod.has_probed_challenge("attacker", 99, 101))
+        tutor_mod.purge_challenge_pedagogy(101)
+        self.assertFalse(tutor_mod.has_probed_challenge("attacker", 99, 101))
+        tutor_mod.mark_challenge_probed("attacker", 99, 102)
+        tutor_mod.purge_user_pedagogy("attacker", 99)
+        self.assertFalse(tutor_mod.has_probed_challenge("attacker", 99, 102))
+
+    def test_zero_spoilers_on_tracks_roadmap_and_pre_solve_source(self):
+        unauth = TestClient(main_mod.app)
+        self.assertEqual(
+            unauth.get("/api/curriculum/roadmap", headers=self._plane_headers("public", client_ip="10.77.0.2")).status_code,
+            401,
+        )
+
+        att_client, _ = self._login("att_m2a", "public", client_ip="10.77.0.3")
+        headers = self._plane_headers("public", client_ip="10.77.0.3")
+
+        forbidden_keys = (
+            '"cross_stack_fixes"',
+            '"cross_role_debrief"',
+            '"debrief"',
+            '"hints"',
+            '"sink_pattern"',
+            '"patch_quiz"',
+            '"predict_check"',
+            '"is_vulnerable"',
+            "' OR '1'='1",
+        )
+
+        tracks_res = att_client.get("/api/tracks", headers=headers)
+        self.assertEqual(tracks_res.status_code, 200)
+        tracks_dump = json.dumps(tracks_res.json())
+        for token in forbidden_keys:
+            self.assertNotIn(token, tracks_dump)
+
+        roadmap_res = att_client.get("/api/curriculum/roadmap", headers=headers)
+        self.assertEqual(roadmap_res.status_code, 200)
+        roadmap_json = roadmap_res.json()
+        self.assertEqual(len(roadmap_json["paths"]), 5)
+        self.assertEqual(len(roadmap_json["foundations"]["labs"]), 4)
+        self.assertEqual(len(roadmap_json["module_cards"]), 14)
+        roadmap_dump = json.dumps(roadmap_json)
+        for token in forbidden_keys:
+            self.assertNotIn(token, roadmap_dump)
+
+        mock_sources = {"low": SAMPLE_PHP_LOW, "medium": SAMPLE_PHP_MED, "impossible": SAMPLE_PHP_IMP}
+        with patch.object(main_mod, "fetch_all_dvwa_sources", return_value=mock_sources):
+            src_res = att_client.get(f"/api/challenges/{self.challenges[0].challenge_id}/source", headers=headers)
+        self.assertEqual(src_res.status_code, 200)
+        src_json = src_res.json()
+        self.assertFalse(src_json["probed"])
+        self.assertIsNone(src_json["cross_stack_fixes"])
+        self.assertIsNone(src_json["cross_role_debrief"])
+        self.assertEqual(src_json["debrief"], {})
+        self.assertEqual(len(src_json["taint_pipeline"]), 3)
+        self.assertIsNotNone(src_json["predict_check"])
+
+    def test_post_solve_transfer_and_mystery_redaction(self):
+        att_client, _ = self._login("att_m2a", "public", client_ip="10.77.0.4")
+        def_client, _ = self._login("def_m2a", "public", client_ip="10.77.0.5")
+        ch_sqli = self.challenges[0]
+        ch_unsolved = self.challenges[1]
+
+        with self.TestingSessionLocal() as db:
+            now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+            db.add(
+                Attempt(
+                    attacker_id=self.attacker_id,
+                    challenge_id=ch_sqli.challenge_id,
+                    payload_used="[tier:low] ' OR '1'='1",
+                    status="success",
+                    timestamp=now,
+                    score_earned=100,
+                )
+            )
+            db.add(
+                Defense(
+                    defender_id=self.defender_id,
+                    challenge_id=ch_sqli.challenge_id,
+                    security_level_applied="impossible",
+                    verified=True,
+                    timestamp=now,
+                    score_earned=150,
+                )
+            )
+            db.commit()
+
+        mock_sources = {"low": SAMPLE_PHP_LOW, "medium": SAMPLE_PHP_MED, "impossible": SAMPLE_PHP_IMP}
+        with patch.object(main_mod, "fetch_all_dvwa_sources", return_value=mock_sources):
+            att_src = att_client.get(
+                f"/api/challenges/{ch_sqli.challenge_id}/source",
+                headers=self._plane_headers("public", client_ip="10.77.0.4"),
+            ).json()
+            self.assertIsNotNone(att_src["cross_stack_fixes"])
+            self.assertIn("python_fastapi", att_src["cross_stack_fixes"])
+            self.assertIn("node_express", att_src["cross_stack_fixes"])
+            self.assertEqual(len(att_src["cross_stack_fixes"]["pr_checklist"]), 3)
+            self.assertIn("key_diff", att_src["cross_role_debrief"])
+
+            def_src = def_client.get(
+                f"/api/challenges/{ch_sqli.challenge_id}/source",
+                headers=self._plane_headers("public", client_ip="10.77.0.5"),
+            ).json()
+            self.assertIsNotNone(def_src["cross_stack_fixes"])
+            self.assertIn("medium_bypass_anatomy", def_src["cross_role_debrief"])
+
+            mys_src = att_client.get(
+                f"/api/challenges/{ch_unsolved.challenge_id}/source?mystery=true",
+                headers=self._plane_headers("public", client_ip="10.77.0.4"),
+            ).json()
+            self.assertIsNone(mys_src["cross_stack_fixes"])
+            self.assertIsNone(mys_src["cross_role_debrief"])
+            self.assertEqual(mys_src["taint_pipeline"], [])
+            self.assertIsNone(mys_src["predict_check"])
+            self.assertIsNone(mys_src["ai_offense_note"])
+
+    def test_curiosity_hint_tier2_unlock_and_non_punitive_trust_score(self):
+        att_client, att_login = self._login("att_m2a", "public", client_ip="10.77.0.6")
+        headers = {
+            **self._plane_headers("public", client_ip="10.77.0.6"),
+            "Origin": "http://127.0.0.1:8080",
+            "Sec-Fetch-Site": "same-origin",
+            "X-CyberForge-CSRF": att_login["csrf_token"],
+        }
+        ch_sqli = self.challenges[0]
+        mock_sources = {"low": SAMPLE_PHP_LOW, "medium": SAMPLE_PHP_MED, "impossible": SAMPLE_PHP_IMP}
+        probe_mock = DvwaCheckResult(False, "dvwa_live", 200, "low", "Normal single row returned.", {"response_status": 200})
+
+        with (
+            patch.object(main_mod, "fetch_all_dvwa_sources", return_value=mock_sources),
+            patch.object(main_mod, "verify_attack", return_value=probe_mock),
+        ):
+            loc_res = att_client.post(
+                f"/api/challenges/{ch_sqli.challenge_id}/locate-sink",
+                json={"line_number": 5},
+                headers=headers,
+            )
+            self.assertTrue(loc_res.json()["correct"])
+
+            probe_res = att_client.post(
+                f"/api/challenges/{ch_sqli.challenge_id}/probe",
+                json={"payload_used": "1", "target_security_level": "low"},
+                headers=headers,
+            )
+            self.assertEqual(probe_res.status_code, 200)
+
+            src_json = att_client.get(f"/api/challenges/{ch_sqli.challenge_id}/source", headers=headers).json()
+            self.assertTrue(src_json["sink_located"])
+            self.assertTrue(src_json["probed"])
+            self.assertEqual(src_json["unlocked_hint_tier"], 2)
+            self.assertEqual(len(src_json["hints"]), 2)
+
+        # Non-punitive trust_score: failures never lower trust_score
+        tracks = [{"track_id": "t1", "completed": 1, "total": 3}, {"track_id": "t2", "completed": 0, "total": 5}]
+        clean = tutor_mod.compute_mastery_profile("attacker", 14, {1, 2}, tracks, total_attempts=2, failed_attempts=0)
+        exploratory = tutor_mod.compute_mastery_profile("attacker", 14, {1, 2}, tracks, total_attempts=52, failed_attempts=50)
+        self.assertEqual(clean["trust_score"], exploratory["trust_score"])
+
+    def test_unprimed_two_step_recall_and_postgres_decay_queue(self):
+        att_client, att_login = self._login("att_m2a", "public", client_ip="10.77.0.7")
+        headers = {
+            **self._plane_headers("public", client_ip="10.77.0.7"),
+            "Origin": "http://127.0.0.1:8080",
+            "Sec-Fetch-Site": "same-origin",
+            "X-CyberForge-CSRF": att_login["csrf_token"],
+        }
+
+        now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+        ch_due = self.challenges[1]     # xss_r -> drill_04 (30d -> review_due)
+        ch_fade = self.challenges[2]    # xss_s -> drill_05 (12d -> fading)
+        ch_fresh = self.challenges[0]   # sqli -> drill_01 (2d -> fresh)
+
+        with self.TestingSessionLocal() as db:
+            db.add_all(
+                [
+                    Attempt(attacker_id=self.attacker_id, challenge_id=ch_due.challenge_id, payload_used="[tier:low] p", status="success", timestamp=now - datetime.timedelta(days=30), score_earned=100),
+                    Attempt(attacker_id=self.attacker_id, challenge_id=ch_fade.challenge_id, payload_used="[tier:low] p", status="success", timestamp=now - datetime.timedelta(days=12), score_earned=100),
+                    Attempt(attacker_id=self.attacker_id, challenge_id=ch_fresh.challenge_id, payload_used="[tier:low] p", status="success", timestamp=now - datetime.timedelta(days=2), score_earned=100),
+                ]
+            )
+            db.commit()
+
+        mastery_res = att_client.get("/api/mastery", headers=self._plane_headers("public", client_ip="10.77.0.7"))
+        self.assertEqual(mastery_res.status_code, 200)
+        mjson = mastery_res.json()
+        self.assertEqual(mjson["decay_counts"], {"fresh": 1, "fading": 1, "review_due": 1, "unattempted": 11})
+
+        due_did = get_public_recall_drill("xss_r")["drill_id"]
+        fade_did = get_public_recall_drill("xss_s")["drill_id"]
+        fresh_did = get_public_recall_drill("sqli")["drill_id"]
+        self.assertEqual(mjson["recall_queue"][:3], [due_did, fade_did, fresh_did])
+
+        drill = mjson["recall_drill"]
+        self.assertEqual(drill["drill_id"], due_did)
+        self.assertNotIn("module_key", drill)
+        self.assertNotIn("is_vulnerable", drill)
+        self.assertEqual(len(drill["cwe_options"]), 4)
+        self.assertEqual(drill["decay_status"], "review_due")
+
+        # 2-step recall check: right boundary, wrong CWE -> overall False
+        wrong_cwe = att_client.post(
+            "/api/mastery/recall-check",
+            json={"drill_id": due_did, "answer_vulnerable": True, "selected_cwe_id": "CWE-89"},
+            headers=headers,
+        )
+        self.assertEqual(wrong_cwe.status_code, 200)
+        self.assertFalse(wrong_cwe.json()["correct"])
+        self.assertTrue(wrong_cwe.json()["boundary_correct"])
+        self.assertFalse(wrong_cwe.json()["cwe_correct"])
+
+        # Right boundary + right CWE -> overall True
+        right_both = att_client.post(
+            "/api/mastery/recall-check",
+            json={"drill_id": due_did, "answer_vulnerable": True, "selected_cwe_id": "CWE-79"},
+            headers=headers,
+        )
+        self.assertEqual(right_both.status_code, 200)
+        self.assertTrue(right_both.json()["correct"])
+        self.assertTrue(right_both.json()["boundary_correct"])
+        self.assertTrue(right_both.json()["cwe_correct"])
+        self.assertEqual(right_both.json()["cwe_id"], "CWE-79")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,3 +1,4 @@
+import datetime
 import difflib
 import threading
 from typing import Dict, Iterable, List, Optional, Set, Tuple
@@ -7,13 +8,15 @@ _PEDAGOGY_LOCK = threading.Lock()
 _MAX_PEDAGOGY_ENTRIES = 10_000
 _LOCATED_SINKS: Dict[Tuple[str, int, int], int] = {}
 _MYSTERY_CLASSIFIED: Dict[Tuple[str, int, int], bool] = {}
+_PROBED_CHALLENGES: Dict[Tuple[str, int, int], bool] = {}
 
 
 def clear_pedagogy_state() -> None:
-    """Reset in-memory sink-location and mystery-classification state (for tests)."""
+    """Reset in-memory sink-location, probe, and mystery-classification state (for tests)."""
     with _PEDAGOGY_LOCK:
         _LOCATED_SINKS.clear()
         _MYSTERY_CLASSIFIED.clear()
+        _PROBED_CHALLENGES.clear()
 
 
 def _trim_pedagogy_cap_locked() -> None:
@@ -21,20 +24,24 @@ def _trim_pedagogy_cap_locked() -> None:
         del _LOCATED_SINKS[next(iter(_LOCATED_SINKS))]
     while len(_MYSTERY_CLASSIFIED) >= _MAX_PEDAGOGY_ENTRIES:
         del _MYSTERY_CLASSIFIED[next(iter(_MYSTERY_CLASSIFIED))]
+    while len(_PROBED_CHALLENGES) >= _MAX_PEDAGOGY_ENTRIES:
+        del _PROBED_CHALLENGES[next(iter(_PROBED_CHALLENGES))]
 
 
 def purge_challenge_pedagogy(challenge_id: int) -> None:
-    """Remove cached sink/mystery state for a deleted challenge."""
+    """Remove cached sink/probe/mystery state for a deleted challenge."""
     cid = int(challenge_id)
     with _PEDAGOGY_LOCK:
         for key in [k for k in _LOCATED_SINKS if k[2] == cid]:
             del _LOCATED_SINKS[key]
         for key in [k for k in _MYSTERY_CLASSIFIED if k[2] == cid]:
             del _MYSTERY_CLASSIFIED[key]
+        for key in [k for k in _PROBED_CHALLENGES if k[2] == cid]:
+            del _PROBED_CHALLENGES[key]
 
 
 def purge_user_pedagogy(role: str, user_id: int) -> None:
-    """Remove cached sink/mystery state when an account is deleted."""
+    """Remove cached sink/probe/mystery state when an account is deleted."""
     norm_role = (role or "").lower()
     uid = int(user_id)
     with _PEDAGOGY_LOCK:
@@ -42,6 +49,8 @@ def purge_user_pedagogy(role: str, user_id: int) -> None:
             del _LOCATED_SINKS[key]
         for key in [k for k in _MYSTERY_CLASSIFIED if k[0] == norm_role and k[1] == uid]:
             del _MYSTERY_CLASSIFIED[key]
+        for key in [k for k in _PROBED_CHALLENGES if k[0] == norm_role and k[1] == uid]:
+            del _PROBED_CHALLENGES[key]
 
 
 def mark_sink_located(role: str, user_id: int, challenge_id: int, line_number: int) -> None:
@@ -74,6 +83,43 @@ def has_mystery_classified(role: str, user_id: int, challenge_id: int) -> bool:
     key = ((role or "").lower(), int(user_id), int(challenge_id))
     with _PEDAGOGY_LOCK:
         return key in _MYSTERY_CLASSIFIED
+
+
+def mark_challenge_probed(role: str, user_id: int, challenge_id: int) -> None:
+    """Record that an operator executed at least one HTTP Workbench probe on a challenge."""
+    key = ((role or "").lower(), int(user_id), int(challenge_id))
+    with _PEDAGOGY_LOCK:
+        if key not in _PROBED_CHALLENGES and len(_PROBED_CHALLENGES) >= _MAX_PEDAGOGY_ENTRIES:
+            _trim_pedagogy_cap_locked()
+        _PROBED_CHALLENGES[key] = True
+
+
+def has_probed_challenge(role: str, user_id: int, challenge_id: int) -> bool:
+    """Return whether an operator has probed a challenge via the HTTP Workbench."""
+    key = ((role or "").lower(), int(user_id), int(challenge_id))
+    with _PEDAGOGY_LOCK:
+        return key in _PROBED_CHALLENGES
+
+
+def compute_decay_status(
+    last_verified_at: Optional[datetime.datetime],
+    now: Optional[datetime.datetime] = None,
+) -> str:
+    """Classify memory decay from Postgres verification timestamp: unattempted | fresh | fading | review_due."""
+    if last_verified_at is None:
+        return "unattempted"
+    ref_now = now or datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    if ref_now.tzinfo is not None:
+        ref_now = ref_now.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    ts = last_verified_at
+    if ts.tzinfo is not None:
+        ts = ts.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    age_days = max(0.0, (ref_now - ts).total_seconds() / 86400.0)
+    if age_days < 7.0:
+        return "fresh"
+    if age_days <= 21.0:
+        return "fading"
+    return "review_due"
 
 
 def verify_sink_line(line_number: int, vulnerable_lines: List[int]) -> Tuple[bool, str]:
@@ -351,31 +397,29 @@ def compute_mastery_profile(
     total_challenges: int,
     solved_ids: Set[int],
     track_progress: Iterable[dict],
-    total_attempts: int,
-    failed_attempts: int,
+    total_attempts: int = 0,
+    failed_attempts: int = 0,
 ) -> dict:
-    """Derive Mastery Belt, OWASP Trust Score (0-100), and next recommended milestone from Postgres telemetry."""
+    """Derive Mastery Belt, non-punitive OWASP Trust Score (0-100), and next milestone from Postgres telemetry."""
     safe_total = max(1, int(total_challenges))
     solved_count = len(solved_ids)
     coverage_ratio = min(1.0, solved_count / safe_total)
 
     track_list = list(track_progress)
+    total_live_tracks = max(1, sum(1 for tr in track_list if tr.get("total", 0) > 0))
     completed_tracks = sum(
         1 for tr in track_list if tr.get("total", 0) > 0 and tr.get("completed", 0) >= tr.get("total", 0)
     )
 
-    if total_attempts > 0:
-        precision_ratio = max(0.0, (total_attempts - failed_attempts) / max(1, total_attempts))
-    else:
-        precision_ratio = 0.0
-
-    trust_score = int(round((coverage_ratio * 75.0) + (min(4, completed_tracks) / 4.0) * 15.0 + (precision_ratio * 10.0)))
+    # Non-punitive: experimentation and failed probes never reduce trust_score.
+    _ = (total_attempts, failed_attempts)
+    trust_score = int(round((coverage_ratio * 80.0) + (completed_tracks / total_live_tracks) * 20.0))
     trust_score = max(0, min(100, trust_score))
 
     if solved_count == 0:
         belt = "White Belt"
         belt_tier = 0
-        next_milestone = "Complete Module 00 Dojo & clear Track I Challenge #1"
+        next_milestone = "Complete Path 0 Foundations & clear Track I Challenge #1"
     elif solved_count < 3:
         belt = "Yellow Belt"
         belt_tier = 1
@@ -395,7 +439,7 @@ def compute_mastery_profile(
     else:
         belt = "Black Belt"
         belt_tier = 5
-        next_milestone = "All 14 canonical modules mastered — challenge yourself in Mystery Mode"
+        next_milestone = f"All {total_challenges} canonical modules mastered — challenge yourself in Mystery Mode"
 
     return {
         "role": role,

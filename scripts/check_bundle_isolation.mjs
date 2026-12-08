@@ -29,6 +29,9 @@ const FORBIDDEN_OPS_TOKENS = [
   'RoleLandingPage',
   'FallingPhysics',
   'matter-js',
+  'CrossStackTransferCard',
+  'OnboardingDojoModal',
+  'Foundations',
 ];
 
 function fail(msg) {
@@ -103,6 +106,7 @@ function checkStaticPlaneImports() {
     path.join(ROOT, 'src', 'utils', 'publicRoutes.js'),
     path.join(ROOT, 'src', 'components', 'RoleLandingPage.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'AttackerConsole.jsx'),
+    path.join(ROOT, 'src', 'components', 'console', 'CrossStackTransferCard.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'DefenderConsole.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'HttpWorkbench.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'LearningPathMap.jsx'),

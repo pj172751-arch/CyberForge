@@ -1,0 +1,394 @@
+"""Validated loader and pedagogy helpers for CyberForge modular curriculum."""
+
+from copy import deepcopy
+from functools import lru_cache
+import hashlib
+import json
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from .schema import FoundationsCatalog, ModuleCollection, PathsCatalog
+
+_CURRICULUM_DIR = Path(__file__).resolve().parent
+
+
+def _read_json(filename: str) -> dict:
+    return json.loads((_CURRICULUM_DIR / filename).read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def get_paths_catalog() -> PathsCatalog:
+    """Load and strictly validate paths, courses, and experience lenses."""
+    return PathsCatalog.model_validate(_read_json("paths.json"))
+
+
+@lru_cache(maxsize=1)
+def get_foundations_catalog() -> FoundationsCatalog:
+    """Load and strictly validate Course 0.1 interactive micro-labs and placement check."""
+    return FoundationsCatalog.model_validate(_read_json("foundations.json"))
+
+
+@lru_cache(maxsize=1)
+def get_module_collection() -> ModuleCollection:
+    """Load and strictly validate all DVWA module specifications and CWE options."""
+    inj_client = _read_json("dvwa_injection_client.json")
+    auth_server = _read_json("dvwa_auth_server.json")
+    merged_modules = {
+        **inj_client.get("modules", {}),
+        **auth_server.get("modules", {}),
+    }
+    return ModuleCollection.model_validate(
+        {
+            "modules": merged_modules,
+            "cwe_options": inj_client.get("cwe_options", []),
+        }
+    )
+
+
+def _build_legacy_exports():
+    paths_cat = get_paths_catalog()
+    mod_col = get_module_collection()
+
+    live_dvwa_courses = sorted(
+        [
+            c
+            for c in paths_cat.courses
+            if c.path_id == "path_1_classic_web" and c.status == "live"
+        ],
+        key=lambda c: c.track_order,
+    )
+    learning_tracks = [
+        {
+            "track_id": c.track_id,
+            "track_order": c.track_order,
+            "title": c.title,
+            "subtitle": c.subtitle,
+            "modules": list(c.modules),
+        }
+        for c in live_dvwa_courses
+    ]
+
+    module_to_track: Dict[str, dict] = {}
+    for tr in learning_tracks:
+        for mod in tr["modules"]:
+            module_to_track[mod] = tr
+
+    lab_guides: Dict[str, dict] = {}
+    stage_guides: Dict[str, Dict[str, dict]] = {}
+    drill_to_module: Dict[str, str] = {}
+    module_to_drill: Dict[str, str] = {}
+
+    for key, mod_spec in mod_col.modules.items():
+        dumped = mod_spec.model_dump()
+        lab_guides[key] = dumped
+        if dumped.get("stage_guides"):
+            stage_guides[key] = dumped["stage_guides"]
+        drill_id = dumped["recall_drill"]["drill_id"]
+        drill_to_module[drill_id] = key
+        module_to_drill[key] = drill_id
+
+    all_cwe_options = [opt.model_dump() for opt in mod_col.cwe_options]
+    return learning_tracks, module_to_track, lab_guides, stage_guides, all_cwe_options, drill_to_module, module_to_drill
+
+
+(
+    LEARNING_TRACKS,
+    MODULE_TO_TRACK,
+    LAB_GUIDES,
+    STAGE_GUIDES,
+    ALL_CWE_OPTIONS,
+    _DRILL_TO_MODULE,
+    _MODULE_TO_DRILL,
+) = _build_legacy_exports()
+
+
+def resolve_drill_module_key(identifier: Optional[str]) -> str:
+    """Resolve either an opaque drill_id (e.g. 'drill_01') or a module_key (e.g. 'sqli')."""
+    raw = (identifier or "").strip().lower()
+    if raw in _DRILL_TO_MODULE:
+        return _DRILL_TO_MODULE[raw]
+    if raw in LAB_GUIDES:
+        return raw
+    return "default"
+
+
+def get_drill_id_for_module(module_key: Optional[str]) -> str:
+    key = (module_key or "").strip().lower()
+    return _MODULE_TO_DRILL.get(key, _MODULE_TO_DRILL["default"])
+
+
+def _resolve_guide(module_key: Optional[str]) -> dict:
+    key = (module_key or "").strip().lower()
+    return LAB_GUIDES.get(key, LAB_GUIDES["default"])
+
+
+def get_roadmap_catalog() -> dict:
+    """Return spoiler-free hierarchical curriculum roadmap (paths, courses, foundations, placement, module cards)."""
+    paths_cat = get_paths_catalog().model_dump()
+    found_cat = get_foundations_catalog().model_dump()
+    module_cards = {
+        key: {
+            "module_key": guide["module_key"],
+            "title": guide["title"],
+            "summary": guide["summary"],
+            "difficulty": guide["difficulty"],
+            "estimated_mins": guide["estimated_mins"],
+            "language": guide["language"],
+            "target_engine": guide["target_engine"],
+            "status": guide["status"],
+        }
+        for key, guide in LAB_GUIDES.items()
+        if key != "default"
+    }
+    return {
+        "experience_lenses": paths_cat["experience_lenses"],
+        "paths": paths_cat["paths"],
+        "courses": paths_cat["courses"],
+        "foundations": {
+            "course_id": found_cat["course_id"],
+            "title": found_cat["title"],
+            "subtitle": found_cat["subtitle"],
+            "labs": found_cat["labs"],
+        },
+        "placement_check": found_cat["placement_check"],
+        "module_cards": module_cards,
+    }
+
+
+def get_public_guide(
+    module_key: Optional[str],
+    unlocked_hint_tier: int = 1,
+    include_debrief: bool = False,
+    mystery_mode: bool = False,
+    role: str = "attacker",
+) -> dict:
+    """Return spoiler-free guide payload respecting hint tier, debrief gating, role transfer, and Mystery Mode."""
+    key = (module_key or "").strip().lower()
+    guide = deepcopy(_resolve_guide(key))
+    quiz = guide.get("patch_quiz", {})
+    public_options = [
+        {
+            "id": opt["id"],
+            "label": opt["label"],
+            "code_snippet": opt["code_snippet"],
+        }
+        for opt in quiz.get("options", [])
+    ]
+    all_hints = guide.get("hints", [])
+    max_tier = len(all_hints)
+    allowed_tier = max(1, min(int(unlocked_hint_tier), max_tier or 1))
+    visible_hints = [h for h in all_hints if int(h.get("tier", 1)) <= allowed_tier]
+
+    track = MODULE_TO_TRACK.get(key) or {"track_id": "track_custom", "title": "Custom Labs", "track_order": 99}
+    incident_brief = deepcopy(guide.get("incident_brief", {}))
+
+    if mystery_mode:
+        owasp_cat = "Classified · Mystery Assessment"
+        track_id = "track_mystery"
+        track_title = "Mystery Assessment"
+        track_order = 0
+        incident_brief = {
+            "title": "Unlabeled Target Handler",
+            "role_context": "Redacted Production Service · Identify CWE via Source & Wire",
+            "symptom": "Inspect the live PHP source handler and HTTP wire responses without category hints to classify this vulnerability class.",
+            "ai_copilot_note": "",
+        }
+        visible_hints = [
+            {
+                "tier": 1,
+                "label": "Blind Recon Methodology",
+                "text": "Trace tainted HTTP inputs into execution sinks inside low.php, run a low-noise Probe to observe response behavior, and classify the CWE above.",
+            }
+        ]
+        public_quiz = {"prompt": "", "options": []}
+        taint_pipeline = []
+        predict_check = None
+        ai_offense_note = None
+    else:
+        owasp_cat = guide["owasp_category"]
+        track_id = track["track_id"]
+        track_title = track["title"]
+        track_order = track["track_order"]
+        public_quiz = {
+            "prompt": quiz.get("prompt", ""),
+            "options": public_options,
+        }
+        taint_pipeline = guide.get("taint_pipeline", [])
+        predict_check = guide.get("predict_check")
+        ai_offense_note = guide.get("ai_offense_note")
+
+    allow_transfer = bool(include_debrief) and not bool(mystery_mode)
+    norm_role = (role or "attacker").strip().lower()
+    cross_stack_fixes = guide.get("cross_stack_fixes") if allow_transfer else None
+    cross_role_debrief = (
+        guide.get("cross_role_debrief", {}).get("for_defender" if norm_role == "defender" else "for_attacker")
+        if allow_transfer
+        else None
+    )
+
+    return {
+        "owasp_category": owasp_cat,
+        "cwe_id": None if mystery_mode else guide.get("cwe_id"),
+        "cwe_label": None if mystery_mode else guide.get("cwe_label"),
+        "sink_pattern": guide.get("sink_pattern"),
+        "track_id": track_id,
+        "track_title": track_title,
+        "track_order": track_order,
+        "language": guide.get("language", "php"),
+        "target_engine": guide.get("target_engine", "dvwa"),
+        "estimated_mins": int(guide.get("estimated_mins", 20)),
+        "stage_guides": STAGE_GUIDES.get(key, {}),
+        "incident_brief": incident_brief,
+        "hints": visible_hints,
+        "unlocked_hint_tier": allowed_tier,
+        "total_hint_tiers": max_tier,
+        "taint_pipeline": taint_pipeline,
+        "predict_check": predict_check,
+        "ai_offense_note": ai_offense_note,
+        "debrief": guide.get("debrief", {}) if include_debrief else {},
+        "cross_stack_fixes": cross_stack_fixes,
+        "cross_role_debrief": cross_role_debrief,
+        "patch_quiz": public_quiz,
+        "cwe_options": deepcopy(ALL_CWE_OPTIONS) if mystery_mode else [],
+    }
+
+
+def is_ai_copilot_trap(module_key: Optional[str], patch_option_id: Optional[str]) -> bool:
+    """Return True if the submitted patch choice is marked as an AI-Copilot trap distractor."""
+    guide = _resolve_guide(module_key)
+    chosen = (patch_option_id or "").strip()
+    for opt in guide.get("patch_quiz", {}).get("options", []):
+        if opt.get("id") == chosen:
+            return opt.get("trap_type") == "ai_copilot_trap"
+    return False
+
+
+def grade_patch_choice(module_key: Optional[str], patch_option_id: Optional[str]) -> Tuple[bool, str]:
+    """Grade a defender's selected patch quiz option without revealing the right answer on misses."""
+    guide = _resolve_guide(module_key)
+    quiz = guide.get("patch_quiz", {})
+    correct_id = quiz.get("correct_option_id")
+    options = {opt["id"]: opt for opt in quiz.get("options", [])}
+    chosen = (patch_option_id or "").strip()
+
+    if chosen == correct_id and chosen in options:
+        return True, options[chosen]["explanation"]
+    if chosen in options:
+        return False, options[chosen]["explanation"]
+    return False, "Select a valid root-cause remediation option before verifying this defense."
+
+
+def grade_mystery_cwe(module_key: Optional[str], chosen_cwe_id: Optional[str]) -> Tuple[bool, str]:
+    """Grade a learner's CWE classification in Mystery Mode without leaking the correct CWE on miss."""
+    guide = _resolve_guide(module_key)
+    expected = (guide.get("cwe_id") or "").strip().upper()
+    chosen = (chosen_cwe_id or "").strip().upper()
+    if chosen and chosen == expected:
+        return True, f"Classification confirmed: {expected} ({guide.get('cwe_label', '')})."
+    return (
+        False,
+        "Not quite — inspect the tainted PHP sink line and HTTP wire response in Darkroom view before locking your CWE classification.",
+    )
+
+
+def _deterministic_cwe_options(drill_id: str, expected_cwe_id: str) -> List[dict]:
+    """Build 4 deterministic CWE options including the ground-truth CWE without exposing position patterns."""
+    by_id = {opt["id"]: opt for opt in ALL_CWE_OPTIONS}
+    true_opt = by_id.get(expected_cwe_id) or {"id": expected_cwe_id, "label": expected_cwe_id}
+    distractors = [opt for opt in ALL_CWE_OPTIONS if opt["id"] != true_opt["id"]]
+    scored_distractors = sorted(
+        distractors,
+        key=lambda opt: hashlib.sha256(f"{drill_id}:{opt['id']}".encode("utf-8")).hexdigest(),
+    )[:3]
+    options = [deepcopy(true_opt), *[deepcopy(d) for d in scored_distractors]]
+    return sorted(
+        options,
+        key=lambda opt: hashlib.sha256(f"order:{drill_id}:{opt['id']}".encode("utf-8")).hexdigest(),
+    )
+
+
+def get_public_recall_drill(
+    identifier: Optional[str] = None,
+    queue: Optional[List[str]] = None,
+    decay_map: Optional[Dict[str, str]] = None,
+) -> dict:
+    """Return an unprimed 2-step recall drill without module_key or is_vulnerable spoilers."""
+    default_modules = [m for tr in LEARNING_TRACKS for m in tr["modules"]]
+    raw_queue = list(queue) if queue else default_modules
+    recall_queue: List[str] = []
+    for item in raw_queue:
+        mod_k = resolve_drill_module_key(item)
+        did = get_drill_id_for_module(mod_k)
+        if did not in recall_queue:
+            recall_queue.append(did)
+
+    if identifier:
+        resolved_mod = resolve_drill_module_key(identifier)
+    elif recall_queue:
+        resolved_mod = resolve_drill_module_key(recall_queue[0])
+    else:
+        resolved_mod = "sqli"
+
+    guide = _resolve_guide(resolved_mod)
+    drill = guide["recall_drill"]
+    drill_id = drill["drill_id"]
+    if drill_id not in recall_queue and resolved_mod != "default":
+        recall_queue.insert(0, drill_id)
+
+    dmap = decay_map or {}
+    decay_status = dmap.get(resolved_mod) or dmap.get(drill_id) or "unattempted"
+    queue_index = recall_queue.index(drill_id) if drill_id in recall_queue else 0
+
+    return {
+        "drill_id": drill_id,
+        "prompt": drill["prompt"],
+        "language": drill["language"],
+        "code_snippet": drill["code_snippet"],
+        "cwe_options": _deterministic_cwe_options(drill_id, drill["cwe_id"]),
+        "decay_status": decay_status,
+        "queue_index": queue_index,
+        "queue_total": len(recall_queue),
+        "recall_queue": recall_queue,
+    }
+
+
+def evaluate_recall_drill(
+    identifier: Optional[str],
+    answer_vulnerable: bool,
+    selected_cwe_id: Optional[str] = None,
+) -> dict:
+    """Evaluate both boundary judgment and CWE classification for a recall drill."""
+    mod_key = resolve_drill_module_key(identifier)
+    guide = _resolve_guide(mod_key)
+    drill = guide["recall_drill"]
+    boundary_correct = bool(answer_vulnerable) == bool(drill["is_vulnerable"])
+    expected_cwe = drill["cwe_id"].strip().upper()
+    if selected_cwe_id is not None:
+        cwe_correct: Optional[bool] = selected_cwe_id.strip().upper() == expected_cwe
+    else:
+        cwe_correct = None
+    correct = boundary_correct and (cwe_correct if cwe_correct is not None else True)
+    return {
+        "correct": correct,
+        "boundary_correct": boundary_correct,
+        "cwe_correct": cwe_correct,
+        "cwe_id": expected_cwe,
+        "cwe_label": drill["cwe_label"],
+        "explanation": drill["explanation"],
+    }
+
+
+def grade_recall_drill(
+    identifier: Optional[str],
+    answer_vulnerable: bool,
+    selected_cwe_id: Optional[str] = None,
+) -> Tuple[bool, Optional[bool], str, str, str]:
+    """Grade a learner's recall drill and return (correct, cwe_correct, cwe_id, cwe_label, explanation)."""
+    res = evaluate_recall_drill(identifier, answer_vulnerable, selected_cwe_id=selected_cwe_id)
+    return (
+        res["correct"],
+        res["cwe_correct"],
+        res["cwe_id"],
+        res["cwe_label"],
+        res["explanation"],
+    )

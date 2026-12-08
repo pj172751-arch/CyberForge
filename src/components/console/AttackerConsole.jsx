@@ -24,6 +24,7 @@ import {
 import { apiFetch } from '../../shared/api/client';
 import {
   classifyMysteryChallenge,
+  fetchCurriculumRoadmap,
   fetchMasteryProfile,
   locateChallengeSink,
   probeChallenge,
@@ -58,6 +59,7 @@ import {
 } from '../ui/spells';
 import { KineticTitleRoll } from '../ui/kinetic';
 import CommandDeckShell from './CommandDeckShell';
+import CrossStackTransferCard from './CrossStackTransferCard';
 import { ProfileView, SettingsView } from './AccountViews';
 import HttpWorkbench from './HttpWorkbench';
 import {
@@ -230,6 +232,7 @@ export default function AttackerConsole({
   const [attemptsPage, setAttemptsPage] = useState(1);
 
   const [tracks, setTracks] = useState([]);
+  const [roadmap, setRoadmap] = useState(null);
   const [challenges, setChallenges] = useState([]);
   const [attempts, setAttempts] = useState([]);
   const [loading, setLoading] = useState(() => Boolean(attackerId));
@@ -238,7 +241,7 @@ export default function AttackerConsole({
 
   const [selectedChallengeId, setSelectedChallengeId] = useState(null);
   const [targetStage, setTargetStage] = useState('low');
-  const [leftSubTab, setLeftSubTab] = useState('execute');
+  const [leftSubTab, setLeftSubTab] = useState('brief');
   const [rightSubTab, setRightSubTab] = useState('source');
   const [sourceTier, setSourceTier] = useState('low');
   const [auditedLine, setAuditedLine] = useState(null);
@@ -254,8 +257,21 @@ export default function AttackerConsole({
   const [inspectedAttempt, setInspectedAttempt] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [masteryProfile, setMasteryProfile] = useState(null);
+  const [experienceLens, setExperienceLens] = useState(() => {
+    try {
+      return window.localStorage.getItem('cf_experience_lens') || 'scratch';
+    } catch {
+      return 'scratch';
+    }
+  });
   const [dojoOpen, setDojoOpen] = useState(false);
+  const [dojoMode, setDojoMode] = useState('labs');
+  const [dojoLabId, setDojoLabId] = useState(null);
   const [recallOpen, setRecallOpen] = useState(false);
+  const [recallScopeModules, setRecallScopeModules] = useState(null);
+  const [assessmentMode, setAssessmentMode] = useState(false);
+  const [predictAnswer, setPredictAnswer] = useState(null);
+  const [activeTaintStage, setActiveTaintStage] = useState('source');
   const [mysteryMode, setMysteryMode] = useState(false);
   const [classifyingCwe, setClassifyingCwe] = useState('');
   const [sourceFetchNonce, setSourceFetchNonce] = useState(0);
@@ -334,16 +350,18 @@ export default function AttackerConsole({
 
     async function fetchInitial() {
       try {
-        const [challengeList, attemptList, trackList, masteryData] = await Promise.all([
+        const [challengeList, attemptList, trackList, roadmapData, masteryData] = await Promise.all([
           apiFetch('/api/challenges'),
           apiFetch(`/api/attempts?attacker_id=${encodeURIComponent(attackerId)}`),
           apiFetch('/api/tracks').catch(() => []),
+          fetchCurriculumRoadmap().catch(() => null),
           fetchMasteryProfile().catch(() => null),
         ]);
         if (!cancelled) {
           const nextChallenges = Array.isArray(challengeList) ? challengeList : [];
           const nextAttempts = Array.isArray(attemptList) ? attemptList : [];
           setTracks(Array.isArray(trackList) ? trackList : []);
+          if (roadmapData) setRoadmap(roadmapData);
           if (masteryData) setMasteryProfile(masteryData);
           setChallenges(nextChallenges);
           setAttempts(nextAttempts);
@@ -381,15 +399,17 @@ export default function AttackerConsole({
       setRefreshing(true);
       setLoadError('');
       try {
-        const [challengeList, attemptList, trackList, masteryData] = await Promise.all([
+        const [challengeList, attemptList, trackList, roadmapData, masteryData] = await Promise.all([
           apiFetch('/api/challenges'),
           apiFetch(`/api/attempts?attacker_id=${encodeURIComponent(attackerId)}`),
           apiFetch('/api/tracks').catch(() => []),
+          fetchCurriculumRoadmap().catch(() => null),
           fetchMasteryProfile().catch(() => null),
         ]);
         const nextChallenges = Array.isArray(challengeList) ? challengeList : [];
         const nextAttempts = Array.isArray(attemptList) ? attemptList : [];
         setTracks(Array.isArray(trackList) ? trackList : []);
+        if (roadmapData) setRoadmap(roadmapData);
         if (masteryData) setMasteryProfile(masteryData);
         setChallenges(nextChallenges);
         setAttempts(nextAttempts);
@@ -422,10 +442,24 @@ export default function AttackerConsole({
     [navigate, location.pathname, selectedChallengeId]
   );
 
+  const handleSelectLens = useCallback(
+    (nextLens) => {
+      const normalized = String(nextLens || 'scratch');
+      setExperienceLens(normalized);
+      try {
+        window.localStorage.setItem('cf_experience_lens', normalized);
+      } catch {
+        // Ignore storage failures
+      }
+      pushToast('info', 'Experience Lens Updated', `Curriculum spotlight switched to ${normalized}.`);
+    },
+    [pushToast]
+  );
+
   const selectChallenge = useCallback(
     (challenge, { initialPayload = '', focusEditor = false } = {}) => {
       if (!challenge) return;
-      setLeftSubTab('execute');
+      setLeftSubTab(initialPayload || focusEditor || assessmentMode ? 'execute' : 'brief');
       setRightSubTab('source');
       setSelectedChallengeId(challenge.challenge_id);
       setTargetStage('low');
@@ -433,6 +467,8 @@ export default function AttackerConsole({
       setAuditedLine(null);
       setLocateFeedback(null);
       setCopilotOpen(false);
+      setPredictAnswer(null);
+      setActiveTaintStage('source');
       setHttpMethod('');
       setRefererHeader('');
       setUserAgentHeader('');
@@ -454,7 +490,7 @@ export default function AttackerConsole({
         navigate(targetPath);
       }
     },
-    [navigate, location.pathname]
+    [navigate, location.pathname, assessmentMode]
   );
 
   const isInvalidChallengeRoute = useMemo(
@@ -501,12 +537,14 @@ export default function AttackerConsole({
     let cancelled = false;
     Promise.resolve().then(() => {
       if (cancelled) return;
-      setLeftSubTab('execute');
+      setLeftSubTab(assessmentMode ? 'execute' : 'brief');
       setRightSubTab('source');
       setSelectedChallengeId(matched.challenge_id);
       setTargetStage('low');
       setSourceTier('low');
       setAuditedLine(null);
+      setPredictAnswer(null);
+      setActiveTaintStage('source');
       setSubmitError('');
       setLastResult(null);
       setLastLatencyMs(null);
@@ -515,7 +553,7 @@ export default function AttackerConsole({
     return () => {
       cancelled = true;
     };
-  }, [loading, routeInfo.status, activeTab, urlChallengeId, selectedChallengeId, challenges, attempts, navigate]);
+  }, [loading, routeInfo.status, activeTab, urlChallengeId, selectedChallengeId, challenges, attempts, navigate, assessmentMode]);
 
   const attemptSummaryByChallenge = useMemo(() => {
     const map = new Map();
@@ -752,6 +790,7 @@ export default function AttackerConsole({
       );
       setLastLatencyMs(elapsedMs);
       setProbeResult(res);
+      setSourceFetchNonce((n) => n + 1);
       const wireBytes = res?.wire_trace?.body_bytes ?? res?.wire_trace?.response_snippet?.length ?? null;
       setRepeaterHistory((prev) => [
         {
@@ -1160,42 +1199,74 @@ export default function AttackerConsole({
                   </div>
                 </div>
 
-                {/* Tier Switcher: Low | Medium | High */}
+                {/* Tier Switcher + Guided/Assessment Focus Pill */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                  <div
-                    role="group"
-                    aria-label="Target DVWA security tier"
-                    className="inline-flex items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
-                  >
-                    {ATTACKER_STAGES.map((st) => {
-                      const active = targetStage === st.id;
-                      const tierDone = activeSummary?.solvedTiers?.has(st.id);
-                      return (
-                        <button
-                          key={st.id}
-                          type="button"
-                          onClick={() => handleTierChange(st.id)}
-                          className={[
-                            'px-3 py-1 rounded text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors',
-                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
-                            active
-                              ? 'bg-[#D92D20] text-[#FAF8F3]'
-                              : 'text-[#1C1F26] hover:bg-[#FAF8F3]/70',
-                          ].join(' ')}
-                        >
-                          {tierDone && (
-                            <CheckCircle
-                              className={[
-                                'w-3.5 h-3.5',
-                                active ? 'text-[#FAF8F3]' : 'text-[#047857]',
-                              ].join(' ')}
-                              weight="fill"
-                            />
-                          )}
-                          <span>{st.label}</span>
-                        </button>
-                      );
-                    })}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      role="group"
+                      aria-label="Target DVWA security tier"
+                      className="inline-flex items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
+                    >
+                      {ATTACKER_STAGES.map((st) => {
+                        const active = targetStage === st.id;
+                        const tierDone = activeSummary?.solvedTiers?.has(st.id);
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => handleTierChange(st.id)}
+                            className={[
+                              'px-3 py-1 rounded text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors',
+                              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
+                              active
+                                ? 'bg-[#D92D20] text-[#FAF8F3]'
+                                : 'text-[#1C1F26] hover:bg-[#FAF8F3]/70',
+                            ].join(' ')}
+                          >
+                            {tierDone && (
+                              <CheckCircle
+                                className={[
+                                  'w-3.5 h-3.5',
+                                  active ? 'text-[#FAF8F3]' : 'text-[#047857]',
+                                ].join(' ')}
+                                weight="fill"
+                              />
+                            )}
+                            <span>{st.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      role="radiogroup"
+                      aria-label="Studio guidance mode"
+                      className="inline-flex items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
+                    >
+                      {[
+                        { id: false, label: 'Guided' },
+                        { id: true, label: 'Assessment' },
+                      ].map((opt) => {
+                        const active = assessmentMode === opt.id;
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => setAssessmentMode(opt.id)}
+                            className={[
+                              'px-2.5 py-1 rounded text-xs font-semibold transition-colors',
+                              active
+                                ? 'bg-[#111317] text-[#FAF8F3]'
+                                : 'text-[#4B5260] hover:text-[#111317]',
+                            ].join(' ')}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <span className="text-xs font-mono text-[#4B5260] tabular-nums">
@@ -1204,18 +1275,19 @@ export default function AttackerConsole({
                 </div>
               </div>
 
-              {/* 3 Clean Sub-Tabs: Execute | Hints & Intel | Debrief */}
+              {/* 4-Beat Progressive Sub-Tabs: Brief | Execute | Hints | Transfer */}
               <div
                 role="tablist"
                 aria-label="Exploit studio sections"
-                className="px-5 border-b border-[#111317]/15 bg-[#EAE4D7]/35 flex items-center gap-2 shrink-0"
+                className="px-2 sm:px-5 border-b border-[#111317]/15 bg-[#EAE4D7]/35 flex items-center justify-between sm:justify-start gap-0.5 sm:gap-2 shrink-0 overflow-x-auto cf-no-scrollbar"
               >
                 {[
+                  { id: 'brief', label: 'Brief', icon: BookOpen },
                   { id: 'execute', label: 'Execute', icon: TerminalWindow },
-                  { id: 'hints', label: 'Hints & Intel', icon: Lightbulb },
+                  { id: 'hints', label: 'Hints', icon: Lightbulb },
                   {
                     id: 'debrief',
-                    label: 'Debrief',
+                    label: 'Transfer',
                     icon: CheckCircle,
                     badge: showDebrief ? 'Unlocked' : null,
                   },
@@ -1230,17 +1302,17 @@ export default function AttackerConsole({
                       aria-selected={active}
                       onClick={() => setLeftSubTab(tab.id)}
                       className={[
-                        'py-2 px-2.5 inline-flex items-center gap-1.5 text-[14px] font-semibold border-b-2 transition-colors',
+                        'py-2 px-1.5 sm:px-2.5 inline-flex items-center gap-1 sm:gap-1.5 text-[13px] sm:text-[14px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0',
                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111317]',
                         active
                           ? 'border-[#D92D20] text-[#111317]'
                           : 'border-transparent text-[#4B5260] hover:text-[#111317]',
                       ].join(' ')}
                     >
-                      <TabIcon className="w-4 h-4" weight={active ? 'fill' : 'regular'} />
+                      <TabIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" weight={active ? 'fill' : 'regular'} />
                       <span>{tab.label}</span>
                       {tab.badge && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#047857]/12 border border-[#047857]/35 text-xs font-mono font-semibold text-[#047857] leading-none">
+                        <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-[#047857]/12 border border-[#047857]/35 text-xs font-mono font-semibold text-[#047857] leading-none">
                           {tab.badge}
                         </span>
                       )}
@@ -1250,16 +1322,208 @@ export default function AttackerConsole({
               </div>
 
               {/* Sub-Tab Content */}
-              <div className="flex-1 lg:min-h-0 overflow-y-auto p-4">
+              <div className="flex-1 lg:min-h-0 overflow-y-auto p-4 sm:p-5">
+                {leftSubTab === 'brief' && (() => {
+                  const cweOptions = Array.isArray(challengeSource?.cwe_options) ? challengeSource.cwe_options : [];
+                  const brief = challengeSource?.incident_brief;
+                  const taintPipeline = Array.isArray(challengeSource?.taint_pipeline)
+                    ? challengeSource.taint_pipeline
+                    : [];
+                  const predictCheck = !isBlindMystery ? challengeSource?.predict_check : null;
+                  const aiOffenseNote = !isBlindMystery ? challengeSource?.ai_offense_note : null;
+                  const activeNode =
+                    taintPipeline.find((n) => n.stage === activeTaintStage) || taintPipeline[0] || null;
+                  const predictCorrect =
+                    predictCheck && predictAnswer ? predictAnswer === predictCheck.correct_id : false;
+
+                  return (
+                    <div className="space-y-4">
+                      {isBlindMystery && cweOptions.length > 0 && (
+                        <div className="p-4 rounded-lg bg-[#B45309]/10 border border-[#B45309]/35 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-[14px] font-bold text-[#111317]">
+                              Mystery Triage: Inspect PHP source &amp; classify this CWE first
+                            </span>
+                            <Badge variant="amber">Unguided</Badge>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {cweOptions.map((opt) => (
+                              <Button
+                                key={opt.id}
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                loading={classifyingCwe === opt.id}
+                                disabled={Boolean(classifyingCwe)}
+                                onClick={() => handleClassifyMystery(opt.id)}
+                              >
+                                <span className="font-mono text-xs">{opt.id}</span>
+                                <span>{opt.label.replace(/^CWE-\d+\s*·?\s*/, '')}</span>
+                              </Button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {brief && (
+                        <div className="p-4 rounded-lg bg-[#EAE4D7]/50 border border-[#111317]/15 space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-[14px] font-bold text-[#111317]">
+                              Incident Brief · {brief.title || challengeSource?.cwe_label || 'Target Handler'}
+                            </span>
+                            {!isBlindMystery && brief.ai_copilot_note && (
+                              <button
+                                type="button"
+                                onClick={() => setCopilotOpen((v) => !v)}
+                                className="text-xs font-semibold text-[#1E40AF] hover:underline"
+                              >
+                                {copilotOpen ? 'Hide Copilot Note' : 'Why AI Copilots Ship This Bug'}
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-[13.5px] text-[#1C1F26] leading-relaxed">{brief.symptom}</p>
+                          {copilotOpen && !isBlindMystery && brief.ai_copilot_note && (
+                            <div className="p-3 rounded bg-[#1E40AF]/8 border border-[#1E40AF]/25 text-xs text-[#1E3A8A] leading-relaxed">
+                              {brief.ai_copilot_note}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {taintPipeline.length > 0 && !isBlindMystery && (
+                        <div className="p-4 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 space-y-3">
+                          <div className="text-xs font-mono uppercase tracking-wider font-semibold text-[#4B5260]">
+                            3-Node Taint Pipeline · Click Stage to Inspect
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {taintPipeline.map((node) => {
+                              const selected = activeNode?.stage === node.stage;
+                              return (
+                                <button
+                                  key={node.stage}
+                                  type="button"
+                                  onClick={() => setActiveTaintStage(node.stage)}
+                                  className={[
+                                    'p-3 rounded-md border text-left transition-colors',
+                                    selected
+                                      ? 'bg-[#111317] border-[#111317] text-[#FAF8F3]'
+                                      : 'bg-[#F3EFE6]/70 border-[#111317]/15 text-[#111317] hover:bg-[#EAE4D7]',
+                                  ].join(' ')}
+                                >
+                                  <div
+                                    className={[
+                                      'text-xs font-mono uppercase font-bold',
+                                      selected ? 'text-[#FCA5A5]' : 'text-[#D92D20]',
+                                    ].join(' ')}
+                                  >
+                                    {node.stage}
+                                  </div>
+                                  <div className="text-[13px] font-bold mt-0.5">{node.label}</div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {activeNode && (
+                            <div className="p-3 rounded-md bg-[#EAE4D7]/45 border border-[#111317]/12 space-y-1.5">
+                              <p className="text-[13.5px] text-[#1C1F26]">{activeNode.detail}</p>
+                              <pre className="font-mono text-xs text-[#111317] bg-[#FAF8F3] px-2.5 py-1.5 rounded border border-[#111317]/10 overflow-x-auto">
+                                {activeNode.code_hint}
+                              </pre>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {predictCheck && !assessmentMode && (
+                        <div className="p-4 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono uppercase tracking-wider font-semibold text-[#4B5260]">
+                              Zero-Penalty Predict Check
+                            </span>
+                            <Badge variant="neutral">Unscored</Badge>
+                          </div>
+                          <p className="text-[14px] font-bold text-[#111317]">{predictCheck.prompt}</p>
+                          <div className="space-y-1.5">
+                            {(predictCheck.options || []).map((opt) => {
+                              const picked = predictAnswer === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => setPredictAnswer(opt.id)}
+                                  className={[
+                                    'w-full text-left px-3 py-2 rounded-md border text-[13.5px] transition-colors flex items-center justify-between gap-2',
+                                    picked
+                                      ? predictCorrect
+                                        ? 'bg-[#047857]/10 border-[#047857] text-[#111317] font-semibold'
+                                        : 'bg-[#B45309]/10 border-[#B45309] text-[#111317] font-semibold'
+                                      : 'bg-[#F3EFE6]/60 border-[#111317]/15 text-[#1C1F26] hover:bg-[#EAE4D7]',
+                                  ].join(' ')}
+                                >
+                                  <span>{opt.label}</span>
+                                  {picked && (
+                                    <span className="text-xs font-mono shrink-0">
+                                      {predictCorrect ? 'Correct' : 'Retry'}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {predictAnswer && (
+                            <div
+                              className={[
+                                'p-2.5 rounded text-xs leading-relaxed border',
+                                predictCorrect
+                                  ? 'bg-[#047857]/8 border-[#047857]/30 text-[#047857]'
+                                  : 'bg-[#B45309]/8 border-[#B45309]/30 text-[#92400E]',
+                              ].join(' ')}
+                            >
+                              {predictCorrect
+                                ? predictCheck.explanation
+                                : 'Not quite — inspect the taint flow or medium.php diff and try another reason.'}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {aiOffenseNote && !assessmentMode && (
+                        <div className="p-4 rounded-lg bg-[#EAE4D7]/45 border border-[#111317]/15 space-y-1.5">
+                          <div className="text-xs font-mono uppercase tracking-wider font-semibold text-[#1E40AF]">
+                            AI-Era Attack Note
+                          </div>
+                          <p className="text-[13.5px] text-[#1C1F26] leading-relaxed">
+                            {aiOffenseNote}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="flex justify-end pt-1">
+                        <Button
+                          type="button"
+                          variant="attacker"
+                          size="md"
+                          onClick={() => {
+                            setLeftSubTab('execute');
+                            setFocusEditorNonce((n) => n + 1);
+                          }}
+                        >
+                          <span>Proceed to Execute</span>
+                          <ArrowRight className="w-4 h-4" weight="bold" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {leftSubTab === 'execute' && (() => {
                   const anatomy = buildRequestAnatomy(selectedChallenge);
                   const cweOptions = Array.isArray(challengeSource?.cwe_options) ? challengeSource.cwe_options : [];
-                  const brief = challengeSource?.incident_brief;
                   const activeDiagnostic = probeResult?.diagnostic || displayedResult?.diagnostic;
                   return (
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-3">
                     {isBlindMystery && cweOptions.length > 0 && (
-                      <div className="p-2.5 rounded-lg bg-[#B45309]/10 border border-[#B45309]/35 space-y-2">
+                      <div className="p-3 rounded-lg bg-[#B45309]/10 border border-[#B45309]/35 space-y-2">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-xs font-bold text-[#111317]">
                             Mystery Triage: Inspect PHP source &amp; classify this CWE first
@@ -1282,31 +1546,6 @@ export default function AttackerConsole({
                             </Button>
                           ))}
                         </div>
-                      </div>
-                    )}
-
-                    {brief && !isBlindMystery && (
-                      <div className="p-2.5 rounded-lg bg-[#EAE4D7]/45 border border-[#111317]/15 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <span className="text-xs font-bold text-[#111317]">
-                            Incident Brief · {brief.title || challengeSource?.cwe_label || challengeSource?.cwe_id}
-                          </span>
-                          {brief.ai_copilot_note && (
-                            <button
-                              type="button"
-                              onClick={() => setCopilotOpen((v) => !v)}
-                              className="text-xs font-semibold text-[#1E40AF] hover:underline"
-                            >
-                              {copilotOpen ? 'Hide Copilot Note' : 'Why AI Copilots Ship This Bug'}
-                            </button>
-                          )}
-                        </div>
-                        <p className="text-[13px] text-[#1C1F26] leading-snug">{brief.symptom}</p>
-                        {copilotOpen && brief.ai_copilot_note && (
-                          <div className="p-2 rounded bg-[#1E40AF]/8 border border-[#1E40AF]/25 text-xs text-[#1E3A8A] leading-relaxed">
-                            {brief.ai_copilot_note}
-                          </div>
-                        )}
                       </div>
                     )}
 
@@ -1544,14 +1783,15 @@ export default function AttackerConsole({
                         )}
                       </div>
                     ) : !probeResult ? (
-                      <div className="p-3 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 space-y-1">
+                      <div className="p-3.5 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 space-y-1.5">
                         <div className="text-[14px] font-bold text-[#111317]">
                           {isBlindMystery
                             ? `Blind Lab #${selectedChallenge.challenge_id}: Click Sink & Probe Target`
                             : `Target Ready: ${selectedChallenge.title}`}
                         </div>
                         <p className="text-[13.5px] text-[#4B5260] leading-relaxed">
-                          1. Click the tainted PHP sink line in <span className="font-mono text-[#111317]">low.php</span> on the right. 2. Send a non-scoring <span className="font-semibold text-[#111317]">Probe</span> above, then execute your exploit.
+                          <strong className="text-[#111317]">Step 1: Locate Sink</strong> — Click the tainted PHP line in <span className="font-mono text-[#111317]">low.php</span> on the right.{' '}
+                          <strong className="text-[#111317]">Step 2: Non-Scoring Probe (unlocks Tier 2 Hint)</strong> — Send a Probe above, then execute your exploit.
                         </p>
                       </div>
                     ) : null}
@@ -1582,74 +1822,101 @@ export default function AttackerConsole({
                       </Button>
                     </div>
 
-                    {challengeSource?.stage_guides?.[targetStage] && (
-                      <div className="p-4 rounded-lg bg-[#EAE4D7]/60 border border-[#111317]/15 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[14px] font-bold text-[#111317]">
-                            Active Stage: {targetStage.toUpperCase()}
-                          </span>
-                          <Badge variant="amber">
-                            {challengeSource.stage_guides[targetStage].label}
-                          </Badge>
+                    {assessmentMode ? (
+                      <div className="p-5 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 space-y-3">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <h3 className="text-[15px] font-bold text-[#111317]">
+                            Hints Paused in Assessment Focus
+                          </h3>
+                          <Badge variant="amber">Assessment Mode</Badge>
                         </div>
-                        <p className="text-[14px] text-[#1C1F26] leading-relaxed">
-                          {challengeSource.stage_guides[targetStage].objective}
+                        <p className="text-[14px] text-[#4B5260] leading-relaxed">
+                          Progressive hints and stage primers are paused while Assessment focus is
+                          active so you can test unassisted source and wire analysis.
                         </p>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setAssessmentMode(false)}
+                        >
+                          Switch to Guided
+                        </Button>
                       </div>
-                    )}
-
-                    <div className="space-y-3">
-                      {progressiveHints.map((hint) => {
-                        const serverAllowed = hint.unlocked !== false && Boolean(hint.text);
-                        const isUnlocked = serverAllowed && unlockedHintTier >= hint.tier;
-                        const isNext = serverAllowed && unlockedHintTier + 1 === hint.tier;
-                        const canReveal = isUnlocked || isNext;
-
-                        return (
-                          <div
-                            key={hint.tier}
-                            className="p-4 rounded-lg bg-[#EAE4D7]/45 border border-[#111317]/15 space-y-2"
-                          >
+                    ) : (
+                      <>
+                        {challengeSource?.stage_guides?.[targetStage] && (
+                          <div className="p-4 rounded-lg bg-[#EAE4D7]/60 border border-[#111317]/15 space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[15px] font-bold text-[#111317]">
-                                Hint {hint.tier} · {hint.label}
+                              <span className="text-[14px] font-bold text-[#111317]">
+                                Active Stage: {targetStage.toUpperCase()}
                               </span>
-                              {!serverAllowed ? (
-                                <Badge variant="amber">
-                                  Attempt Target to Unlock Tier {hint.tier}
-                                </Badge>
-                              ) : !isUnlocked ? (
-                                <Button
-                                  type="button"
-                                  variant={canReveal ? 'secondary' : 'ghost'}
-                                  size="sm"
-                                  disabled={!canReveal}
-                                  onClick={() =>
-                                    setUnlockedHintTier((prev) => Math.max(prev, hint.tier))
-                                  }
-                                >
-                                  <span>{canReveal ? 'Reveal Hint' : 'Unlock Previous First'}</span>
-                                </Button>
-                              ) : (
-                                <Badge variant="green">Unlocked</Badge>
-                              )}
+                              <Badge variant="amber">
+                                {challengeSource.stage_guides[targetStage].label}
+                              </Badge>
                             </div>
-
-                            {!serverAllowed && (
-                              <p className="text-xs font-mono text-[#4B5260]">
-                                Server-gated Socratic hint: make {hint.tier === 2 ? '1' : '2'} failed attempt(s) on this challenge to unlock Tier {hint.tier}.
-                              </p>
-                            )}
-
-                            {isUnlocked && (
-                              <p className="text-[15px] text-[#1C1F26] leading-relaxed">
-                                {hint.text}
-                              </p>
-                            )}
+                            <p className="text-[14px] text-[#1C1F26] leading-relaxed">
+                              {challengeSource.stage_guides[targetStage].objective}
+                            </p>
                           </div>
-                        );
-                      })}
-                    </div>
+                        )}
+
+                        <div className="space-y-3">
+                          {progressiveHints.map((hint) => {
+                            const serverAllowed = hint.unlocked !== false && Boolean(hint.text);
+                            const isUnlocked = serverAllowed && unlockedHintTier >= hint.tier;
+                            const isNext = serverAllowed && unlockedHintTier + 1 === hint.tier;
+                            const canReveal = isUnlocked || isNext;
+
+                            return (
+                              <div
+                                key={hint.tier}
+                                className="p-4 rounded-lg bg-[#EAE4D7]/45 border border-[#111317]/15 space-y-2"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[15px] font-bold text-[#111317]">
+                                    Hint {hint.tier} · {hint.label}
+                                  </span>
+                                  {!serverAllowed ? (
+                                    <Badge variant="amber">
+                                      Probe + Sink or Attempt to Unlock Tier {hint.tier}
+                                    </Badge>
+                                  ) : !isUnlocked ? (
+                                    <Button
+                                      type="button"
+                                      variant={canReveal ? 'secondary' : 'ghost'}
+                                      size="sm"
+                                      disabled={!canReveal}
+                                      onClick={() =>
+                                        setUnlockedHintTier((prev) => Math.max(prev, hint.tier))
+                                      }
+                                    >
+                                      <span>{canReveal ? 'Reveal Hint' : 'Unlock Previous First'}</span>
+                                    </Button>
+                                  ) : (
+                                    <Badge variant="green">Unlocked</Badge>
+                                  )}
+                                </div>
+
+                                {!serverAllowed && (
+                                  <p className="text-xs font-mono text-[#4B5260]">
+                                    {hint.tier === 2
+                                      ? 'Locate the sink line + send 1 Probe (or 1 failed attempt) to unlock Tier 2.'
+                                      : 'Send 2 failed attempts (or Probe + Sink + 1 failed attempt) to unlock Tier 3.'}
+                                  </p>
+                                )}
+
+                                {isUnlocked && (
+                                  <p className="text-[15px] text-[#1C1F26] leading-relaxed">
+                                    {hint.text}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -1712,6 +1979,14 @@ export default function AttackerConsole({
                           .
                         </p>
                       </div>
+                    )}
+
+                    {showDebrief && (challengeSource?.cross_stack_fixes || challengeSource?.cross_role_debrief) && (
+                      <CrossStackTransferCard
+                        crossStackFixes={challengeSource?.cross_stack_fixes}
+                        crossRoleDebrief={challengeSource?.cross_role_debrief}
+                        role="attacker"
+                      />
                     )}
 
                     <div className="space-y-2">
@@ -2416,7 +2691,15 @@ export default function AttackerConsole({
       commandGroups={commandGroups}
       headerActions={
         <div className="hidden sm:flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setDojoOpen(true)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setDojoMode('labs');
+              setDojoLabId(null);
+              setDojoOpen(true);
+            }}
+          >
             <BookOpen className="w-4 h-4 text-[#4B5260]" weight="regular" />
             <span className="hidden lg:inline">Dojo</span>
           </Button>
@@ -2458,16 +2741,28 @@ export default function AttackerConsole({
           {activeTab === 'paths' && (
             <LearningPathMap
               role="attacker"
+              roadmap={roadmap}
               tracks={tracks}
               challenges={challenges}
               summaryMap={attemptSummaryByChallenge}
               stats={stats}
               masteryProfile={masteryProfile}
-              onSelectChallenge={(ch) => selectChallenge(ch, { focusEditor: true })}
+              experienceLens={experienceLens}
+              onSelectLens={handleSelectLens}
+              onSelectChallenge={(ch) => selectChallenge(ch, { focusEditor: false })}
               onContinueMission={handleSelectNextUnsolved}
               onOpenTour={onOpenOverview}
-              onOpenDojo={() => setDojoOpen(true)}
-              onOpenRecall={() => setRecallOpen(true)}
+              onOpenDojo={(mode, labId) => {
+                setDojoMode(mode || 'labs');
+                setDojoLabId(labId || null);
+                setDojoOpen(true);
+              }}
+              onOpenRecall={(scopeMods) => {
+                setRecallScopeModules(
+                  Array.isArray(scopeMods) && scopeMods.length > 0 ? scopeMods : null
+                );
+                setRecallOpen(true);
+              }}
               mysteryMode={mysteryMode}
               onToggleMystery={() => setMysteryMode((m) => !m)}
             />
@@ -2479,15 +2774,22 @@ export default function AttackerConsole({
         </>
       )}
       <OnboardingDojoModal
+        key={`att-dojo-${dojoOpen ? 'open' : 'closed'}-${dojoMode}-${dojoLabId || ''}`}
         open={dojoOpen}
         onClose={() => setDojoOpen(false)}
         onLaunchFirstLab={handleSelectNextUnsolved}
+        roadmap={roadmap}
+        initialMode={dojoMode}
+        initialLabId={dojoLabId}
+        onSelectLens={handleSelectLens}
+        role="attacker"
       />
       <RecallDrillModal
-        key={recallOpen ? 'att-recall-open' : 'att-recall-closed'}
+        key={`att-recall-${recallOpen ? 'open' : 'closed'}-${(recallScopeModules || []).join(',')}`}
         open={recallOpen}
         onClose={() => {
           setRecallOpen(false);
+          setRecallScopeModules(null);
           fetchMasteryProfile()
             .then((m) => {
               if (m) setMasteryProfile(m);
@@ -2495,6 +2797,8 @@ export default function AttackerConsole({
             .catch(() => {});
         }}
         initialDrill={masteryProfile?.recall_drill}
+        recallQueue={masteryProfile?.recall_queue || []}
+        initialModulesScope={recallScopeModules}
       />
       <TactileToast toasts={toasts} onDismiss={dismissToast} />
     </CommandDeckShell>

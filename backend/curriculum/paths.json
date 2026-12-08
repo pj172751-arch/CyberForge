@@ -1,0 +1,275 @@
+{
+  "experience_lenses": [
+    {
+      "id": "scratch",
+      "label": "Starting from scratch",
+      "headline": "Build mental models from HTTP requests to server sinks",
+      "description": "Start with interactive Course 0.1 micro-labs before entering classic DVWA offensive and defensive verification.",
+      "spotlight_paths": ["path_0_foundations", "path_1_classic_web"]
+    },
+    {
+      "id": "basics",
+      "label": "Know Web Basics",
+      "headline": "Master classic OWASP tiers, modern APIs, and AI threats",
+      "description": "Jump straight into live DVWA multi-tier labs while previewing upcoming REST/GraphQL and LLM/Agentic paths.",
+      "spotlight_paths": ["path_1_classic_web", "path_2_modern_api", "path_3_ai_agentic"]
+    },
+    {
+      "id": "specialist",
+      "label": "AI & AppSec Specialist",
+      "headline": "Stress-test blind classification, API authz, and agentic security",
+      "description": "Focus on modern API authorization, LLM/MCP supply-chain defense, and unprimed Mystery Mode capstones.",
+      "spotlight_paths": ["path_2_modern_api", "path_3_ai_agentic", "path_4_capstones"]
+    }
+  ],
+  "paths": [
+    {
+      "path_id": "path_0_foundations",
+      "path_order": 0,
+      "belt_label": "White Belt · Foundations",
+      "title": "Path 0 · Security Foundations",
+      "subtitle": "Interactive client-side micro-labs covering HTTP wire anatomy, taint flow, blocklist failure, and tier diff auditing.",
+      "experience_level": "Beginner",
+      "difficulty": "Foundational",
+      "status": "live",
+      "courses": ["course_0_foundations"]
+    },
+    {
+      "path_id": "path_1_classic_web",
+      "path_order": 1,
+      "belt_label": "Yellow -> Blue Belt · Classic Web",
+      "title": "Path 1 · Classic Web Exploitation & Hardening",
+      "subtitle": "All 14 live DVWA attack and defense challenges organized across four progressive OWASP courses.",
+      "experience_level": "Core Practitioner",
+      "difficulty": "Easy -> Hard",
+      "status": "live",
+      "courses": [
+        "track_1_injection",
+        "track_2_client",
+        "track_3_auth",
+        "track_4_server"
+      ]
+    },
+    {
+      "path_id": "path_2_modern_api",
+      "path_order": 2,
+      "belt_label": "Purple Belt · Modern APIs",
+      "title": "Path 2 · Modern REST & GraphQL Security",
+      "subtitle": "Object-level authorization, JWT verification traps, mass assignment, and GraphQL schema/batch abuse.",
+      "experience_level": "Intermediate",
+      "difficulty": "Medium -> Hard",
+      "status": "upcoming_m3a",
+      "courses": ["track_5_modern_rest", "track_6_graphql"]
+    },
+    {
+      "path_id": "path_3_ai_agentic",
+      "path_order": 3,
+      "belt_label": "Brown Belt · AI & Agentic Systems",
+      "title": "Path 3 · LLM, RAG & MCP Agent Security",
+      "subtitle": "Prompt injection boundaries, retrieval poisoning, MCP tool shadowing, excessive agency, and AI-evasion triage.",
+      "experience_level": "Specialist",
+      "difficulty": "Hard",
+      "status": "upcoming_m3b",
+      "courses": ["track_7_llm_rag", "track_8_agentic_mcp"]
+    },
+    {
+      "path_id": "path_4_capstones",
+      "path_order": 4,
+      "belt_label": "Black Belt · Unprimed Mastery",
+      "title": "Path 4 · Mystery & Cross-Role Capstones",
+      "subtitle": "Unlabeled live DVWA targets that demand blind sink triage, CWE classification, and cross-stack fixes.",
+      "experience_level": "Capstone",
+      "difficulty": "Hard",
+      "status": "live",
+      "courses": ["track_9_mystery_capstone"]
+    }
+  ],
+  "courses": [
+    {
+      "track_id": "course_0_foundations",
+      "track_order": 0,
+      "path_id": "path_0_foundations",
+      "title": "Course 0.1 · HTTP, Sessions & Taint Flow",
+      "subtitle": "Four interactive browser micro-labs that teach wire inspection, taint tracing, blocklist failures, and tier diffs.",
+      "difficulty": "Foundational",
+      "estimated_mins": 20,
+      "prerequisites": [],
+      "target_engine": "client",
+      "language": "http/php",
+      "status": "live",
+      "modules": ["L0.1", "L0.2", "L0.3", "L0.4"],
+      "rewind_recap": {
+        "summary_points": [
+          "HTTP channels (query, body, cookies, headers) carry untrusted data until validated at the server boundary.",
+          "Taint traces connect a user-controlled Source through an insufficient Guard into a sensitive Sink.",
+          "Single-pass blocklists break under nested or alternate syntax; structural APIs enforce context separation."
+        ],
+        "drill_modules": ["sqli", "xss_r", "fi"]
+      }
+    },
+    {
+      "track_id": "track_1_injection",
+      "track_order": 1,
+      "path_id": "path_1_classic_web",
+      "title": "Track I · Injection Mastery",
+      "subtitle": "Break string, blind boolean, and OS shell sinks across escaping and blacklist barriers.",
+      "difficulty": "Easy -> Hard",
+      "estimated_mins": 60,
+      "prerequisites": ["course_0_foundations"],
+      "target_engine": "dvwa",
+      "language": "php",
+      "status": "live",
+      "modules": ["sqli", "sqli_blind", "exec"],
+      "rewind_recap": {
+        "summary_points": [
+          "Quote escaping protects quoted strings, never bare numeric SQL operands.",
+          "Error suppression and cookie transport never prevent boolean or timing extraction.",
+          "Shell metacharacter blocklists fail against unblocked separators; strict IP validation or arg arrays eliminate shell parsing."
+        ],
+        "drill_modules": ["sqli", "sqli_blind", "exec"]
+      }
+    },
+    {
+      "track_id": "track_2_client",
+      "track_order": 2,
+      "path_id": "path_1_classic_web",
+      "title": "Track II · Client-Side & Browser Exploitation",
+      "subtitle": "Exploit reflected, stored, DOM, CSP, and client-side JavaScript token trust flaws.",
+      "difficulty": "Easy -> Hard",
+      "estimated_mins": 95,
+      "prerequisites": ["track_1_injection"],
+      "target_engine": "dvwa",
+      "language": "php/javascript",
+      "status": "live",
+      "modules": ["xss_r", "xss_s", "xss_d", "csp", "javascript"],
+      "rewind_recap": {
+        "summary_points": [
+          "Tag-specific regexes overlook HTML attribute event handlers and DOM URL hash fragments.",
+          "Weak CSP directives fail when third-party hosts, static nonces, or self-origin JSONP gadgets exist.",
+          "Anything computed in browser JavaScript exposes secrets and signing logic to every user."
+        ],
+        "drill_modules": ["xss_r", "xss_s", "xss_d", "csp", "javascript"]
+      }
+    },
+    {
+      "track_id": "track_3_auth",
+      "track_order": 3,
+      "path_id": "path_1_classic_web",
+      "title": "Track III · Auth, Session & Workflow Abuse",
+      "subtitle": "Subvert weak credentials, sequential cookies, cross-site state changes, and multi-step CAPTCHAs.",
+      "difficulty": "Easy -> Medium",
+      "estimated_mins": 75,
+      "prerequisites": ["track_1_injection"],
+      "target_engine": "dvwa",
+      "language": "php",
+      "status": "live",
+      "modules": ["brute", "weak_id", "csrf", "captcha"],
+      "rewind_recap": {
+        "summary_points": [
+          "Per-request sleep delays without lockout counters crumble under parallel credential spraying.",
+          "Sequential or timestamp-derived cookies remain predictable even when wrapped in MD5.",
+          "State-changing routes require server-verified synchronizer tokens rather than Referer substrings or hidden flags."
+        ],
+        "drill_modules": ["brute", "weak_id", "csrf", "captcha"]
+      }
+    },
+    {
+      "track_id": "track_4_server",
+      "track_order": 4,
+      "path_id": "path_1_classic_web",
+      "title": "Track IV · Server & File Takeover",
+      "subtitle": "Traverse server include paths and defeat MIME/magic-byte file upload restrictions.",
+      "difficulty": "Medium -> Hard",
+      "estimated_mins": 50,
+      "prerequisites": ["track_2_client", "track_3_auth"],
+      "target_engine": "dvwa",
+      "language": "php",
+      "status": "live",
+      "modules": ["fi", "upload"],
+      "rewind_recap": {
+        "summary_points": [
+          "Single-pass str_replace() and prefix fnmatch() checks do not replace an exact file allowlist.",
+          "Upload handlers must validate extension, re-encode images server-side, and randomize stored names."
+        ],
+        "drill_modules": ["fi", "upload"]
+      }
+    },
+    {
+      "track_id": "track_5_modern_rest",
+      "track_order": 5,
+      "path_id": "path_2_modern_api",
+      "title": "Track V · Modern REST API Authorization",
+      "subtitle": "Break and harden object-level access control (BOLA/IDOR), JWT verification, and mass assignment.",
+      "difficulty": "Medium -> Hard",
+      "estimated_mins": 60,
+      "prerequisites": ["track_3_auth"],
+      "target_engine": "modern",
+      "language": "python/typescript",
+      "status": "upcoming_m3a",
+      "modules": ["idor_bola", "jwt_auth", "mass_assign"]
+    },
+    {
+      "track_id": "track_6_graphql",
+      "track_order": 6,
+      "path_id": "path_2_modern_api",
+      "title": "Track VI · GraphQL Surface & Batching",
+      "subtitle": "Audit introspection exposure, resolver-level authorization gaps, and batched auth brute-forcing.",
+      "difficulty": "Hard",
+      "estimated_mins": 45,
+      "prerequisites": ["track_5_modern_rest"],
+      "target_engine": "modern",
+      "language": "typescript/graphql",
+      "status": "upcoming_m3a",
+      "modules": ["gql_introspect_idor", "gql_batch_auth"]
+    },
+    {
+      "track_id": "track_7_llm_rag",
+      "track_order": 7,
+      "path_id": "path_3_ai_agentic",
+      "title": "Track VII · LLM & RAG Trust Boundaries",
+      "subtitle": "Separate untrusted retrieved context from system instructions and defend vector stores against poisoning.",
+      "difficulty": "Hard",
+      "estimated_mins": 50,
+      "prerequisites": ["track_5_modern_rest"],
+      "target_engine": "ai",
+      "language": "python",
+      "status": "upcoming_m3b",
+      "modules": ["prompt_inject", "rag_poison"]
+    },
+    {
+      "track_id": "track_8_agentic_mcp",
+      "track_order": 8,
+      "path_id": "path_3_ai_agentic",
+      "title": "Track VIII · Agentic MCP & Triage Defense",
+      "subtitle": "Contain MCP tool poisoning, excessive tool agency, and adversarial evasion in automated triage.",
+      "difficulty": "Hard",
+      "estimated_mins": 70,
+      "prerequisites": ["track_7_llm_rag"],
+      "target_engine": "ai",
+      "language": "python",
+      "status": "upcoming_m3b",
+      "modules": ["mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion"]
+    },
+    {
+      "track_id": "track_9_mystery_capstone",
+      "track_order": 9,
+      "path_id": "path_4_capstones",
+      "title": "Track IX · Mystery Assessment Capstone",
+      "subtitle": "Tackle active DVWA modules with category labels stripped — prove blind sink and CWE mastery.",
+      "difficulty": "Hard",
+      "estimated_mins": 60,
+      "prerequisites": ["track_1_injection", "track_2_client", "track_3_auth", "track_4_server"],
+      "target_engine": "mixed",
+      "language": "php/javascript",
+      "status": "live",
+      "modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp"],
+      "rewind_recap": {
+        "summary_points": [
+          "Blind source auditing prioritizes tracing untrusted channels to sinks before guessing vulnerability classes.",
+          "Cross-stack transfer ensures fixes translate from legacy PHP directly into FastAPI and Express codebases."
+        ],
+        "drill_modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp"]
+      }
+    }
+  ]
+}

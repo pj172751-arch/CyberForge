@@ -10,7 +10,7 @@ from .security import validate_strong_password
 RoleType = Literal["admin", "moderator", "attacker", "defender"]
 
 _DVWA_PAGE_REF_RE = re.compile(
-    r"(?:vulnerabilities|modern)/[a-z0-9_]+/(?:\?[a-z0-9_=&%-]*)?",
+    r"(?:vulnerabilities|modern|ai)/[a-z0-9_]+/(?:\?[a-z0-9_=&%-]*)?",
     re.IGNORECASE,
 )
 
@@ -39,7 +39,7 @@ def validate_dvwa_page_ref(value: str) -> str:
     if "://" in lowered or lowered.startswith(("http:", "https:", "//")) or ".." in cleaned or "@" in cleaned:
         raise ValueError("dvwa_page_ref must be a relative vulnerabilities/<module>/ path")
     if not _DVWA_PAGE_REF_RE.fullmatch(cleaned):
-        raise ValueError("dvwa_page_ref must match vulnerabilities/<module>/ or modern/<module>/")
+        raise ValueError("dvwa_page_ref must match vulnerabilities/<module>/, modern/<module>/, or ai/<module>/")
     return cleaned
 
 
@@ -346,6 +346,9 @@ class ChallengeSourceResponse(BaseModel):
     track_id: str = ""
     track_title: str = ""
     track_order: int = 0
+    language: str = "php"
+    target_engine: str = "dvwa"
+    estimated_mins: int = 20
     stage_guides: dict[str, dict] = {}
     incident_brief: dict = {}
     owasp_category: str
@@ -354,8 +357,14 @@ class ChallengeSourceResponse(BaseModel):
     hints: list[dict]
     unlocked_hint_tier: int = 1
     total_hint_tiers: int = 3
+    taint_pipeline: list[dict] = []
+    predict_check: Optional[dict] = None
+    ai_offense_note: Optional[str] = None
+    probed: bool = False
     tier_diffs: dict[str, list[int]] = {}
     debrief: dict
+    cross_stack_fixes: Optional[dict] = None
+    cross_role_debrief: Optional[dict] = None
     patch_quiz: dict
     cwe_options: list[dict] = []
     mystery_mode: bool = False
@@ -640,8 +649,16 @@ class MysteryClassifyResponse(BaseModel):
 class RecallCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    module_key: str = Field(min_length=1, max_length=32)
+    module_key: Optional[str] = Field(default=None, min_length=1, max_length=32)
+    drill_id: Optional[str] = Field(default=None, min_length=1, max_length=32)
     answer_vulnerable: bool
+    selected_cwe_id: Optional[str] = Field(default=None, min_length=1, max_length=32)
+
+    @model_validator(mode="after")
+    def require_drill_or_module(self):
+        if not (self.drill_id or self.module_key):
+            raise ValueError("Either drill_id or module_key must be provided")
+        return self
 
 
 class RecallCheckResponse(BaseModel):
@@ -650,6 +667,9 @@ class RecallCheckResponse(BaseModel):
     correct: bool
     cwe_label: str
     explanation: str
+    boundary_correct: Optional[bool] = None
+    cwe_correct: Optional[bool] = None
+    cwe_id: Optional[str] = None
 
 
 # --- Alert & Activity Schemas ---

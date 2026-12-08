@@ -2,22 +2,26 @@ import datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from ..curriculum import (
+    LAB_GUIDES,
+    LEARNING_TRACKS,
+    evaluate_recall_drill,
+    get_paths_catalog,
+    get_public_guide,
+    get_public_recall_drill,
+    get_roadmap_catalog,
+    grade_mystery_cwe,
+    grade_patch_choice,
+    is_ai_copilot_trap,
+)
 from ..database import get_db
 from ..dvwa import (
     fetch_all_dvwa_sources as _raw_fetch_all_dvwa_sources,
     verify_attack as _raw_verify_attack,
     verify_defense as _raw_verify_defense,
-)
-from ..lab_guides import (
-    LEARNING_TRACKS,
-    get_public_guide,
-    get_public_recall_drill,
-    grade_mystery_cwe,
-    grade_patch_choice,
-    grade_recall_drill,
-    is_ai_copilot_trap,
 )
 from ..models import Alert, Attempt, Attacker, Challenge, Defense, Defender
 from ..policy import Action, authorize
@@ -57,12 +61,15 @@ from ..services import (
 )
 from ..targets import resolve_target_adapter
 from ..tutor_engine import (
+    compute_decay_status,
     compute_mastery_profile,
     compute_tier_diffs,
     diagnose_attempt,
     diagnose_defense,
     has_located_sink,
     has_mystery_classified,
+    has_probed_challenge,
+    mark_challenge_probed,
     mark_mystery_classified,
     mark_sink_located,
     verify_sink_line,
@@ -92,16 +99,57 @@ def _run_defense(adapter, challenge, security_level_applied: str, cohort_payload
     return fn(challenge, security_level_applied, cohort_payloads=cohort_payloads)
 
 
+def _get_user_decay_state(
+    db: Session,
+    current_user: AuthenticatedUser,
+    by_module: dict[str, int],
+) -> tuple[dict[str, str], dict[str, int]]:
+    """Compute per-module memory decay status and summary counts from Postgres verification timestamps."""
+    last_verified_by_cid: dict[int, datetime.datetime] = {}
+    if current_user.role == "attacker":
+        rows = (
+            db.query(Attempt.challenge_id, func.max(Attempt.timestamp))
+            .filter(Attempt.attacker_id == current_user.id, Attempt.status == "success")
+            .group_by(Attempt.challenge_id)
+            .all()
+        )
+        for cid, ts in rows:
+            if ts is not None:
+                last_verified_by_cid[cid] = ts
+    elif current_user.role == "defender":
+        rows = (
+            db.query(Defense.challenge_id, func.max(Defense.timestamp))
+            .filter(Defense.defender_id == current_user.id, Defense.verified.is_(True))
+            .group_by(Defense.challenge_id)
+            .all()
+        )
+        for cid, ts in rows:
+            if ts is not None:
+                last_verified_by_cid[cid] = ts
+
+    now_utc = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    decay_map: dict[str, str] = {}
+    decay_counts = {"fresh": 0, "fading": 0, "review_due": 0, "unattempted": 0}
+    for tr in LEARNING_TRACKS:
+        for mod in tr["modules"]:
+            cid = by_module.get(mod)
+            status_val = compute_decay_status(last_verified_by_cid.get(cid), now=now_utc) if cid is not None else "unattempted"
+            decay_map[mod] = status_val
+            decay_counts[status_val] += 1
+    return decay_map, decay_counts
+
+
 @router.get("/api/tracks", tags=["Challenges"])
 def list_learning_tracks(
     request: Request,
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Return the 4 structured OWASP learning tracks with cohort-scoped challenges."""
+    """Return the 4 structured OWASP learning tracks with cohort-scoped challenges and spoiler-free metadata."""
     authorize(current_user, Action.TRACKS_READ, request)
     challenges = scope_challenges_for_actor(db.query(Challenge), db, current_user).order_by(Challenge.challenge_id.asc()).all()
     by_module: dict[str, ChallengeResponse] = {}
+    cid_by_module: dict[str, int] = {}
     for ch in challenges:
         adapter = resolve_target_adapter(ch.dvwa_page_ref)
         mod = adapter.resolve_module(ch.dvwa_page_ref)
@@ -110,20 +158,71 @@ def list_learning_tracks(
             if current_user.role == "attacker":
                 ch_resp.reference_payload = None
             by_module[mod] = ch_resp
+            cid_by_module[mod] = ch.challenge_id
+
+    decay_map, _ = _get_user_decay_state(db, current_user, cid_by_module)
+    courses_by_id = {c.track_id: c.model_dump() for c in get_paths_catalog().courses}
+
     result = []
     for tr in LEARNING_TRACKS:
         items = [by_module[m] for m in tr["modules"] if m in by_module]
+        course_meta = courses_by_id.get(tr["track_id"], {})
+        module_meta = {}
+        for mod in tr["modules"]:
+            guide = LAB_GUIDES.get(mod)
+            if guide:
+                module_meta[mod] = {
+                    "title": guide["title"],
+                    "summary": guide["summary"],
+                    "difficulty": guide["difficulty"],
+                    "estimated_mins": guide["estimated_mins"],
+                    "language": guide["language"],
+                    "target_engine": guide["target_engine"],
+                    "status": guide["status"],
+                    "decay_status": decay_map.get(mod, "unattempted"),
+                }
         result.append(
             {
                 "track_id": tr["track_id"],
                 "track_order": tr["track_order"],
+                "path_id": course_meta.get("path_id", "path_1_classic_web"),
                 "title": tr["title"],
                 "subtitle": tr["subtitle"],
+                "difficulty": course_meta.get("difficulty", "Easy -> Hard"),
+                "estimated_mins": course_meta.get("estimated_mins", 60),
+                "prerequisites": course_meta.get("prerequisites", []),
+                "target_engine": course_meta.get("target_engine", "dvwa"),
+                "language": course_meta.get("language", "php"),
+                "rewind_recap": course_meta.get("rewind_recap"),
                 "modules": tr["modules"],
+                "module_meta": module_meta,
                 "challenges": items,
             }
         )
     return result
+
+
+@router.get("/api/curriculum/roadmap", tags=["Challenges"])
+def get_curriculum_roadmap(
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return spoiler-free 5-path curriculum roadmap, Course 0.1 micro-labs, placement check, and decay summary."""
+    authorize(current_user, Action.TRACKS_READ, request)
+    challenges = scope_challenges_for_actor(db.query(Challenge), db, current_user).order_by(Challenge.challenge_id.asc()).all()
+    cid_by_module: dict[str, int] = {}
+    for ch in challenges:
+        adapter = resolve_target_adapter(ch.dvwa_page_ref)
+        mod = adapter.resolve_module(ch.dvwa_page_ref)
+        if mod and mod not in cid_by_module:
+            cid_by_module[mod] = ch.challenge_id
+    decay_map, decay_counts = _get_user_decay_state(db, current_user, cid_by_module)
+    catalog = get_roadmap_catalog()
+    for mod, card in catalog["module_cards"].items():
+        card["decay_status"] = decay_map.get(mod, "unattempted")
+    catalog["decay_summary"] = decay_counts
+    return catalog
 
 
 @router.get("/api/challenges", response_model=List[ChallengeResponse], tags=["Challenges"])
@@ -173,6 +272,7 @@ def get_challenge_source(
     include_debrief = True
     sink_located = True
     mystery_classified = True
+    probed = has_probed_challenge(current_user.role, current_user.id, challenge_id)
 
     if current_user.role == "attacker":
         rows = (
@@ -195,9 +295,18 @@ def get_challenge_source(
         solved_tiers = seen_tiers
         solved_any = len(solved_tiers) > 0
         include_debrief = solved_any
-        unlocked_hint_tier = 3 if solved_any else min(3, 1 + (1 if failed_count >= 1 else 0) + (1 if failed_count >= 2 else 0))
         sink_located = solved_any or has_located_sink("attacker", current_user.id, challenge_id)
         mystery_classified = solved_any or has_mystery_classified("attacker", current_user.id, challenge_id)
+        unlocked_hint_tier = (
+            3
+            if solved_any
+            else min(
+                3,
+                1
+                + (1 if (failed_count >= 1 or (sink_located and probed)) else 0)
+                + (1 if (failed_count >= 2 or (failed_count >= 1 and sink_located and probed)) else 0),
+            )
+        )
     elif current_user.role == "defender":
         def_rows = (
             db.query(Defense.verified)
@@ -210,9 +319,18 @@ def get_challenge_source(
         verified_flag = any(bool(r[0]) for r in def_rows)
         failed_count = sum(1 for (v,) in def_rows if not v)
         include_debrief = verified_flag
-        unlocked_hint_tier = 3 if verified_flag else min(3, 1 + (1 if failed_count >= 1 else 0) + (1 if failed_count >= 2 else 0))
         sink_located = verified_flag or has_located_sink("defender", current_user.id, challenge_id)
         mystery_classified = verified_flag or has_mystery_classified("defender", current_user.id, challenge_id)
+        unlocked_hint_tier = (
+            3
+            if verified_flag
+            else min(
+                3,
+                1
+                + (1 if (failed_count >= 1 or sink_located) else 0)
+                + (1 if failed_count >= 2 else 0),
+            )
+        )
 
     hide_impossible = (
         (current_user.role == "attacker" and not solved_tiers)
@@ -230,6 +348,7 @@ def get_challenge_source(
         unlocked_hint_tier=unlocked_hint_tier,
         include_debrief=include_debrief,
         mystery_mode=active_mystery,
+        role=current_user.role,
     )
 
     return ChallengeSourceResponse(
@@ -245,6 +364,9 @@ def get_challenge_source(
         track_id=guide.get("track_id", ""),
         track_title=guide.get("track_title", ""),
         track_order=int(guide.get("track_order") or 0),
+        language=guide.get("language", "php"),
+        target_engine=guide.get("target_engine", "dvwa"),
+        estimated_mins=int(guide.get("estimated_mins") or 20),
         stage_guides={} if active_mystery else guide.get("stage_guides", {}),
         incident_brief=guide.get("incident_brief", {}),
         owasp_category=guide["owasp_category"],
@@ -253,8 +375,14 @@ def get_challenge_source(
         hints=guide["hints"],
         unlocked_hint_tier=int(guide.get("unlocked_hint_tier") or 1),
         total_hint_tiers=int(guide.get("total_hint_tiers") or 3),
+        taint_pipeline=guide.get("taint_pipeline", []),
+        predict_check=guide.get("predict_check"),
+        ai_offense_note=guide.get("ai_offense_note"),
+        probed=probed,
         tier_diffs=tier_diffs,
         debrief=guide["debrief"],
+        cross_stack_fixes=guide.get("cross_stack_fixes"),
+        cross_role_debrief=guide.get("cross_role_debrief"),
         patch_quiz=guide["patch_quiz"],
         cwe_options=guide.get("cwe_options", []),
         mystery_mode=bool(mystery),
@@ -341,6 +469,7 @@ def probe_challenge(
             detail="Live DVWA target container is unreachable — cannot execute HTTP probe.",
         )
 
+    mark_challenge_probed(current_user.role, current_user.id, challenge_id)
     diagnostic = diagnose_attempt(
         module_key,
         req_level,
@@ -893,10 +1022,11 @@ def list_alerts(
 def get_learner_mastery(
     request: Request,
     module_key: Optional[str] = Query(default=None),
+    drill_id: Optional[str] = Query(default=None),
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Return derived Mastery Belt, OWASP Trust Score (0-100), track mastery, and an active-recall drill."""
+    """Return derived Mastery Belt, non-punitive Trust Score, decay counts, and unprimed 2-step recall drill."""
     authorize(current_user, Action.TRACKS_READ, request)
     challenges = scope_challenges_for_actor(db.query(Challenge), db, current_user).order_by(Challenge.challenge_id.asc()).all()
 
@@ -937,14 +1067,9 @@ def get_learner_mastery(
                 failed_submissions += 1
 
     track_progress = []
-    solved_modules: List[str] = []
     for tr in LEARNING_TRACKS:
         mods = [m for m in tr["modules"] if m in by_module]
-        completed = 0
-        for m in mods:
-            if by_module[m] in solved_ids:
-                completed += 1
-                solved_modules.append(m)
+        completed = sum(1 for m in mods if by_module[m] in solved_ids)
         track_progress.append(
             {
                 "track_id": tr["track_id"],
@@ -963,11 +1088,20 @@ def get_learner_mastery(
         failed_attempts=failed_submissions,
     )
 
-    drill_mod = (module_key or "").strip().lower()
-    if not drill_mod:
-        drill_mod = solved_modules[-1] if solved_modules else (next(iter(by_module.keys()), "sqli"))
+    decay_map, decay_counts = _get_user_decay_state(db, current_user, by_module)
+    live_modules = [m for tr in LEARNING_TRACKS for m in tr["modules"]]
+    priority = {"review_due": 0, "fading": 1, "fresh": 2, "unattempted": 3}
+    ordered_modules = sorted(
+        live_modules,
+        key=lambda m: priority.get(decay_map.get(m, "unattempted"), 3),
+    )
+
+    requested_id = (drill_id or module_key or "").strip().lower() or None
+    recall_drill = get_public_recall_drill(requested_id, queue=ordered_modules, decay_map=decay_map)
     profile["track_progress"] = track_progress
-    profile["recall_drill"] = get_public_recall_drill(drill_mod)
+    profile["decay_counts"] = decay_counts
+    profile["recall_queue"] = recall_drill["recall_queue"]
+    profile["recall_drill"] = recall_drill
     return profile
 
 
@@ -977,12 +1111,20 @@ def submit_recall_check(
     request: Request,
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
-    """Grade a 60-second active-recall Vulnerable vs Safe judgment drill."""
+    """Grade a 60-second unprimed 2-step active-recall drill (Boundary + CWE classification)."""
     authorize(current_user, Action.TRACKS_READ, request)
     check_rate_limit("recall_check_user", f"{current_user.role}:{current_user.id}", limit=20, window_seconds=60)
-    correct, cwe_label, explanation = grade_recall_drill(body.module_key, body.answer_vulnerable)
+    identifier = body.drill_id or body.module_key
+    result = evaluate_recall_drill(
+        identifier,
+        body.answer_vulnerable,
+        selected_cwe_id=body.selected_cwe_id,
+    )
     return RecallCheckResponse(
-        correct=correct,
-        cwe_label=cwe_label,
-        explanation=explanation,
+        correct=result["correct"],
+        cwe_label=result["cwe_label"],
+        explanation=result["explanation"],
+        boundary_correct=result["boundary_correct"],
+        cwe_correct=result["cwe_correct"],
+        cwe_id=result["cwe_id"],
     )

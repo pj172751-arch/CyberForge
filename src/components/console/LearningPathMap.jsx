@@ -2,102 +2,67 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  CaretDown,
+  CaretRight,
   Compass,
   Crosshair,
   Detective,
+  Flask,
   Lightning,
   ShieldCheck,
+  Sparkle,
 } from '@phosphor-icons/react';
 import { Badge, Button } from '../ui/primitives';
 import { ArchivalShutterCard } from '../ui/kinetic';
 
-const DEFAULT_TRACKS = [
-  {
-    track_id: 'track_1_injection',
-    track_order: 1,
-    title: 'Track I · Injection Mastery',
-    subtitle: 'Break string, blind boolean, and OS shell sinks across escaping and blacklist barriers.',
-    modules: ['sqli', 'sqli_blind', 'exec'],
-  },
-  {
-    track_id: 'track_2_client',
-    track_order: 2,
-    title: 'Track II · Client-Side & Browser Exploitation',
-    subtitle: 'Exploit reflected, stored, DOM, CSP, and client-side JavaScript token trust flaws.',
-    modules: ['xss_r', 'xss_s', 'xss_d', 'csp', 'javascript'],
-  },
-  {
-    track_id: 'track_3_auth',
-    track_order: 3,
-    title: 'Track III · Auth, Session & Workflow Abuse',
-    subtitle: 'Subvert weak credentials, sequential cookies, cross-site state changes, and multi-step CAPTCHAs.',
-    modules: ['brute', 'weak_id', 'csrf', 'captcha'],
-  },
-  {
-    track_id: 'track_4_server',
-    track_order: 4,
-    title: 'Track IV · Server & File Takeover',
-    subtitle: 'Traverse server include paths and defeat MIME/magic-byte file upload restrictions.',
-    modules: ['fi', 'upload'],
-  },
-];
+const UPCOMING_MODULE_TITLES = {
+  idor_bola: 'Broken Object Level Authorization (BOLA / IDOR)',
+  jwt_auth: 'JWT Signature & Algorithm Confusion',
+  mass_assign: 'Mass Assignment & Privilege Field Binding',
+  gql_introspect_idor: 'GraphQL Introspection & Resolver Authz',
+  gql_batch_auth: 'GraphQL Alias & Query Batching Abuse',
+  prompt_inject: 'Direct & Indirect Prompt Injection',
+  rag_poison: 'Vector Retrieval & RAG Context Poisoning',
+  mcp_tool_poison: 'MCP Tool Shadowing & Metadata Injection',
+  agent_excessive_agency: 'Excessive Agentic Tool Agency',
+  ai_triage_evasion: 'Adversarial Evasion in Automated Triage',
+};
 
-function inferModuleKey(pageRef) {
-  const raw = String(pageRef || '').toLowerCase();
-  const match = raw.match(
-    /(?:^|\/)(sqli_blind|sqli|xss_r|xss_s|xss_d|weak_id|upload|brute|csrf|exec|csp|javascript|captcha|fi)(?:\/|$|\?)/
-  );
-  return match ? match[1] : 'custom';
-}
-
-function getTrackTag(track) {
-  const match = String(track?.title || '').match(/Track\s+[IVX]+/i);
-  return match ? match[0].toUpperCase() : `TRACK ${track?.track_order || 1}`;
-}
-
-function getModuleContext(ch) {
-  const mod = inferModuleKey(ch?.dvwa_page_ref);
-  switch (mod) {
-    case 'sqli':
-      return 'Unparameterized user ID lookup interpolated into MariaDB SELECT query.';
-    case 'sqli_blind':
-      return 'Boolean true/false response oracle leaking database rows bit by bit.';
-    case 'exec':
-      return 'Host input concatenated directly into shell_exec ping invocation.';
-    case 'xss_r':
-      return 'Query parameter echoed unescaped inside preformatted HTML output.';
-    case 'xss_s':
-      return 'Persistent guestbook comment rendered raw to every visiting browser.';
-    case 'xss_d':
-      return 'Client-side DOM sink writing location parameters straight into options.';
-    case 'csp':
-      return 'Permissive script-src policy allowing JSONP or allowlisted bypass execution.';
-    case 'javascript':
-      return 'Client-computed MD5/ROT13 token trust enforced only in browser JS.';
-    case 'brute':
-      return 'Login form vulnerable to credential spraying without rate limiting.';
-    case 'weak_id':
-      return 'Predictable sequential or timestamp-derived dvwaSession cookie minting.';
-    case 'csrf':
-      return 'State-changing password update lacking unpredictable anti-CSRF tokens.';
-    case 'captcha':
-      return 'Two-step verification workflow trustable via hidden step parameters.';
-    case 'fi':
-      return 'Dynamic PHP include() trusting user-supplied relative filesystem paths.';
-    case 'upload':
-      return 'Multipart upload handler trusting client Content-Type or file extensions.';
-    default:
-      return `${ch?.vulnerability_type || 'Target'} handler ready for live DVWA verification.`;
+function resolveModuleKeyFromKnown(ch, sortedKnownKeys) {
+  const segments = String(ch?.dvwa_page_ref || '')
+    .toLowerCase()
+    .split(/[/?]+/)
+    .filter(Boolean);
+  for (const key of sortedKnownKeys) {
+    if (segments.includes(key)) {
+      return key;
+    }
   }
+  return 'custom';
+}
+
+function getCourseShortTag(course) {
+  const match = String(course?.title || '').match(/(?:Track\s+[IVX]+|Course\s+\d+\.\d+)/i);
+  return match ? match[0].toUpperCase() : `COURSE ${course?.track_order ?? 1}`;
+}
+
+function formatModuleLabel(modKey) {
+  if (UPCOMING_MODULE_TITLES[modKey]) return UPCOMING_MODULE_TITLES[modKey];
+  return String(modKey || '')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export default function LearningPathMap({
   role = 'attacker',
+  roadmap = null,
   tracks = [],
   challenges = [],
   summaryMap,
   stats,
   masteryProfile = null,
+  experienceLens = 'scratch',
+  onSelectLens = null,
   onSelectChallenge,
   onContinueMission,
   onOpenTour,
@@ -107,64 +72,199 @@ export default function LearningPathMap({
   onToggleMystery = null,
 }) {
   const isAttacker = role === 'attacker';
-  const [selectedTrackId, setSelectedTrackId] = useState(null);
-
-  const enrichedTracks = useMemo(() => {
-    const challengeByModule = new Map();
-    for (const ch of challenges || []) {
-      const mod = inferModuleKey(ch.dvwa_page_ref);
-      challengeByModule.set(mod, ch);
+  const [selectedCourseId, setSelectedCourseId] = useState(null);
+  const [showOtherPaths, setShowOtherPaths] = useState(false);
+  const [path0Dismissed, setPath0Dismissed] = useState(() => {
+    try {
+      return window.localStorage.getItem('cf_path0_dismissed') === '1';
+    } catch {
+      return false;
     }
+  });
 
-    const baseTracks = Array.isArray(tracks) && tracks.length > 0 ? tracks : DEFAULT_TRACKS;
-    const assignedIds = new Set();
-    const list = baseTracks.map((tr) => {
-      const items = (tr.modules || [])
-        .map((mod) => challengeByModule.get(mod))
+  const activeAccentText = isAttacker ? 'text-[#D92D20]' : 'text-[#1E40AF]';
+
+  const moduleCards = useMemo(() => {
+    const merged = { ...(roadmap?.module_cards || {}) };
+    for (const tr of tracks || []) {
+      if (tr?.module_meta) {
+        for (const [k, v] of Object.entries(tr.module_meta)) {
+          merged[k] = { ...(merged[k] || {}), ...v, module_key: k };
+        }
+      }
+    }
+    return merged;
+  }, [roadmap, tracks]);
+
+  const sortedKnownKeys = useMemo(
+    () => Object.keys(moduleCards).sort((a, b) => b.length - a.length),
+    [moduleCards]
+  );
+
+  const challengeByModule = useMemo(() => {
+    const map = new Map();
+    for (const ch of challenges || []) {
+      const mod = resolveModuleKeyFromKnown(ch, sortedKnownKeys);
+      if (mod !== 'custom' && !map.has(mod)) {
+        map.set(mod, ch);
+      }
+    }
+    return map;
+  }, [challenges, sortedKnownKeys]);
+
+  const coursesById = useMemo(() => {
+    const map = new Map();
+    const apiCourses = Array.isArray(roadmap?.courses) ? roadmap.courses : [];
+    const tracksById = new Map((tracks || []).map((t) => [t.track_id, t]));
+
+    for (const c of apiCourses) {
+      const trackMatch = tracksById.get(c.track_id);
+      const items = (c.modules || [])
+        .map((m) => challengeByModule.get(m))
         .filter(Boolean);
-      items.forEach((ch) => assignedIds.add(ch.challenge_id));
-      return { ...tr, items };
-    });
-
-    const unassigned = (challenges || []).filter((ch) => !assignedIds.has(ch.challenge_id));
-    if (unassigned.length > 0) {
-      list.push({
-        track_id: 'track_custom',
-        track_order: 99,
-        title: 'Custom Range Scenarios',
-        subtitle: 'Additional instructor-authored challenges configured in PostgreSQL.',
-        modules: [],
-        items: unassigned,
+      map.set(c.track_id, {
+        ...c,
+        module_meta: trackMatch?.module_meta || {},
+        items,
       });
     }
 
-    return list.filter((tr) => tr.items.length > 0);
-  }, [tracks, challenges]);
-
-  const activeTrack = useMemo(() => {
-    if (enrichedTracks.length === 0) return null;
-    if (selectedTrackId) {
-      const matched = enrichedTracks.find((tr) => tr.track_id === selectedTrackId);
-      if (matched) return matched;
+    for (const tr of tracks || []) {
+      if (!map.has(tr.track_id)) {
+        const items = (tr.modules || [])
+          .map((m) => challengeByModule.get(m))
+          .filter(Boolean);
+        map.set(tr.track_id, {
+          ...tr,
+          status: 'live',
+          path_id: tr.path_id || 'path_1_classic_web',
+          items,
+        });
+      }
     }
-    const firstIncomplete = enrichedTracks.find((tr) =>
-      tr.items.some((ch) => {
-        const sum = summaryMap?.get(ch.challenge_id);
-        return isAttacker ? !sum?.solved : !sum?.verified;
-      })
-    );
-    return firstIncomplete || enrichedTracks[0];
-  }, [enrichedTracks, selectedTrackId, summaryMap, isAttacker]);
+
+    const assignedIds = new Set();
+    for (const course of map.values()) {
+      if (course.path_id === 'path_1_classic_web') {
+        for (const ch of course.items || []) {
+          assignedIds.add(ch.challenge_id);
+        }
+      }
+    }
+    const unassigned = (challenges || []).filter((ch) => !assignedIds.has(ch.challenge_id));
+    if (unassigned.length > 0) {
+      map.set('track_custom', {
+        track_id: 'track_custom',
+        track_order: 99,
+        path_id: 'path_1_classic_web',
+        title: 'Custom Range Scenarios',
+        subtitle: 'Additional instructor-authored targets configured in PostgreSQL.',
+        difficulty: 'Custom',
+        estimated_mins: unassigned.length * 15,
+        target_engine: 'dvwa',
+        language: 'php',
+        status: 'live',
+        modules: [],
+        module_meta: {},
+        items: unassigned,
+      });
+    }
+    return map;
+  }, [roadmap, tracks, challenges, challengeByModule]);
+
+  const allPaths = useMemo(() => {
+    if (Array.isArray(roadmap?.paths) && roadmap.paths.length > 0) {
+      return roadmap.paths.map((p) => {
+        const courseObjs = (p.courses || [])
+          .map((cid) => coursesById.get(cid))
+          .filter(Boolean);
+        if (p.path_id === 'path_1_classic_web' && coursesById.has('track_custom')) {
+          courseObjs.push(coursesById.get('track_custom'));
+        }
+        return { ...p, courseObjs };
+      });
+    }
+    const fallbackCourses = Array.from(coursesById.values()).filter((c) => c.items?.length > 0);
+    if (fallbackCourses.length === 0) return [];
+    return [
+      {
+        path_id: 'path_1_classic_web',
+        path_order: 1,
+        belt_label: 'Core Practitioner',
+        title: 'Path 1 · Classic Web Exploitation & Hardening',
+        subtitle: 'All live DVWA attack and defense tracks.',
+        status: 'live',
+        courseObjs: fallbackCourses,
+      },
+    ];
+  }, [roadmap, coursesById]);
+
+  const experienceLenses = useMemo(
+    () => (Array.isArray(roadmap?.experience_lenses) ? roadmap.experience_lenses : []),
+    [roadmap]
+  );
+
+  const activeLensObj = useMemo(
+    () =>
+      experienceLenses.find((l) => l.id === experienceLens) ||
+      experienceLenses[0] ||
+      null,
+    [experienceLenses, experienceLens]
+  );
+
+  const { spotlightPaths, otherPaths } = useMemo(() => {
+    const spotlightSet = new Set(activeLensObj?.spotlight_paths || []);
+    if (spotlightSet.size === 0) {
+      return { spotlightPaths: allPaths, otherPaths: [] };
+    }
+    const primary = allPaths.filter((p) => spotlightSet.has(p.path_id));
+    const secondary = allPaths.filter((p) => !spotlightSet.has(p.path_id));
+    return {
+      spotlightPaths: primary.length > 0 ? primary : allPaths,
+      otherPaths: primary.length > 0 ? secondary : [],
+    };
+  }, [allPaths, activeLensObj]);
 
   const totalModules = challenges.length;
   const completedModules = isAttacker ? stats?.solved || 0 : stats?.verified || 0;
   const progressPct = totalModules > 0 ? Math.round((completedModules / totalModules) * 100) : 0;
 
+  const decaySummary = masteryProfile?.decay_counts || roadmap?.decay_summary || {};
+  const reviewDueOrFadingCount =
+    Number(decaySummary.review_due || 0) + Number(decaySummary.fading || 0);
+
+  const activeCourse = useMemo(() => {
+    if (selectedCourseId && coursesById.has(selectedCourseId)) {
+      return coursesById.get(selectedCourseId);
+    }
+    const visibleCourses = spotlightPaths.flatMap((p) => p.courseObjs || []);
+    if (completedModules === 0 && !path0Dismissed && coursesById.has('course_0_foundations')) {
+      return coursesById.get('course_0_foundations');
+    }
+    const firstIncompleteLive = visibleCourses.find(
+      (c) =>
+        c.status === 'live' &&
+        (c.items || []).some((ch) => {
+          const sum = summaryMap?.get(ch.challenge_id);
+          return isAttacker ? !sum?.solved : !sum?.verified;
+        })
+    );
+    if (firstIncompleteLive) return firstIncompleteLive;
+    const firstLive = visibleCourses.find((c) => c.status === 'live' && c.items?.length > 0);
+    return firstLive || visibleCourses[0] || Array.from(coursesById.values())[0] || null;
+  }, [selectedCourseId, coursesById, spotlightPaths, completedModules, path0Dismissed, summaryMap, isAttacker]);
+
+  const activePath = useMemo(
+    () => allPaths.find((p) => p.path_id === activeCourse?.path_id) || allPaths[0] || null,
+    [allPaths, activeCourse]
+  );
+
   const challengeIndexMap = useMemo(() => {
     const map = new Map();
     let idx = 1;
-    for (const tr of enrichedTracks) {
-      for (const ch of tr.items) {
+    for (const course of coursesById.values()) {
+      if (course.path_id !== 'path_1_classic_web') continue;
+      for (const ch of course.items || []) {
         if (!map.has(ch.challenge_id)) {
           map.set(ch.challenge_id, String(idx).padStart(2, '0'));
           idx += 1;
@@ -172,31 +272,136 @@ export default function LearningPathMap({
       }
     }
     return map;
-  }, [enrichedTracks]);
+  }, [coursesById]);
 
-  const activeTrackSolved = activeTrack
-    ? activeTrack.items.filter((ch) => {
-        const sum = summaryMap?.get(ch.challenge_id);
-        return isAttacker ? Boolean(sum?.solved) : Boolean(sum?.verified);
-      }).length
-    : 0;
+  function dismissPath0() {
+    setPath0Dismissed(true);
+    try {
+      window.localStorage.setItem('cf_path0_dismissed', '1');
+    } catch {
+      // Ignore storage failures
+    }
+    const track1 = coursesById.get('track_1_injection');
+    if (track1) setSelectedCourseId(track1.track_id);
+  }
 
-  const activeAccentText = isAttacker ? 'text-[#D92D20]' : 'text-[#1E40AF]';
+  function renderCourseRow(course) {
+    const isSelected = activeCourse?.track_id === course.track_id;
+    const isFoundations = course.track_id === 'course_0_foundations';
+    const isUpcoming = course.status === 'upcoming_m3a' || course.status === 'upcoming_m3b';
+    const isCapstone = course.path_id === 'path_4_capstones';
+    const items = course.items || [];
+    const solvedCount = items.filter((ch) => {
+      const sum = summaryMap?.get(ch.challenge_id);
+      return isAttacker ? Boolean(sum?.solved) : Boolean(sum?.verified);
+    }).length;
+    const fadingCount = (course.modules || []).filter((m) => {
+      const d = moduleCards[m]?.decay_status || course.module_meta?.[m]?.decay_status;
+      return d === 'review_due' || d === 'fading';
+    }).length;
+
+    return (
+      <button
+        key={course.track_id}
+        type="button"
+        onClick={() => setSelectedCourseId(course.track_id)}
+        aria-current={isSelected ? 'true' : undefined}
+        className={[
+          'w-full text-left px-4 py-3 transition-colors flex flex-col gap-1.5 border-l-2',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111317]',
+          isSelected
+            ? isAttacker
+              ? 'bg-[#EAE4D7]/80 border-l-[#D92D20]'
+              : 'bg-[#EAE4D7]/80 border-l-[#1E40AF]'
+            : 'bg-[#FAF8F3] border-l-transparent hover:bg-[#EAE4D7]/45',
+        ].join(' ')}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <span className="text-[14px] font-bold text-[#111317] leading-snug">
+            {course.title}
+          </span>
+          {isUpcoming ? (
+            <Badge variant="neutral" className="shrink-0">
+              {course.status === 'upcoming_m3a' ? 'M3A' : 'M3B'}
+            </Badge>
+          ) : isFoundations ? (
+            <Badge variant="cobalt" className="shrink-0">
+              4 Labs
+            </Badge>
+          ) : isCapstone ? (
+            <Badge variant="amber" className="shrink-0">
+              Blind
+            </Badge>
+          ) : (
+            <span
+              className={[
+                'font-mono text-xs font-bold tabular-nums shrink-0',
+                isSelected ? activeAccentText : 'text-[#111317]',
+              ].join(' ')}
+            >
+              {solvedCount}/{items.length}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#4B5260]">
+          <span className="truncate">
+            ~{course.estimated_mins || 30}m · {course.difficulty}
+          </span>
+          {fadingCount > 0 && (
+            <span className="text-[#92400E] font-semibold shrink-0">
+              {fadingCount} fading
+            </span>
+          )}
+        </div>
+      </button>
+    );
+  }
+
+  function renderPathBlock(pathItem) {
+    return (
+      <div key={pathItem.path_id} className="border-b border-[#111317]/12 last:border-b-0">
+        <div className="px-4 py-2.5 bg-[#EAE4D7]/45 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-mono uppercase tracking-wider font-semibold text-[#4B5260] truncate">
+              {pathItem.belt_label}
+            </div>
+            <div className="text-[13px] font-bold text-[#111317] truncate">
+              {pathItem.title}
+            </div>
+          </div>
+          {pathItem.status === 'upcoming_m3a' && <Badge variant="neutral">M3A</Badge>}
+          {pathItem.status === 'upcoming_m3b' && <Badge variant="neutral">M3B</Badge>}
+        </div>
+        <div className="divide-y divide-[#111317]/10">
+          {(pathItem.courseObjs || []).map(renderCourseRow)}
+        </div>
+      </div>
+    );
+  }
+
+  const showPath0Primary = completedModules === 0 && !path0Dismissed;
+  const foundationsLabs = Array.isArray(roadmap?.foundations?.labs)
+    ? roadmap.foundations.labs
+    : [];
 
   return (
-    <div className="lg:h-full lg:min-h-0 flex flex-col gap-3.5 min-w-0 max-w-full">
-      {/* Compact Swiss Editorial Header Strip */}
-      <section className="shrink-0 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 px-4 sm:px-5 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 min-w-0 max-w-full">
-        <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-3 flex-wrap">
+    <div className="lg:h-full lg:min-h-0 flex flex-col gap-4 min-w-0 max-w-full">
+      {/* Clean 2-Zone Editorial Header */}
+      <section className="shrink-0 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 px-5 py-4 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 min-w-0 max-w-full">
+        {/* Left Zone: Title + Compact Progress + 3-Lens Experience Selector */}
+        <div className="space-y-2.5 min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#111317] leading-tight">
-              OWASP{' '}
-              <span className={`font-editorial italic font-normal text-[28px] sm:text-[31px] leading-none ${activeAccentText}`}>
-                Curriculum Atlas
+              OWASP &amp; Modern AppSec{' '}
+              <span
+                className={`font-editorial italic font-normal text-[28px] sm:text-[30px] leading-none ${activeAccentText}`}
+              >
+                Curriculum Roadmap
               </span>
             </h1>
             <Badge variant="ink" className="font-mono tabular-nums">
-              {completedModules}/{totalModules} Modules ({progressPct}%)
+              {completedModules}/{totalModules} ({progressPct}%)
             </Badge>
             {masteryProfile && (
               <Badge variant={isAttacker ? 'red' : 'cobalt'} className="font-mono tabular-nums">
@@ -204,222 +409,494 @@ export default function LearningPathMap({
               </Badge>
             )}
           </div>
-          <p className="text-[14px] text-[#4B5260] text-pretty">
-            {isAttacker
-              ? 'Select an OWASP track and hover any module card to inspect sink telemetry or trigger a lab jump.'
-              : 'Select an OWASP track and hover any module card to inspect PHP sink readiness and verify hardening.'}
-          </p>
+
+          {experienceLenses.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3">
+              <div
+                role="radiogroup"
+                aria-label="Experience lens"
+                className="inline-flex flex-wrap items-center p-1 rounded-md bg-[#EAE4D7] border border-[#111317]/15 gap-1"
+              >
+                {experienceLenses.map((lens) => {
+                  const active = (activeLensObj?.id || 'scratch') === lens.id;
+                  return (
+                    <button
+                      key={lens.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onSelectLens?.(lens.id)}
+                      className={[
+                        'px-3 py-1 rounded text-xs font-semibold transition-colors',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
+                        active
+                          ? 'bg-[#111317] text-[#FAF8F3]'
+                          : 'text-[#1C1F26] hover:bg-[#FAF8F3]/70',
+                      ].join(' ')}
+                    >
+                      {lens.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {activeLensObj?.headline && (
+                <span className="text-[13px] text-[#4B5260]">{activeLensObj.headline}</span>
+              )}
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
-          {typeof onOpenDojo === 'function' && (
-            <Button type="button" variant="secondary" size="sm" onClick={onOpenDojo}>
-              <BookOpen className="w-4 h-4 text-[#4B5260]" weight="regular" />
-              <span>Module 00 Dojo</span>
-            </Button>
-          )}
-          {typeof onOpenRecall === 'function' && (
-            <Button type="button" variant="secondary" size="sm" onClick={onOpenRecall}>
-              <Lightning className="w-4 h-4 text-[#B45309]" weight="bold" />
-              <span>60s Recall</span>
-            </Button>
-          )}
-          {typeof onToggleMystery === 'function' && (
+        {/* Right Zone: 1 State-Driven Primary CTA + Quiet Separated Secondary Controls */}
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          {showPath0Primary && typeof onOpenDojo === 'function' ? (
             <Button
               type="button"
-              variant={mysteryMode ? 'primary' : 'secondary'}
+              variant={isAttacker ? 'attacker' : 'defender'}
               size="sm"
-              onClick={onToggleMystery}
-              title="Mask vulnerability category and classify the unknown target by CWE"
+              onClick={() => onOpenDojo('labs')}
             >
-              <Detective className="w-4 h-4" weight={mysteryMode ? 'fill' : 'regular'} />
-              <span>{mysteryMode ? 'Mystery: ON' : 'Mystery Mode'}</span>
+              <BookOpen className="w-4 h-4" weight="bold" />
+              <span>Start Path 0 Foundations</span>
+              <ArrowRight className="w-4 h-4" weight="bold" />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant={isAttacker ? 'attacker' : 'defender'}
+              size="sm"
+              onClick={onContinueMission}
+            >
+              {isAttacker ? (
+                <Crosshair className="w-4 h-4" weight="bold" />
+              ) : (
+                <ShieldCheck className="w-4 h-4" weight="bold" />
+              )}
+              <span>Resume Next Lab</span>
+              <ArrowRight className="w-4 h-4" weight="bold" />
             </Button>
           )}
-          {typeof onOpenTour === 'function' && (
-            <Button type="button" variant="secondary" size="sm" onClick={onOpenTour}>
-              <Compass className="w-4 h-4 text-[#4B5260]" weight="regular" />
-              <span>3D Hub</span>
-            </Button>
+
+          {typeof onOpenRecall === 'function' && reviewDueOrFadingCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenRecall(null)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md bg-[#B45309]/12 border border-[#B45309]/40 text-xs font-semibold text-[#92400E] hover:bg-[#B45309]/20 transition-colors"
+            >
+              <Lightning className="w-3.5 h-3.5 text-[#B45309]" weight="bold" />
+              <span>{reviewDueOrFadingCount} Skills Fading · 60s Refresh</span>
+            </button>
           )}
-          <Button
-            type="button"
-            variant={isAttacker ? 'attacker' : 'defender'}
-            size="sm"
-            onClick={onContinueMission}
-          >
-            {isAttacker ? (
-              <Crosshair className="w-4 h-4" weight="bold" />
-            ) : (
-              <ShieldCheck className="w-4 h-4" weight="bold" />
+
+          <span aria-hidden="true" className="hidden sm:block h-5 w-px bg-[#111317]/15" />
+
+          <div className="flex items-center gap-1 flex-wrap">
+            {typeof onOpenRecall === 'function' && reviewDueOrFadingCount === 0 && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => onOpenRecall(null)}>
+                <Lightning className="w-4 h-4 text-[#B45309]" weight="bold" />
+                <span>60s Recall</span>
+              </Button>
             )}
-            <span>Engage Next Target</span>
-            <ArrowRight className="w-4 h-4" weight="bold" />
-          </Button>
+            {typeof onOpenDojo === 'function' && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onOpenDojo('placement')}
+              >
+                <Compass className="w-4 h-4 text-[#4B5260]" weight="regular" />
+                <span>2-Min Placement</span>
+              </Button>
+            )}
+            {typeof onToggleMystery === 'function' && (
+              <Button
+                type="button"
+                variant={mysteryMode ? 'primary' : 'ghost'}
+                size="sm"
+                onClick={onToggleMystery}
+                title="Mask vulnerability category and classify the unknown target by CWE"
+              >
+                <Detective className="w-4 h-4" weight={mysteryMode ? 'fill' : 'regular'} />
+                <span>{mysteryMode ? 'Mystery: ON' : 'Mystery'}</span>
+              </Button>
+            )}
+            {typeof onOpenTour === 'function' && (
+              <Button type="button" variant="ghost" size="sm" onClick={onOpenTour}>
+                <span>3D Hub</span>
+              </Button>
+            )}
+          </div>
         </div>
       </section>
 
-      {/* Single-Frame Two-Column Interactive Track Atlas */}
+      {/* Single-Frame Two-Column Curriculum Atlas */}
       <div className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
-        {/* Left: Archival Foil Track Selector */}
+        {/* Left Rail: 2-Level Paths -> Courses Navigation */}
         <aside
-          aria-label="OWASP curriculum tracks"
+          aria-label="Curriculum paths and courses"
           className="lg:col-span-4 min-w-0 max-w-full bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden"
         >
           <div className="px-4 py-3 border-b border-[#111317]/15 bg-[#EAE4D7]/55 flex items-center justify-between gap-2 shrink-0">
-            <h2 className="text-[15px] font-bold text-[#111317]">OWASP Tracks</h2>
+            <h2 className="text-[15px] font-bold text-[#111317]">Learning Paths</h2>
             <span className="text-xs font-mono font-semibold text-[#4B5260] tabular-nums">
-              {enrichedTracks.length} Tracks
+              {allPaths.length} Paths
             </span>
           </div>
 
-          <div className="flex-1 lg:min-h-0 overflow-y-auto divide-y divide-[#111317]/12">
-            {enrichedTracks.map((track) => {
-              const isSelected = activeTrack?.track_id === track.track_id;
-              const trackSolved = track.items.filter((ch) => {
-                const sum = summaryMap?.get(ch.challenge_id);
-                return isAttacker ? Boolean(sum?.solved) : Boolean(sum?.verified);
-              }).length;
-              const trackPct =
-                track.items.length > 0 ? Math.round((trackSolved / track.items.length) * 100) : 0;
+          <div className="flex-1 lg:min-h-0 overflow-y-auto">
+            {spotlightPaths.map(renderPathBlock)}
 
-              return (
+            {otherPaths.length > 0 && (
+              <div className="border-t border-[#111317]/15">
                 <button
-                  key={track.track_id}
                   type="button"
-                  onClick={() => setSelectedTrackId(track.track_id)}
-                  aria-current={isSelected ? 'true' : undefined}
-                  className={[
-                    'w-full text-left px-4 py-3.5 transition-colors flex flex-col gap-2 border-b-2',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111317]',
-                    isSelected
-                      ? isAttacker
-                        ? 'bg-[#EAE4D7]/70 border-b-[#D92D20]'
-                        : 'bg-[#EAE4D7]/70 border-b-[#1E40AF]'
-                      : 'bg-[#FAF8F3] border-b-transparent hover:bg-[#EAE4D7]/40',
-                  ].join(' ')}
+                  onClick={() => setShowOtherPaths((v) => !v)}
+                  className="w-full px-4 py-3 bg-[#F3EFE6] hover:bg-[#EAE4D7]/70 flex items-center justify-between gap-2 text-xs font-mono font-semibold text-[#4B5260] transition-colors"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <div className="text-[15px] font-bold text-[#111317] leading-snug">
-                        {track.title}
-                      </div>
-                      <p className="text-[13px] text-[#4B5260] leading-snug line-clamp-2">
-                        {track.subtitle}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div
-                        className={[
-                          'font-display text-[32px] font-extrabold leading-none tabular-nums',
-                          isSelected
-                            ? activeAccentText
-                            : 'text-[#111317]',
-                        ].join(' ')}
-                      >
-                        {trackSolved}/{track.items.length}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="h-1.5 w-full rounded-full bg-[#111317]/12 overflow-hidden">
-                    <div
-                      className={[
-                        'h-full transition-all duration-300',
-                        isAttacker ? 'bg-[#D92D20]' : 'bg-[#1E40AF]',
-                      ].join(' ')}
-                      style={{ width: `${trackPct}%` }}
-                    />
-                  </div>
+                  <span>
+                    Upcoming &amp; Additional Paths ({otherPaths.length})
+                  </span>
+                  {showOtherPaths ? (
+                    <CaretDown className="w-4 h-4" weight="bold" />
+                  ) : (
+                    <CaretRight className="w-4 h-4" weight="bold" />
+                  )}
                 </button>
-              );
-            })}
+                {showOtherPaths && otherPaths.map(renderPathBlock)}
+              </div>
+            )}
           </div>
         </aside>
 
-        {/* Right: Active Track 2-Column Archival Shutter Grid */}
+        {/* Right Stage: Path 0 Overview | Live Modules | M3A/M3B Syllabus | Capstone */}
         <section
-          aria-label={activeTrack ? activeTrack.title : 'Track modules'}
+          aria-label={activeCourse ? activeCourse.title : 'Curriculum stage'}
           className="lg:col-span-8 min-w-0 max-w-full bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden relative"
         >
-          {!activeTrack ? (
+          {!activeCourse ? (
             <div className="flex-1 flex items-center justify-center p-8 text-[15px] text-[#4B5260]">
-              Loading live DVWA curriculum modules...
+              Loading live curriculum roadmap...
             </div>
           ) : (
             <>
-              {/* Swiss Editorial Risograph press watermark */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none select-none absolute inset-x-0 bottom-3 px-6 flex items-end justify-between gap-4 border-t border-[#111317]/[0.08] pt-2 overflow-hidden"
-              >
-                <span className="font-display font-extrabold uppercase text-[72px] xl:text-[80px] leading-none tracking-[-0.02em] text-[#111317]/[0.18] whitespace-nowrap">
-                  {getTrackTag(activeTrack)}
-                </span>
-                <span
-                  className={[
-                    'font-editorial italic text-[56px] xl:text-[66px] leading-none whitespace-nowrap',
-                    isAttacker ? 'text-[#D92D20]/[0.26]' : 'text-[#1E40AF]/[0.24]',
-                  ].join(' ')}
-                >
-                  {isAttacker ? 'Offensive Matrix' : 'Perimeter Shield'}
-                </span>
-              </div>
-
-              <div className="relative z-10 px-5 py-3.5 border-b border-[#111317]/15 bg-[#EAE4D7]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
-                <div className="min-w-0">
-                  <h2 className="text-xl font-bold text-[#111317] leading-tight truncate">
-                    {activeTrack.title}
+              <div className="px-5 py-4 border-b border-[#111317]/15 bg-[#EAE4D7]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-mono uppercase tracking-wider font-semibold text-[#4B5260]">
+                      {activePath?.belt_label || getCourseShortTag(activeCourse)}
+                    </span>
+                    <span aria-hidden="true" className="text-[#4B5260]">
+                      ·
+                    </span>
+                    <span className="text-xs font-mono text-[#4B5260]">
+                      ~{activeCourse.estimated_mins || 30}m ·{' '}
+                      {(activeCourse.language || 'php').toUpperCase()}
+                    </span>
+                  </div>
+                  <h2 className="text-xl font-bold text-[#111317] leading-tight">
+                    {activeCourse.title}
                   </h2>
-                  <p className="text-[14px] text-[#4B5260] mt-0.5 truncate">
-                    {activeTrack.subtitle}
+                  <p className="text-[14px] text-[#4B5260] text-pretty">
+                    {activeCourse.subtitle}
                   </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Badge variant={activeTrackSolved === activeTrack.items.length ? 'green' : 'neutral'}>
-                    {activeTrackSolved} / {activeTrack.items.length}{' '}
-                    {isAttacker ? 'Solved' : 'Verified'}
+
+                {activeCourse.status === 'live' && activeCourse.items?.length > 0 && (
+                  <Badge variant="neutral" className="shrink-0 font-mono tabular-nums">
+                    {
+                      activeCourse.items.filter((ch) => {
+                        const sum = summaryMap?.get(ch.challenge_id);
+                        return isAttacker ? Boolean(sum?.solved) : Boolean(sum?.verified);
+                      }).length
+                    }{' '}
+                    / {activeCourse.items.length} {isAttacker ? 'Solved' : 'Verified'}
                   </Badge>
-                </div>
+                )}
               </div>
 
-              <div className="relative z-10 flex-1 lg:min-h-0 overflow-y-auto p-4 pb-20 grid grid-cols-1 md:grid-cols-2 gap-3 content-start">
-                {activeTrack.items.map((ch) => {
-                  const summary = summaryMap?.get(ch.challenge_id);
-                  const isDone = isAttacker ? Boolean(summary?.solved) : Boolean(summary?.verified);
-                  const solvedTiers = summary?.solvedTiers || new Set();
-                  const latestLevel = summary?.latest?.security_level_applied;
-                  const idxNum = challengeIndexMap.get(ch.challenge_id) || '01';
-                  const displayChallenge =
-                    mysteryMode && !isDone
-                      ? {
-                          ...ch,
-                          title: `Mystery Target #${idxNum}`,
-                          vulnerability_type: 'Unknown CWE',
-                          dvwa_page_ref: '/target/handler/',
-                        }
-                      : ch;
+              <div className="flex-1 lg:min-h-0 overflow-y-auto p-5 space-y-5">
+                {/* Path 0: Interactive Foundations Micro-Labs */}
+                {activeCourse.track_id === 'course_0_foundations' ? (
+                  <div className="space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15">
+                      <div className="space-y-1">
+                        <div className="text-[15px] font-bold text-[#111317]">
+                          Zero-Setup Interactive Foundations
+                        </div>
+                        <p className="text-[13.5px] text-[#4B5260]">
+                          Practice reading HTTP wires, taint pipelines, blocklist collapses, and
+                          tier diffs directly in your browser.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {typeof onOpenDojo === 'function' && (
+                          <>
+                            <Button
+                              type="button"
+                              variant={isAttacker ? 'attacker' : 'defender'}
+                              size="sm"
+                              onClick={() => onOpenDojo('labs')}
+                            >
+                              <Flask className="w-4 h-4" weight="bold" />
+                              <span>Launch Micro-Labs</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => onOpenDojo('placement')}
+                            >
+                              <span>2-Min Placement</span>
+                            </Button>
+                          </>
+                        )}
+                        {completedModules === 0 && !path0Dismissed && (
+                          <Button type="button" variant="ghost" size="sm" onClick={dismissPath0}>
+                            Skip to Track I
+                          </Button>
+                        )}
+                      </div>
+                    </div>
 
-                  return (
-                    <ArchivalShutterCard
-                      key={ch.challenge_id}
-                      indexNum={idxNum}
-                      challenge={displayChallenge}
-                      role={role}
-                      trackTag={mysteryMode && !isDone ? 'MYSTERY' : getTrackTag(activeTrack)}
-                      contextText={
-                        mysteryMode && !isDone
-                          ? 'Inspect blind PHP source and probe responses inside Lab Studio to diagnose this vulnerability.'
-                          : getModuleContext(ch)
-                      }
-                      isDone={isDone}
-                      isInProgress={!isDone && (summary?.count || 0) > 0}
-                      solvedTiers={solvedTiers}
-                      latestLevel={latestLevel}
-                      onLaunch={(item) => onSelectChallenge?.(item)}
-                    />
-                  );
-                })}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {foundationsLabs.map((lab) => (
+                        <button
+                          key={lab.id}
+                          type="button"
+                          onClick={() => onOpenDojo?.('labs', lab.id)}
+                          className="p-4 sm:p-5 rounded-xl bg-[#FAF8F3] border border-[#111317]/15 hover:border-[#111317]/35 text-left transition-colors flex flex-col justify-between gap-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-bold text-[#4B5260]">
+                              {lab.id}
+                            </span>
+                            <Badge variant="amber">{lab.badge}</Badge>
+                          </div>
+                          <div className="space-y-1">
+                            <h3 className="text-[15.5px] font-bold text-[#111317]">{lab.title}</h3>
+                            <p className="text-[13.5px] text-[#4B5260] leading-snug">
+                              {lab.summary}
+                            </p>
+                          </div>
+                          <div className="pt-2 border-t border-[#111317]/12 flex items-center justify-between text-xs font-mono text-[#4B5260]">
+                            <span>~{lab.estimated_mins}m · Interactive</span>
+                            <span className={`font-semibold ${activeAccentText}`}>Open Lab &rarr;</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : activeCourse.status === 'upcoming_m3a' ||
+                  activeCourse.status === 'upcoming_m3b' ? (
+                  /* Path 2 & Path 3: Honest Archival Syllabus Preview */
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="cobalt">
+                            {activeCourse.status === 'upcoming_m3a'
+                              ? 'Scheduled · Milestone 3A'
+                              : 'Scheduled · Milestone 3B'}
+                          </Badge>
+                          <span className="text-xs font-mono text-[#4B5260]">
+                            Engine: {activeCourse.target_engine}
+                          </span>
+                        </div>
+                        <p className="text-[13.5px] text-[#1C1F26] leading-relaxed">
+                          Interactive target containers for this path are slated for the next
+                          curriculum expansion. Preview the module syllabus below.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {(activeCourse.modules || []).map((modKey, idx) => (
+                        <div
+                          key={modKey}
+                          className="p-4 sm:p-5 rounded-xl bg-[#F3EFE6]/70 border border-[#111317]/15 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-bold text-[#4B5260]">
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <Badge variant="neutral">
+                              {activeCourse.status === 'upcoming_m3a' ? 'M3A Planned' : 'M3B Planned'}
+                            </Badge>
+                          </div>
+                          <h3 className="text-[15.5px] font-bold text-[#111317] leading-snug">
+                            {formatModuleLabel(modKey)}
+                          </h3>
+                          <div className="pt-2 border-t border-[#111317]/10 text-xs font-mono text-[#4B5260]">
+                            {activeCourse.language} · {activeCourse.difficulty}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : activeCourse.path_id === 'path_4_capstones' ? (
+                  /* Path 4: Mystery Blind Assessment Capstone */
+                  <div className="space-y-5">
+                    <div className="p-5 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Detective className="w-5 h-5 text-[#B45309]" weight="fill" />
+                          <h3 className="text-[16px] font-bold text-[#111317]">
+                            Unguided Blind Classification Capstone
+                          </h3>
+                        </div>
+                        <Badge variant="amber">No Category Spoilers</Badge>
+                      </div>
+                      <p className="text-[14px] text-[#1C1F26] leading-relaxed">
+                        Mystery Capstone strips vulnerability titles, OWASP categories, and taint
+                        primers. Trace raw PHP handlers, probe HTTP wire behavior, classify the CWE
+                        from source evidence, and unlock cross-stack remediation transfer.
+                      </p>
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        {activeCourse.items?.[0] && (
+                          <Button
+                            type="button"
+                            variant={isAttacker ? 'attacker' : 'defender'}
+                            size="sm"
+                            onClick={() => {
+                              if (!mysteryMode && typeof onToggleMystery === 'function') {
+                                onToggleMystery();
+                              }
+                              onSelectChallenge?.(activeCourse.items[0]);
+                            }}
+                          >
+                            <Sparkle className="w-4 h-4" weight="bold" />
+                            <span>Launch Blind Capstone</span>
+                            <ArrowRight className="w-4 h-4" weight="bold" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {(activeCourse.items || []).map((ch, idx) => {
+                        const modKey = resolveModuleKeyFromKnown(ch, sortedKnownKeys);
+                        const meta = moduleCards[modKey] || {};
+                        const summary = summaryMap?.get(ch.challenge_id);
+                        const isDone = isAttacker ? Boolean(summary?.solved) : Boolean(summary?.verified);
+                        const idxNum = String(idx + 1).padStart(2, '0');
+                        const maskedChallenge = !isDone
+                          ? {
+                              ...ch,
+                              title: `Capstone Target #${idxNum}`,
+                              vulnerability_type: 'Unknown CWE',
+                              dvwa_page_ref: '/target/handler/',
+                            }
+                          : ch;
+                        return (
+                          <ArchivalShutterCard
+                            key={ch.challenge_id}
+                            indexNum={idxNum}
+                            challenge={maskedChallenge}
+                            role={role}
+                            trackTag="CAPSTONE"
+                            contextText={
+                              isDone
+                                ? meta.summary || ch.vulnerability_type
+                                : 'Inspect blind PHP source and HTTP wire responses inside Lab Studio to diagnose this CWE.'
+                            }
+                            estimatedMins={meta.estimated_mins}
+                            language={meta.language}
+                            decayStatus={meta.decay_status}
+                            isDone={isDone}
+                            isInProgress={!isDone && (summary?.count || 0) > 0}
+                            solvedTiers={summary?.solvedTiers}
+                            latestLevel={summary?.latest?.security_level_applied}
+                            onLaunch={() => {
+                              if (!mysteryMode && typeof onToggleMystery === 'function') {
+                                onToggleMystery();
+                              }
+                              onSelectChallenge?.(ch);
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  /* Path 1 Live Course Grid + Course Topic Rewind Strip */
+                  <div className="space-y-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {(activeCourse.items || []).map((ch) => {
+                        const modKey = resolveModuleKeyFromKnown(ch, sortedKnownKeys);
+                        const meta =
+                          activeCourse.module_meta?.[modKey] || moduleCards[modKey] || {};
+                        const summary = summaryMap?.get(ch.challenge_id);
+                        const isDone = isAttacker ? Boolean(summary?.solved) : Boolean(summary?.verified);
+                        const idxNum = challengeIndexMap.get(ch.challenge_id) || '01';
+                        const displayChallenge =
+                          mysteryMode && !isDone
+                            ? {
+                                ...ch,
+                                title: `Mystery Target #${idxNum}`,
+                                vulnerability_type: 'Unknown CWE',
+                                dvwa_page_ref: '/target/handler/',
+                              }
+                            : ch;
+
+                        return (
+                          <ArchivalShutterCard
+                            key={ch.challenge_id}
+                            indexNum={idxNum}
+                            challenge={displayChallenge}
+                            role={role}
+                            trackTag={
+                              mysteryMode && !isDone ? 'MYSTERY' : getCourseShortTag(activeCourse)
+                            }
+                            contextText={
+                              mysteryMode && !isDone
+                                ? 'Inspect blind PHP source and probe responses inside Lab Studio to diagnose this vulnerability.'
+                                : meta.summary ||
+                                  `${ch.vulnerability_type} handler ready for live verification.`
+                            }
+                            estimatedMins={meta.estimated_mins}
+                            language={meta.language}
+                            decayStatus={meta.decay_status}
+                            isDone={isDone}
+                            isInProgress={!isDone && (summary?.count || 0) > 0}
+                            solvedTiers={summary?.solvedTiers}
+                            latestLevel={summary?.latest?.security_level_applied}
+                            onLaunch={() => onSelectChallenge?.(ch)}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    {activeCourse.rewind_recap && (
+                      <div className="p-4 sm:p-5 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Lightning className="w-4 h-4 text-[#B45309]" weight="bold" />
+                            <h3 className="text-[15px] font-bold text-[#111317]">
+                              Course Topic Rewind
+                            </h3>
+                          </div>
+                          {typeof onOpenRecall === 'function' && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                onOpenRecall(activeCourse.rewind_recap.drill_modules || [])
+                              }
+                            >
+                              <Lightning className="w-4 h-4 text-[#B45309]" weight="bold" />
+                              <span>Launch Course Rewind Drill</span>
+                            </Button>
+                          )}
+                        </div>
+                        <ul className="space-y-1.5 text-[13.5px] text-[#1C1F26] leading-relaxed list-disc pl-5">
+                          {(activeCourse.rewind_recap.summary_points || []).map((pt) => (
+                            <li key={pt}>{pt}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </>
           )}

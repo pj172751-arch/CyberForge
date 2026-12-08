@@ -350,6 +350,9 @@ export function ArchivalShutterCard({
   role = 'attacker',
   trackTag = 'TRACK I',
   contextText = '',
+  estimatedMins = null,
+  language = null,
+  decayStatus = null,
   isDone = false,
   isInProgress = false,
   solvedTiers,
@@ -365,23 +368,31 @@ export function ArchivalShutterCard({
   const accentTextClass = isAttacker ? 'text-[#D92D20]' : 'text-[#1E40AF]';
   const deepAccentTextClass = isAttacker ? 'text-[#B42318]' : 'text-[#1E3A8A]';
 
-  const statusText = isDone
-    ? isAttacker
-      ? 'SOLVED'
-      : 'VERIFIED'
-    : isInProgress
-      ? 'IN PROGRESS'
-      : isAttacker
-        ? 'READY'
-        : 'PENDING';
+  const isDecayAlert = decayStatus === 'review_due' || decayStatus === 'fading';
+  const statusText =
+    decayStatus === 'review_due'
+      ? 'REVIEW DUE'
+      : decayStatus === 'fading'
+        ? 'FADING'
+        : isDone
+          ? isAttacker
+            ? 'SOLVED'
+            : 'VERIFIED'
+          : isInProgress
+            ? 'IN PROGRESS'
+            : isAttacker
+              ? 'READY'
+              : 'PENDING';
 
-  const statusPillClass = isDone
-    ? 'bg-[#047857]/12 text-[#047857] border-[#047857]/35'
-    : isInProgress
-      ? 'bg-[#B45309]/12 text-[#92400E] border-[#B45309]/35'
-      : isAttacker
-        ? 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/30'
-        : 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/30';
+  const statusPillClass = isDecayAlert
+    ? 'bg-[#B45309]/12 text-[#92400E] border-[#B45309]/35'
+    : isDone
+      ? 'bg-[#047857]/12 text-[#047857] border-[#047857]/35'
+      : isInProgress
+        ? 'bg-[#B45309]/12 text-[#92400E] border-[#B45309]/35'
+        : isAttacker
+          ? 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/30'
+          : 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/30';
 
   const difficultyKey = String(challenge?.difficulty || '').toLowerCase();
   const difficultyClass =
@@ -491,7 +502,7 @@ export function ArchivalShutterCard({
       onBlur={() => animateShutter(false)}
       aria-label={`Launch ${challenge?.title || 'lab'} lab`}
       className={[
-        'group relative w-full h-auto min-h-[128px] md:h-[136px] text-left rounded-xl overflow-hidden',
+        'group relative w-full h-auto min-h-[148px] text-left rounded-xl overflow-hidden',
         'bg-[#FAF8F3] border border-[#111317]/15 transition-colors duration-150',
         'hover:border-[#111317]/35 active:scale-[0.99]',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
@@ -500,7 +511,7 @@ export function ArchivalShutterCard({
       {/* Resting Light Folio Card Face */}
       <div
         ref={baseRef}
-        className="w-full h-full px-4 py-3 flex flex-col justify-between gap-2 will-change-transform"
+        className="w-full h-full p-4 sm:p-5 flex flex-col justify-between gap-3 will-change-transform"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-baseline gap-2.5 min-w-0">
@@ -524,13 +535,29 @@ export function ArchivalShutterCard({
           {contextText}
         </p>
 
-        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#111317]/12">
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#111317]/12">
           <div className="flex items-center gap-1.5 text-xs font-mono text-[#4B5260] min-w-0 truncate">
             <span className={`font-semibold shrink-0 ${difficultyClass}`}>
               {challenge?.difficulty}
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="truncate">{challenge?.vulnerability_type}</span>
+            {estimatedMins && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="shrink-0">{estimatedMins}m</span>
+              </>
+            )}
+            {language && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="uppercase truncate">{language}</span>
+              </>
+            )}
+            {!estimatedMins && !language && challenge?.vulnerability_type && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{challenge.vulnerability_type}</span>
+              </>
+            )}
           </div>
 
           {isAttacker ? (

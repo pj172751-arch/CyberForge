@@ -8,6 +8,11 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { apiFetch, CSRF_COOKIE_NAME, setCsrfToken } from '../../shared/api/client';
+import {
+  broadcastAuthEvent,
+  getUserPrefs,
+  saveUserPrefs,
+} from '../../shared/api/sessionSync';
 import { getInitials, formatUtcTimestamp, utf8ByteLength } from '../../shared/utils/formatters';
 import { clearCurrentUser } from '../../utils/authStorage';
 import {
@@ -27,34 +32,9 @@ const ROLE_BADGE_VARIANT = {
   defender: 'blue',
 };
 
-const DEFAULT_PREFERENCES = {
-  compactTables: false,
-  confirmDestructive: true,
-  autoRefreshActivity: true,
-  showKeyboardHints: true,
-};
-
-const PREFERENCE_ITEMS = [
-  {
-    key: 'compactTables',
-    title: 'Compact data rows',
-    description: 'Use tighter vertical cell density across tables and activity feeds.',
-  },
-  {
-    key: 'confirmDestructive',
-    title: 'Confirm destructive actions',
-    description: 'Require explicit confirmation before removing accounts or challenges.',
-  },
-  {
-    key: 'autoRefreshActivity',
-    title: 'Live telemetry polling',
-    description: 'Automatically check database health and refresh live console feeds.',
-  },
-  {
-    key: 'showKeyboardHints',
-    title: 'Keyboard shortcut hints',
-    description: 'Display Ctrl+K and 1..N shortcut numerals in workspace controls.',
-  },
+const LANDING_OPTIONS = [
+  { id: 'tracks', label: 'Curriculum Tracks (/tracks)' },
+  { id: 'home', label: '3D Mission Hub (/home)' },
 ];
 
 export function ProfileView({ user, stats = [], onUserUpdated }) {
@@ -118,6 +98,11 @@ export function ProfileView({ user, stats = [], onUserUpdated }) {
       ) {
         setCsrfToken('');
       }
+      broadcastAuthEvent({
+        type: 'REFRESHED',
+        userId: user.id,
+        role: user.role,
+      });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -309,26 +294,17 @@ export function ProfileView({ user, stats = [], onUserUpdated }) {
   );
 }
 
-function loadStoredPreferences(storageKey) {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return DEFAULT_PREFERENCES;
-  }
-  try {
-    const saved = window.localStorage.getItem(storageKey);
-    return saved ? { ...DEFAULT_PREFERENCES, ...JSON.parse(saved) } : DEFAULT_PREFERENCES;
-  } catch {
-    return DEFAULT_PREFERENCES;
-  }
-}
-
 export function SettingsView({ user, onAccountDeleted }) {
-  const storageKey = `cyberforge_prefs_${user?.role || 'operator'}_${user?.id || 'default'}`;
+  const roleKey = (user?.role || '').toLowerCase();
+  const isLearner = roleKey === 'attacker' || roleKey === 'defender';
+  const isOps = roleKey === 'moderator' || roleKey === 'admin';
+  const userScopeKey = `${roleKey || 'operator'}_${user?.id || 'default'}`;
 
   const [prefsState, setPrefsState] = useState(() => ({
-    key: storageKey,
-    values: loadStoredPreferences(storageKey),
+    key: userScopeKey,
+    values: getUserPrefs(user),
   }));
-  const prefs = prefsState.key === storageKey ? prefsState.values : loadStoredPreferences(storageKey);
+  const prefs = prefsState.key === userScopeKey ? prefsState.values : getUserPrefs(user);
   const [savedNotice, setSavedNotice] = useState(false);
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -336,15 +312,9 @@ export function SettingsView({ user, onAccountDeleted }) {
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  function togglePreference(key) {
-    const current = prefsState.key === storageKey ? prefsState.values : loadStoredPreferences(storageKey);
-    const next = { ...current, [key]: !current[key] };
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota errors
-    }
-    setPrefsState({ key: storageKey, values: next });
+  function updatePreference(patch) {
+    const next = saveUserPrefs(user, patch);
+    setPrefsState({ key: userScopeKey, values: next });
     setSavedNotice(true);
   }
 
@@ -416,45 +386,115 @@ export function SettingsView({ user, onAccountDeleted }) {
           </div>
 
           <div className="flex-1 divide-y divide-[#111317]/10 overflow-y-auto">
-            {PREFERENCE_ITEMS.map((item) => {
-              const enabled = Boolean(prefs[item.key]);
-              return (
-                <div
-                  key={item.key}
-                  className="px-5 py-4 flex items-center justify-between gap-4"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-semibold text-[#111317]">{item.title}</div>
-                    <div className="text-[14px] text-[#4B5260] mt-0.5 text-pretty">
-                      {item.description}
-                    </div>
+            {isLearner && (
+              <div className="px-5 py-4 space-y-2.5">
+                <div>
+                  <div className="text-[15px] font-semibold text-[#111317]">
+                    Default Post-Login Landing
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={enabled}
-                    aria-label={item.title}
-                    onClick={() => togglePreference(item.key)}
-                    className={[
-                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
-                      enabled
-                        ? 'bg-[#111317] border-[#111317]'
-                        : 'bg-[#EAE4D7] border-[#111317]/30',
-                    ].join(' ')}
-                  >
-                    <span
-                      className={[
-                        'inline-block h-4 w-4 rounded-full transition-transform duration-150',
-                        enabled
-                          ? 'translate-x-5 bg-[#FAF8F3]'
-                          : 'translate-x-1 bg-[#4B5260]',
-                      ].join(' ')}
-                    />
-                  </button>
+                  <div className="text-[14px] text-[#4B5260] mt-0.5 text-pretty">
+                    Choose whether signing in opens the Curriculum Tracks atlas or the 3D Mission Hub.
+                  </div>
                 </div>
-              );
-            })}
+                <div
+                  role="radiogroup"
+                  aria-label="Default Post-Login Landing"
+                  className="inline-flex flex-wrap items-center p-1 rounded-md bg-[#EAE4D7] border border-[#111317]/15 gap-1"
+                >
+                  {LANDING_OPTIONS.map((opt) => {
+                    const active = prefs.defaultLanding === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => updatePreference({ defaultLanding: opt.id })}
+                        className={[
+                          'px-3 py-1.5 rounded text-xs font-semibold transition-colors',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
+                          active
+                            ? 'bg-[#111317] text-[#FAF8F3]'
+                            : 'text-[#1C1F26] hover:bg-[#FAF8F3]/70',
+                        ].join(' ')}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="px-5 py-4 flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-[15px] font-semibold text-[#111317]">Compact Data Rows</div>
+                <div className="text-[14px] text-[#4B5260] mt-0.5 text-pretty">
+                  Use tighter vertical cell padding across console tables and activity feeds.
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(prefs.compactTables)}
+                aria-label="Compact Data Rows"
+                onClick={() => updatePreference({ compactTables: !prefs.compactTables })}
+                className={[
+                  'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
+                  prefs.compactTables
+                    ? 'bg-[#111317] border-[#111317]'
+                    : 'bg-[#EAE4D7] border-[#111317]/30',
+                ].join(' ')}
+              >
+                <span
+                  className={[
+                    'inline-block h-4 w-4 rounded-full transition-transform duration-150',
+                    prefs.compactTables
+                      ? 'translate-x-5 bg-[#FAF8F3]'
+                      : 'translate-x-1 bg-[#4B5260]',
+                  ].join(' ')}
+                />
+              </button>
+            </div>
+
+            {isOps && (
+              <div className="px-5 py-4 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold text-[#111317]">
+                    Live Activity Auto-Refresh
+                  </div>
+                  <div className="text-[14px] text-[#4B5260] mt-0.5 text-pretty">
+                    Automatically poll range telemetry, cohorts, and live activity streams every 15 seconds.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(prefs.autoRefreshActivity)}
+                  aria-label="Live Activity Auto-Refresh"
+                  onClick={() =>
+                    updatePreference({ autoRefreshActivity: !prefs.autoRefreshActivity })
+                  }
+                  className={[
+                    'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
+                    prefs.autoRefreshActivity
+                      ? 'bg-[#111317] border-[#111317]'
+                      : 'bg-[#EAE4D7] border-[#111317]/30',
+                  ].join(' ')}
+                >
+                  <span
+                    className={[
+                      'inline-block h-4 w-4 rounded-full transition-transform duration-150',
+                      prefs.autoRefreshActivity
+                        ? 'translate-x-5 bg-[#FAF8F3]'
+                        : 'translate-x-1 bg-[#4B5260]',
+                    ].join(' ')}
+                  />
+                </button>
+              </div>
+            )}
           </div>
         </section>
 

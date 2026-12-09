@@ -10,6 +10,7 @@ import {
   Code,
   Compass,
   Cube,
+  Detective,
   Gear,
   Globe,
   Lightning,
@@ -23,6 +24,14 @@ import {
 } from '@phosphor-icons/react';
 import { apiFetch } from '../../shared/api/client';
 import {
+  getLastCourse,
+  getUserPrefs,
+  getUserScopedKey,
+  PREFS_UPDATED_EVENT,
+  setLastLab,
+} from '../../shared/api/sessionSync';
+import {
+  classifyMysteryChallenge,
   fetchCurriculumRoadmap,
   fetchMasteryProfile,
   locateChallengeSink,
@@ -37,6 +46,7 @@ import {
   classifyPublicPath,
   defenderPathForTab,
   getPublicDocumentTitle,
+  resolveCrossRoleBridgePath,
 } from '../../utils/publicRoutes';
 import { RouteFeedback } from '../ui/RouteFeedback';
 import {
@@ -72,132 +82,66 @@ import RecallDrillModal from './RecallDrillModal';
 import StudioBriefPanel from './StudioBriefPanel';
 
 const SECURITY_LEVELS = [
-  {
-    value: 'low',
-    label: 'Low',
-    badge: 'red',
-    description: 'Baseline handler with minimal input checks or output escaping.',
-  },
-  {
-    value: 'medium',
-    label: 'Medium',
-    badge: 'amber',
-    description: 'Partial blocklist filtering and basic sanitization prior to execution.',
-  },
-  {
-    value: 'high',
-    label: 'High',
-    badge: 'cobalt',
-    description: 'Strict server-side validation, tighter type checks, and anti-CSRF controls.',
-  },
-  {
-    value: 'impossible',
-    label: 'Impossible',
-    badge: 'green',
-    description: 'Parameterized queries, explicit allowlists, and defense-in-depth hardening.',
-  },
+  { value: 'low', label: 'Low', badge: 'red', description: 'Baseline handler with minimal input checks or output escaping.' },
+  { value: 'medium', label: 'Medium', badge: 'amber', description: 'Partial blocklist filtering and basic sanitization prior to execution.' },
+  { value: 'high', label: 'High', badge: 'cobalt', description: 'Strict server-side validation, tighter type checks, and anti-CSRF controls.' },
+  { value: 'impossible', label: 'Impossible', badge: 'green', description: 'Parameterized queries, explicit allowlists, and defense-in-depth hardening.' },
 ];
-
 const SOURCE_TIERS = [
   { id: 'low', label: 'Low' },
   { id: 'medium', label: 'Med' },
   { id: 'high', label: 'High' },
   { id: 'impossible', label: 'Impossible' },
 ];
-
-const LEVEL_BADGE_VARIANT = {
-  low: 'red',
-  medium: 'amber',
-  high: 'cobalt',
-  impossible: 'green',
-};
-
+const LEVEL_BADGE_VARIANT = { low: 'red', medium: 'amber', high: 'cobalt', impossible: 'green' };
 const HARDENING_STATUS_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'pending', label: 'Pending' },
   { id: 'unverified', label: 'Unverified' },
   { id: 'verified', label: 'Verified' },
 ];
-
 const DEFENSE_VERIFIED_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'verified', label: 'Verified' },
   { id: 'unverified', label: 'Unverified' },
 ];
-
 const ALERT_TYPE_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'EXPLOIT', label: 'Exploits' },
   { id: 'DEFENSE', label: 'Defenses' },
 ];
-
 const PAGE_SIZE = 8;
-
 const REMEDIATION_PLAYBOOKS = [
-  {
-    match: ['sql'],
-    bullets: [
-      'Bind user parameters with prepared statements (PDO / parameterized queries) instead of interpolating strings into SQL.',
-      'Enforce strict integer/allowlist casting and suppress raw database error output in production responses.',
-    ],
-  },
-  {
-    match: ['xss', 'cross-site scripting'],
-    bullets: [
-      'Apply context-aware HTML/attribute/JS output encoding (e.g., htmlspecialchars with ENT_QUOTES) before rendering user input.',
-      'Deploy a restrictive Content-Security-Policy (CSP) and HttpOnly session cookies to block inline script execution.',
-    ],
-  },
-  {
-    match: ['command', 'exec', 'rce'],
-    bullets: [
-      'Avoid invoking shell interpreters; pass validated arguments directly to native APIs or sanitize with escapeshellarg.',
-      'Enforce strict IP/hostname allowlist regex validation and drop shell metacharacters (;, &, |, backticks).',
-    ],
-  },
-  {
-    match: ['csrf', 'forgery'],
-    bullets: [
-      'Require unpredictable per-session anti-CSRF synchronizer tokens on every state-changing form and validate server-side.',
-      'Set SameSite=Strict/Lax on session cookies and verify current credentials for sensitive account mutations.',
-    ],
-  },
-  {
-    match: ['inclusion', 'traversal', 'lfi'],
-    bullets: [
-      'Replace dynamic file path parameters with an explicit server-side allowlist mapping IDs to fixed template files.',
-      'Canonicalize paths, block directory traversal sequences, and disable allow_url_include in PHP configuration.',
-    ],
-  },
-  {
-    match: ['upload'],
-    bullets: [
-      'Validate file MIME magic bytes and image dimensions server-side instead of trusting Content-Type or extensions.',
-      'Rename uploaded files to random hashes and store them outside executable web roots.',
-    ],
-  },
-  {
-    match: ['brute', 'auth', 'captcha'],
-    bullets: [
-      'Enforce per-account/IP rate limiting, progressive backoff, and anti-CSRF tokens on login handlers.',
-      'Protect authentication flows with CAPTCHA challenges and parameterized credential lookups.',
-    ],
-  },
-  {
-    match: ['session'],
-    bullets: [
-      'Generate cryptographically random session identifiers instead of predictable sequential integers or hashes.',
-      'Bind cookies with HttpOnly, Secure, and SameSite flags and rotate session IDs on privilege boundaries.',
-    ],
-  },
-  {
-    match: ['csp', 'bypass', 'javascript'],
-    bullets: [
-      'Eliminate unsafe-inline and overly broad script whitelist domains in Content-Security-Policy headers.',
-      'Enforce server-side integrity validation instead of relying on client-side tokens or predictable nonces.',
-    ],
-  },
+  { match: ['sql'], bullets: ['Bind user parameters with prepared statements (PDO / parameterized queries) instead of interpolating strings into SQL.', 'Enforce strict integer/allowlist casting and suppress raw database error output in production responses.'] },
+  { match: ['xss', 'cross-site scripting'], bullets: ['Apply context-aware HTML/attribute/JS output encoding (e.g., htmlspecialchars with ENT_QUOTES) before rendering user input.', 'Deploy a restrictive Content-Security-Policy (CSP) and HttpOnly session cookies to block inline script execution.'] },
+  { match: ['command', 'exec', 'rce'], bullets: ['Avoid invoking shell interpreters; pass validated arguments directly to native APIs or sanitize with escapeshellarg.', 'Enforce strict IP/hostname allowlist regex validation and drop shell metacharacters (;, &, |, backticks).'] },
+  { match: ['csrf', 'forgery'], bullets: ['Require unpredictable per-session anti-CSRF synchronizer tokens on every state-changing form and validate server-side.', 'Set SameSite=Strict/Lax on session cookies and verify current credentials for sensitive account mutations.'] },
+  { match: ['inclusion', 'traversal', 'lfi'], bullets: ['Replace dynamic file path parameters with an explicit server-side allowlist mapping IDs to fixed template files.', 'Canonicalize paths, block directory traversal sequences, and disable allow_url_include in PHP configuration.'] },
+  { match: ['upload'], bullets: ['Validate file MIME magic bytes and image dimensions server-side instead of trusting Content-Type or extensions.', 'Rename uploaded files to random hashes and store them outside executable web roots.'] },
+  { match: ['brute', 'auth', 'captcha'], bullets: ['Enforce per-account/IP rate limiting, progressive backoff, and anti-CSRF tokens on login handlers.', 'Protect authentication flows with CAPTCHA challenges and parameterized credential lookups.'] },
+  { match: ['session'], bullets: ['Generate cryptographically random session identifiers instead of predictable sequential integers or hashes.', 'Bind cookies with HttpOnly, Secure, and SameSite flags and rotate session IDs on privilege boundaries.'] },
+  { match: ['csp', 'bypass', 'javascript'], bullets: ['Eliminate unsafe-inline and overly broad script whitelist domains in Content-Security-Policy headers.', 'Enforce server-side integrity validation instead of relying on client-side tokens or predictable nonces.'] },
 ];
+
+const DEFENDER_TIER_SET = new Set(['low', 'medium', 'high', 'impossible']);
+
+function readInitialDefenderTier(search) {
+  const raw = String(new URLSearchParams(search || '').get('tier') || '').trim().toLowerCase();
+  return DEFENDER_TIER_SET.has(raw) ? raw : '';
+}
+
+function readInitialMystery(search) {
+  const raw = new URLSearchParams(search || '').get('mystery');
+  return raw === '1' || raw === 'true';
+}
+
+function buildDefenderLabSearch(tier, mystery) {
+  const params = new URLSearchParams();
+  if (tier && DEFENDER_TIER_SET.has(tier)) params.set('tier', tier);
+  if (mystery) params.set('mystery', '1');
+  const str = params.toString();
+  return str ? `?${str}` : '';
+}
 
 function getRemediationGuidance(vulnerabilityType) {
   const normalized = (vulnerabilityType || '').toLowerCase();
@@ -207,7 +151,7 @@ function getRemediationGuidance(vulnerabilityType) {
   if (matched) return matched.bullets;
   return [
     'Enforce strict server-side input validation with explicit type checks and allowlists.',
-    'Raise DVWA security to High or Impossible and verify that the reference attack vector is blocked.',
+    'Raise target security to High or Impossible and verify that the reference attack vector is blocked.',
   ];
 }
 
@@ -253,6 +197,7 @@ export default function DefenderConsole({
   const activeTab = routeInfo.tab;
   const urlChallengeId = routeInfo.challengeId;
   const initialUrlChallengeIdRef = useRef(urlChallengeId);
+  const initialUrlTierRef = useRef(readInitialDefenderTier(location.search));
 
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -276,12 +221,13 @@ export default function DefenderConsole({
   const [selectedChallengeId, setSelectedChallengeId] = useState(null);
   const [leftSubTab, setLeftSubTab] = useState('brief');
   const [rightSubTab, setRightSubTab] = useState('source');
-  const [sourceTier, setSourceTier] = useState('low');
+  const [sourceTier, setSourceTier] = useState(() => readInitialDefenderTier(location.search) || 'low');
   const [diagnosedLine, setDiagnosedLine] = useState(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [sourceState, setSourceState] = useState({ challengeId: null, data: null });
   const [selectedPatchOptionId, setSelectedPatchOptionId] = useState(null);
-  const [selectedLevel, setSelectedLevel] = useState('low');
+  const [selectedLevel, setSelectedLevel] = useState(() => readInitialDefenderTier(location.search) || 'low');
+  const [compactTables, setCompactTables] = useState(() => getUserPrefs(user).compactTables);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitErrorVariant, setSubmitErrorVariant] = useState('error');
@@ -290,9 +236,10 @@ export default function DefenderConsole({
   const [inspectedAlert, setInspectedAlert] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [masteryProfile, setMasteryProfile] = useState(null);
+  const lensStorageKey = getUserScopedKey('cf_experience_lens', user) || 'cf_experience_lens';
   const [experienceLens, setExperienceLens] = useState(() => {
     try {
-      return window.localStorage.getItem('cf_experience_lens') || 'scratch';
+      return window.localStorage.getItem(lensStorageKey) || 'scratch';
     } catch {
       return 'scratch';
     }
@@ -303,18 +250,28 @@ export default function DefenderConsole({
   const [recallOpen, setRecallOpen] = useState(false);
   const [recallScopeModules, setRecallScopeModules] = useState(null);
   const [assessmentMode, setAssessmentMode] = useState(false);
+  const [mysteryMode, setMysteryMode] = useState(() => readInitialMystery(location.search));
+  const [classifyingCwe, setClassifyingCwe] = useState('');
   const [sourceFetchNonce, setSourceFetchNonce] = useState(0);
   const [locatingLine, setLocatingLine] = useState(false);
   const [locateFeedback, setLocateFeedback] = useState(null);
+
+  useEffect(() => {
+    const syncPrefs = () => setCompactTables(getUserPrefs(user).compactTables);
+    syncPrefs();
+    window.addEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+    return () => window.removeEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+  }, [user]);
 
   useEffect(() => {
     if (!selectedChallengeId) return undefined;
 
     const controller = new AbortController();
 
-    apiFetch(`/api/challenges/${selectedChallengeId}/source`, {
-      signal: controller.signal,
-    })
+    apiFetch(
+      `/api/challenges/${selectedChallengeId}/source?mystery=${mysteryMode ? 'true' : 'false'}`,
+      { signal: controller.signal }
+    )
       .then((data) => {
         if (!controller.signal.aborted) {
           setSourceState({ challengeId: selectedChallengeId, data: data || null });
@@ -326,12 +283,15 @@ export default function DefenderConsole({
       });
 
     return () => controller.abort();
-  }, [selectedChallengeId, sourceFetchNonce]);
+  }, [selectedChallengeId, mysteryMode, sourceFetchNonce]);
 
   const sourceLoading =
     Boolean(selectedChallengeId) && sourceState.challengeId !== selectedChallengeId;
   const challengeSource =
     selectedChallengeId && sourceState.challengeId === selectedChallengeId ? sourceState.data : null;
+  const isBlindMystery = Boolean(
+    mysteryMode && selectedChallengeId && !challengeSource?.mystery_classified
+  );
 
   const pushToast = useCallback((variant, title, message) => {
     nextDefenderToastId += 1;
@@ -369,18 +329,23 @@ export default function DefenderConsole({
           if (masteryData) setMasteryProfile(masteryData);
           setChallenges(nextChallenges);
           setDefenses(nextDefenses);
+          const explicitUrlTier = initialUrlTierRef.current;
           const deepLinkId = initialUrlChallengeIdRef.current;
           const deepLinkMatch = deepLinkId
             ? nextChallenges.find((ch) => String(ch.challenge_id) === String(deepLinkId))
             : null;
           if (deepLinkMatch) {
             setSelectedChallengeId(deepLinkMatch.challenge_id);
-            setSelectedLevel(initialLevelForChallenge(deepLinkMatch.challenge_id, nextDefenses));
+            setSelectedLevel(
+              explicitUrlTier || initialLevelForChallenge(deepLinkMatch.challenge_id, nextDefenses)
+            );
           } else if (!deepLinkId) {
             const initialTarget = findInitialTarget(nextChallenges, nextDefenses);
             if (initialTarget) {
               setSelectedChallengeId((prev) => prev ?? initialTarget.challenge_id);
-              setSelectedLevel(initialLevelForChallenge(initialTarget.challenge_id, nextDefenses));
+              if (!explicitUrlTier) {
+                setSelectedLevel(initialLevelForChallenge(initialTarget.challenge_id, nextDefenses));
+              }
             }
           }
           setLoadError('');
@@ -429,7 +394,7 @@ export default function DefenderConsole({
           return findInitialTarget(nextChallenges, nextDefenses)?.challenge_id ?? null;
         });
         if (!silent) {
-          pushToast('info', 'Posture synced', 'Loaded latest DVWA targets, defenses, and SOC alerts.');
+          pushToast('info', 'Posture synced', 'Loaded latest range targets, defenses, and SOC alerts.');
         }
       } catch (err) {
         setLoadError(err.message || 'Unable to load assigned challenges and defenses.');
@@ -467,11 +432,18 @@ export default function DefenderConsole({
         nextTab,
         nextTab === 'remediate' ? selectedChallengeId : null
       );
-      if (location.pathname !== targetPath) {
-        navigate(targetPath);
+      const search =
+        nextTab === 'remediate'
+          ? buildDefenderLabSearch(selectedLevel, mysteryMode)
+          : nextTab === 'paths' && mysteryMode
+            ? '?mystery=1'
+            : '';
+      const nextFull = `${targetPath}${search}`;
+      if (`${location.pathname}${location.search}` !== nextFull) {
+        navigate(nextFull);
       }
     },
-    [navigate, location.pathname, selectedChallengeId]
+    [navigate, location.pathname, location.search, selectedChallengeId, selectedLevel, mysteryMode]
   );
 
   const handleSelectLens = useCallback(
@@ -479,36 +451,45 @@ export default function DefenderConsole({
       const normalized = String(nextLens || 'scratch');
       setExperienceLens(normalized);
       try {
-        window.localStorage.setItem('cf_experience_lens', normalized);
+        window.localStorage.setItem(lensStorageKey, normalized);
       } catch {
         // Ignore storage failures
       }
       pushToast('info', 'Experience Lens Updated', `Curriculum spotlight switched to ${normalized}.`);
     },
-    [pushToast]
+    [pushToast, lensStorageKey]
   );
 
-  const selectChallenge = useCallback(
-    (challenge) => {
-      if (!challenge) return;
-      const summary = defenseSummaryByChallenge.get(challenge.challenge_id);
-      const current = summary?.latest?.security_level_applied;
+  const resetTargetViewState = useCallback(
+    (chId, nextLvl, nextSourceTier) => {
       setLeftSubTab(assessmentMode ? 'remediate' : 'brief');
       setRightSubTab('source');
-      setSourceTier('low');
+      setSourceTier(nextSourceTier);
       setDiagnosedLine(null);
       setLocateFeedback(null);
-      setSelectedChallengeId(challenge.challenge_id);
-      setSelectedLevel(current || 'low');
+      setSelectedChallengeId(chId);
+      setSelectedLevel(nextLvl);
       setSelectedPatchOptionId(null);
       setSubmitError('');
       setLastResult(null);
-      const targetPath = `/remediate/${challenge.challenge_id}`;
-      if (location.pathname !== targetPath) {
-        navigate(targetPath);
-      }
     },
-    [defenseSummaryByChallenge, navigate, location.pathname, assessmentMode]
+    [assessmentMode]
+  );
+
+  const selectChallenge = useCallback(
+    (challenge, { forceMystery = false } = {}) => {
+      if (!challenge) return;
+      const nextMystery = forceMystery ? true : mysteryMode;
+      if (forceMystery && !mysteryMode) {
+        setMysteryMode(true);
+      }
+      const summary = defenseSummaryByChallenge.get(challenge.challenge_id);
+      const current = summary?.latest?.security_level_applied || 'low';
+      resetTargetViewState(challenge.challenge_id, current, 'low');
+      const targetPath = `/remediate/${challenge.challenge_id}${buildDefenderLabSearch(current, nextMystery)}`;
+      if (`${location.pathname}${location.search}` !== targetPath) navigate(targetPath);
+    },
+    [defenseSummaryByChallenge, navigate, location.pathname, location.search, mysteryMode, resetTargetViewState]
   );
 
   const isInvalidChallengeRoute = useMemo(
@@ -533,18 +514,25 @@ export default function DefenderConsole({
     }
     if (!urlChallengeId) {
       if (selectedChallengeId) {
-        navigate(defenderPathForTab('remediate', selectedChallengeId), { replace: true });
+        navigate(
+          `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(selectedLevel, mysteryMode)}`,
+          { replace: true }
+        );
         return undefined;
       }
       const fallbackTarget = findInitialTarget(challenges, defenses);
       if (fallbackTarget) {
+        const nextLvl = initialLevelForChallenge(fallbackTarget.challenge_id, defenses);
         let cancelled = false;
         Promise.resolve().then(() => {
           if (cancelled) return;
           setSelectedChallengeId(fallbackTarget.challenge_id);
-          setSelectedLevel(initialLevelForChallenge(fallbackTarget.challenge_id, defenses));
+          setSelectedLevel(nextLvl);
         });
-        navigate(defenderPathForTab('remediate', fallbackTarget.challenge_id), { replace: true });
+        navigate(
+          `${defenderPathForTab('remediate', fallbackTarget.challenge_id)}${buildDefenderLabSearch(nextLvl, mysteryMode)}`,
+          { replace: true }
+        );
         return () => {
           cancelled = true;
         };
@@ -563,31 +551,15 @@ export default function DefenderConsole({
       if (cancelled) return;
       const summary = defenseSummaryByChallenge.get(matched.challenge_id);
       const current = summary?.latest?.security_level_applied;
-      setLeftSubTab(assessmentMode ? 'remediate' : 'brief');
-      setRightSubTab('source');
-      setSourceTier('low');
-      setDiagnosedLine(null);
-      setSelectedChallengeId(matched.challenge_id);
-      setSelectedLevel(current || 'low');
-      setSelectedPatchOptionId(null);
-      setSubmitError('');
-      setLastResult(null);
+      const urlTier = readInitialDefenderTier(location.search);
+      const nextLvl = urlTier || current || 'low';
+      setMysteryMode(readInitialMystery(location.search));
+      resetTargetViewState(matched.challenge_id, nextLvl, nextLvl);
     });
     return () => {
       cancelled = true;
     };
-  }, [
-    loading,
-    routeInfo.status,
-    activeTab,
-    urlChallengeId,
-    selectedChallengeId,
-    challenges,
-    defenses,
-    defenseSummaryByChallenge,
-    navigate,
-    assessmentMode,
-  ]);
+  }, [loading, routeInfo.status, activeTab, urlChallengeId, selectedChallengeId, challenges, defenses, defenseSummaryByChallenge, navigate, location.search, selectedLevel, mysteryMode, resetTargetViewState]);
 
   const stats = useMemo(() => {
     let verifiedCount = 0;
@@ -718,20 +690,93 @@ export default function DefenderConsole({
       document.title = 'Target Not Found — CyberForge';
       return;
     }
+    const visibleTitle = isBlindMystery
+      ? `Mystery Target #${selectedChallenge?.challenge_id || ''}`
+      : selectedChallenge?.title || '';
     document.title = getPublicDocumentTitle(
       location.pathname,
       'defender',
-      selectedChallenge?.title || ''
+      visibleTitle
     );
-  }, [location.pathname, selectedChallenge?.title, isInvalidChallengeRoute]);
+  }, [location.pathname, selectedChallenge?.title, selectedChallenge?.challenge_id, isBlindMystery, isInvalidChallengeRoute]);
+
+  useEffect(() => {
+    if (
+      !user?.id ||
+      routeInfo.status !== 'ok' ||
+      activeTab !== 'remediate' ||
+      !selectedChallenge ||
+      isInvalidChallengeRoute
+    ) {
+      return;
+    }
+    const rawRef = String(selectedChallenge.dvwa_page_ref || '').toLowerCase();
+    const modKey =
+      challengeSource?.module_key || rawRef.split(/[/?]+/).filter(Boolean).pop() || '';
+    setLastLab(user, {
+      challengeId: selectedChallenge.challenge_id,
+      title: isBlindMystery
+        ? `Mystery Target #${selectedChallenge.challenge_id}`
+        : selectedChallenge.title,
+      moduleKey: isBlindMystery ? '' : modKey,
+      path: `${defenderPathForTab('remediate', selectedChallenge.challenge_id)}${buildDefenderLabSearch(selectedLevel, mysteryMode)}`,
+    });
+  }, [
+    user,
+    routeInfo.status,
+    activeTab,
+    selectedChallenge,
+    challengeSource?.module_key,
+    isBlindMystery,
+    isInvalidChallengeRoute,
+    selectedLevel,
+    mysteryMode,
+  ]);
 
   const handleSelectNextPending = useCallback(() => {
     if (challenges.length === 0) return;
+    const liveCourses = [
+      ...(Array.isArray(roadmap?.courses)
+        ? roadmap.courses.filter(
+            (c) =>
+              c.status === 'live' &&
+              c.target_engine !== 'client' &&
+              c.path_id !== 'path_4_capstones'
+          )
+        : []),
+      ...(tracks || []),
+    ];
+    const lastCourseId = getLastCourse(user);
+    const orderedCourses = lastCourseId
+      ? [
+          ...liveCourses.filter((c) => c.track_id === lastCourseId),
+          ...liveCourses.filter((c) => c.track_id !== lastCourseId),
+        ]
+      : liveCourses;
+    const moduleToChallenge = new Map();
+    for (const ch of challenges) {
+      for (const seg of String(ch.dvwa_page_ref || '').toLowerCase().split(/[/?]+/).filter(Boolean)) {
+        if (!moduleToChallenge.has(seg)) moduleToChallenge.set(seg, ch);
+      }
+    }
+    for (const course of orderedCourses) {
+      for (const mod of course.modules || []) {
+        const match = moduleToChallenge.get(String(mod).toLowerCase());
+        if (
+          match &&
+          match.challenge_id !== selectedChallengeId &&
+          !defenseSummaryByChallenge.get(match.challenge_id)?.verified
+        ) {
+          selectChallenge(match);
+          return;
+        }
+      }
+    }
     const nextPending =
       challenges.find((ch) => !defenseSummaryByChallenge.get(ch.challenge_id)?.verified) ||
       challenges[0];
     selectChallenge(nextPending);
-  }, [challenges, defenseSummaryByChallenge, selectChallenge]);
+  }, [challenges, roadmap, tracks, user, selectedChallengeId, defenseSummaryByChallenge, selectChallenge]);
 
   function resetTargetFilters() {
     setCategoryFilter('all');
@@ -756,6 +801,48 @@ export default function DefenderConsole({
       pushToast('error', 'Line Audit Failed', err.message || 'Unable to verify sink line.');
     } finally {
       setLocatingLine(false);
+    }
+  }
+
+  async function handleClassifyMystery(cweId) {
+    if (!selectedChallenge || classifyingCwe) return;
+    setClassifyingCwe(cweId);
+    try {
+      const res = await classifyMysteryChallenge(selectedChallenge.challenge_id, cweId);
+      if (res?.correct || res?.mystery_classified) {
+        setSourceFetchNonce((n) => n + 1);
+        pushToast('success', 'Mystery Identified', res.feedback || `Confirmed ${cweId}.`);
+      } else {
+        pushToast('info', 'Not Quite', res?.feedback || 'Compare source sinks and try another CWE.');
+      }
+    } catch (err) {
+      pushToast('error', 'Classification Error', err.message || 'Unable to classify target.');
+    } finally {
+      setClassifyingCwe('');
+    }
+  }
+
+  function handleTierChange(nextLvl) {
+    setSelectedLevel(nextLvl);
+    setSourceTier(nextLvl);
+    if (activeTab === 'remediate' && selectedChallengeId) {
+      navigate(
+        `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(nextLvl, mysteryMode)}`,
+        { replace: true }
+      );
+    }
+  }
+
+  function handleToggleMystery() {
+    const nextMystery = !mysteryMode;
+    setMysteryMode(nextMystery);
+    if (activeTab === 'remediate' && selectedChallengeId) {
+      navigate(
+        `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(selectedLevel, nextMystery)}`,
+        { replace: true }
+      );
+    } else if (activeTab === 'paths') {
+      navigate(`/tracks${nextMystery ? '?mystery=1' : ''}`, { replace: true });
     }
   }
 
@@ -820,30 +907,10 @@ export default function DefenderConsole({
 
   const navItems = useMemo(
     () => [
-      {
-        id: 'paths',
-        label: 'Tracks',
-        icon: Compass,
-        badge: `${stats.verified}/${stats.assigned}`,
-      },
-      {
-        id: 'remediate',
-        label: 'Remediate',
-        icon: ShieldCheck,
-        badge: `${stats.verified}/${stats.assigned}`,
-      },
-      {
-        id: 'defenses',
-        label: 'Defenses',
-        icon: ClockCounterClockwise,
-        badge: defenses.length,
-      },
-      {
-        id: 'alerts',
-        label: 'Alerts',
-        icon: Warning,
-        badge: alerts.length,
-      },
+      { id: 'paths', label: 'Tracks', icon: Compass, badge: `${stats.verified}/${stats.assigned}` },
+      { id: 'remediate', label: 'Remediate', icon: ShieldCheck, badge: `${stats.verified}/${stats.assigned}` },
+      { id: 'defenses', label: 'Defenses', icon: ClockCounterClockwise, badge: defenses.length },
+      { id: 'alerts', label: 'Alerts', icon: Warning, badge: alerts.length },
       { id: 'settings', label: 'Settings', icon: Gear },
     ],
     [stats.verified, stats.assigned, defenses.length, alerts.length]
@@ -869,7 +936,7 @@ export default function DefenderConsole({
     ];
 
     const showDvwaSecurityAction =
-      !selectedChallenge || formatTargetMeta(selectedChallenge, challengeSource).showDvwaLinks;
+      !selectedChallenge || formatTargetMeta(selectedChallenge, challengeSource, isBlindMystery).showDvwaLinks;
 
     const actionItems = [
       {
@@ -912,10 +979,13 @@ export default function DefenderConsole({
 
     const targetItems = challenges.map((ch) => {
       const current = defenseSummaryByChallenge.get(ch.challenge_id)?.latest?.security_level_applied;
+      const masked = isBlindMystery && selectedChallengeId === ch.challenge_id;
       return {
         id: `target-${ch.challenge_id}`,
-        label: ch.title,
-        hint: `${ch.vulnerability_type} · Current: ${current || 'none'}`,
+        label: masked ? `Mystery Target #${ch.challenge_id}` : ch.title,
+        hint: masked
+          ? `Unknown Class · Current: ${current || 'none'}`
+          : `${ch.vulnerability_type} · Current: ${current || 'none'}`,
         icon: ShieldCheck,
         onSelect: () => selectChallenge(ch),
       };
@@ -930,6 +1000,8 @@ export default function DefenderConsole({
     navItems,
     challenges,
     selectedChallenge,
+    selectedChallengeId,
+    isBlindMystery,
     challengeSource,
     defenseSummaryByChallenge,
     handleSelectNextPending,
@@ -940,33 +1012,10 @@ export default function DefenderConsole({
   ]);
 
   const profileStats = [
-    {
-      label: 'Assigned',
-      value: stats.assigned,
-      detail: `${categories.length} vulnerability classes`,
-      icon: ShieldCheck,
-    },
-    {
-      label: 'Verified',
-      value: stats.verified,
-      detail: `${stats.pctVerified}% hardened`,
-      icon: CheckCircle,
-      accent: 'green',
-    },
-    {
-      label: 'Pending',
-      value: stats.pending,
-      detail: 'Awaiting verified remediation',
-      icon: ShieldWarning,
-      accent: 'amber',
-    },
-    {
-      label: 'Total Score',
-      value: stats.totalScore,
-      detail: '150 pts per verified fix',
-      icon: Trophy,
-      accent: 'blue',
-    },
+    { label: 'Assigned', value: stats.assigned, detail: `${categories.length} vulnerability classes`, icon: ShieldCheck },
+    { label: 'Verified', value: stats.verified, detail: `${stats.pctVerified}% hardened`, icon: CheckCircle, accent: 'green' },
+    { label: 'Pending', value: stats.pending, detail: 'Awaiting verified remediation', icon: ShieldWarning, accent: 'amber' },
+    { label: 'Total Score', value: stats.totalScore, detail: '150 pts per verified fix', icon: Trophy, accent: 'blue' },
   ];
 
   const hasActiveTargetFilters =
@@ -1012,7 +1061,7 @@ export default function DefenderConsole({
     const beforeExploited = displayedResult?.baseline_before
       ? Boolean(displayedResult.baseline_before.exploited)
       : true;
-    const targetMeta = formatTargetMeta(selectedChallenge, challengeSource, false);
+    const targetMeta = formatTargetMeta(selectedChallenge, challengeSource, isBlindMystery);
     const tierLabels = challengeSource?.tier_labels || null;
     const activeLevelLabel = tierLabels?.[selectedLevel] || activeLevelMeta.label;
     const currentAppliedLabel = currentApplied
@@ -1031,6 +1080,37 @@ export default function DefenderConsole({
         return al.challenge_id === selectedChallenge.challenge_id || String(al.alert_type || '').toUpperCase().includes('EXPLOIT');
       })
       .slice(0, 6);
+
+    const renderMysteryTriageCard = (compact = false) => {
+      const cweOptions = Array.isArray(challengeSource?.cwe_options) ? challengeSource.cwe_options : [];
+      if (!isBlindMystery || cweOptions.length === 0) return null;
+      return (
+        <div className={`${compact ? 'p-3 space-y-2' : 'p-4 space-y-2.5'} rounded-lg bg-[#B45309]/10 border border-[#B45309]/35`}>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className={`${compact ? 'text-xs' : 'text-[14px]'} font-bold text-[#111317]`}>
+              Mystery Triage: Inspect {targetMeta.languageLabel} source &amp; classify this CWE first
+            </span>
+            <Badge variant="amber">Unguided</Badge>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {cweOptions.map((opt) => (
+              <Button
+                key={opt.id}
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={classifyingCwe === opt.id}
+                disabled={Boolean(classifyingCwe)}
+                onClick={() => handleClassifyMystery(opt.id)}
+              >
+                <span className="font-mono text-xs">{opt.id}</span>
+                <span>{opt.label.replace(/^CWE-\d+\s*·?\s*/, '')}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      );
+    };
 
     return (
       <div className="lg:h-full lg:min-h-0 flex flex-col gap-3">
@@ -1055,6 +1135,7 @@ export default function DefenderConsole({
           onNextTarget={handleSelectNextPending}
           onRefresh={() => loadData()}
           refreshing={refreshing}
+          mysteryMode={isBlindMystery}
           extraActions={
             targetMeta.showDvwaLinks ? (
               <a
@@ -1082,21 +1163,26 @@ export default function DefenderConsole({
           <div className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
             {/* Left 50%: Warm Archival Drafting Deck */}
             <section className="lg:col-span-6 min-w-0 max-w-full bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden">
-              {/* Target Header + 4-Tier Switcher + Set Live */}
+              {/* Target Header + 4-Tier Switcher + Apply & Verify */}
               <div className="px-5 py-2.5 border-b border-[#111317]/15 shrink-0 space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h1 className="text-[22px] sm:text-[24px] font-bold text-[#111317] leading-tight">
                         <KineticTitleRoll
-                          text={selectedChallenge.title}
-                          triggerKey={`${selectedChallenge.challenge_id}-${selectedLevel}`}
+                          text={
+                            isBlindMystery
+                              ? `Mystery Target #${selectedChallenge.challenge_id}`
+                              : selectedChallenge.title
+                          }
+                          triggerKey={`${selectedChallenge.challenge_id}-${selectedLevel}-${Boolean(mysteryMode)}`}
                           role="defender"
                         />
                       </h1>
                       <Badge variant={getDifficultyVariant(selectedChallenge.difficulty)}>
                         {selectedChallenge.difficulty}
                       </Badge>
+                      {isBlindMystery && <Badge variant="amber">Blind CWE Lab</Badge>}
                       {activeSummary?.verified ? (
                         <Badge variant="green">
                           <CheckCircle className="w-3.5 h-3.5" weight="bold" />
@@ -1112,11 +1198,13 @@ export default function DefenderConsole({
                     </div>
                     <div className="flex items-center gap-2 flex-wrap text-[13.5px] text-[#4B5260]">
                       <span className="font-editorial italic text-[16px] text-[#111317] leading-none">
-                        {selectedChallenge.vulnerability_type}
+                        {isBlindMystery
+                          ? 'Unknown Vulnerability Class'
+                          : selectedChallenge.vulnerability_type}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono font-semibold text-[#1E40AF]">+150 XP verified</span>
-                      {challengeSource?.owasp_category && (
+                      {!isBlindMystery && challengeSource?.owasp_category && (
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono text-xs text-[#111317]">
@@ -1128,20 +1216,36 @@ export default function DefenderConsole({
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
-                    <CopyChip
-                      value={targetMeta.isModern ? selectedChallenge.dvwa_page_ref : activeUrl}
-                      label={selectedChallenge.dvwa_page_ref}
-                    />
-                    {targetMeta.showDvwaLinks && (
-                      <a
-                        href={activeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded bg-[#EAE4D7]/80 hover:bg-[#EAE4D7] border border-[#111317]/20 text-xs font-semibold text-[#111317] transition-colors"
-                      >
-                        <span>DVWA</span>
-                        <ArrowSquareOut className="w-3.5 h-3.5 text-[#1E40AF]" weight="bold" />
-                      </a>
+                    <Button
+                      type="button"
+                      variant={mysteryMode ? 'primary' : 'secondary'}
+                      size="sm"
+                      onClick={handleToggleMystery}
+                      title="Toggle blind CWE classification challenge"
+                    >
+                      <Detective className="w-3.5 h-3.5" weight={mysteryMode ? 'fill' : 'regular'} />
+                      <span>{mysteryMode ? 'Mystery ON' : 'Mystery'}</span>
+                    </Button>
+                    {isBlindMystery ? (
+                      <Badge variant="amber">/target/handler/ · Redacted</Badge>
+                    ) : (
+                      <>
+                        <CopyChip
+                          value={targetMeta.isModern ? selectedChallenge.dvwa_page_ref : activeUrl}
+                          label={selectedChallenge.dvwa_page_ref}
+                        />
+                        {targetMeta.showDvwaLinks && (
+                          <a
+                            href={activeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded bg-[#EAE4D7]/80 hover:bg-[#EAE4D7] border border-[#111317]/20 text-xs font-semibold text-[#111317] transition-colors"
+                          >
+                            <span>DVWA</span>
+                            <ArrowSquareOut className="w-3.5 h-3.5 text-[#1E40AF]" weight="bold" />
+                          </a>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1151,7 +1255,7 @@ export default function DefenderConsole({
                   <div className="flex flex-wrap items-center gap-2">
                     <div
                       role="radiogroup"
-                      aria-label={targetMeta.isModern ? 'Target handler tier' : 'Target DVWA security level'}
+                      aria-label={targetMeta.isModern ? 'Target handler tier' : 'Target security level'}
                       className="inline-flex flex-wrap items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
                     >
                       {SECURITY_LEVELS.map((lvl) => {
@@ -1163,10 +1267,7 @@ export default function DefenderConsole({
                             type="button"
                             role="radio"
                             aria-checked={active}
-                            onClick={() => {
-                              setSelectedLevel(lvl.value);
-                              setSourceTier(lvl.value);
-                            }}
+                            onClick={() => handleTierChange(lvl.value)}
                             className={[
                               'px-2.5 py-1 rounded text-[13px] font-semibold transition-colors',
                               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
@@ -1286,34 +1387,31 @@ export default function DefenderConsole({
               {/* Sub-Tab Content */}
               <div className="flex-1 lg:min-h-0 overflow-y-auto p-4 sm:p-5">
                 {leftSubTab === 'brief' && (
-                  <StudioBriefPanel
-                    key={selectedChallenge.challenge_id}
-                    role="defender"
-                    challenge={selectedChallenge}
-                    challengeSource={challengeSource}
-                    isBlindMystery={false}
-                    assessmentMode={assessmentMode}
-                    onProceed={() => setLeftSubTab('remediate')}
-                  />
+                  <div className="space-y-4">
+                    {renderMysteryTriageCard(false)}
+                    <StudioBriefPanel
+                      key={selectedChallenge.challenge_id}
+                      role="defender"
+                      challenge={selectedChallenge}
+                      challengeSource={challengeSource}
+                      isBlindMystery={isBlindMystery}
+                      assessmentMode={assessmentMode}
+                      classifyingCwe={classifyingCwe}
+                      onClassifyMystery={handleClassifyMystery}
+                      onProceed={() => setLeftSubTab('remediate')}
+                    />
+                  </div>
                 )}
 
                 {leftSubTab === 'remediate' && (
                   <div className="flex flex-col gap-2.5">
+                    {renderMysteryTriageCard(true)}
                     {/* Strict 3-Gate Remediation Checklist */}
                     <div className="grid grid-cols-3 gap-1.5 text-xs font-mono">
                       {[
-                        {
-                          label: '1. Locate Sink',
-                          done: Boolean(challengeSource?.sink_located || displayedResult?.sink_located),
-                        },
-                        {
-                          label: '2. Patch Audit',
-                          done: Boolean(displayedResult?.patch_correct),
-                        },
-                        {
-                          label: '3. Vector Replay',
-                          done: Boolean(displayedResult?.verified),
-                        },
+                        { label: '1. Locate Sink', done: Boolean(challengeSource?.sink_located || displayedResult?.sink_located) },
+                        { label: '2. Patch Audit', done: Boolean(displayedResult?.patch_correct) },
+                        { label: '3. Vector Replay', done: Boolean(displayedResult?.verified) },
                       ].map((gate) => (
                         <div
                           key={gate.label}
@@ -1325,10 +1423,7 @@ export default function DefenderConsole({
                           ].join(' ')}
                         >
                           <span className="truncate font-semibold">{gate.label}</span>
-                          <CheckCircle
-                            className="w-3.5 h-3.5 shrink-0"
-                            weight={gate.done ? 'fill' : 'regular'}
-                          />
+                          <CheckCircle className="w-3.5 h-3.5 shrink-0" weight={gate.done ? 'fill' : 'regular'} />
                         </div>
                       ))}
                     </div>
@@ -1408,7 +1503,11 @@ export default function DefenderConsole({
                       active={submitting}
                       accent="cobalt"
                       fromLabel={`Replay (${activeLevelLabel})`}
-                      toLabel={selectedChallenge.dvwa_page_ref || targetMeta.rangeBadge}
+                      toLabel={
+                        isBlindMystery
+                          ? '/target/handler/'
+                          : selectedChallenge.dvwa_page_ref || targetMeta.rangeBadge
+                      }
                       statusText={
                         submitting
                           ? 'REPLAYING...'
@@ -1557,7 +1656,9 @@ export default function DefenderConsole({
                         <h2 className="text-lg font-bold text-[#111317]">Patch Audit Quiz</h2>
                         <p className="text-[14px] text-[#4B5260]">
                           Identify the secure {targetMeta.languageLabel} remediation pattern for{' '}
-                          {selectedChallenge.title}.
+                          {isBlindMystery
+                            ? `Mystery Target #${selectedChallenge.challenge_id}`
+                            : selectedChallenge.title}.
                         </p>
                       </div>
                       <Button
@@ -1834,7 +1935,7 @@ export default function DefenderConsole({
                             : challengeSource?.sink_pattern
                         }
                         title={
-                          challengeSource?.module_key
+                          challengeSource?.module_key && !isBlindMystery
                             ? `Handler Audit (${targetMeta.tierFilename(sourceTier)} · ${challengeSource.module_key})`
                             : `Handler Audit (${targetMeta.tierFilename(sourceTier)})`
                         }
@@ -1897,10 +1998,12 @@ export default function DefenderConsole({
                   <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
                     <LiveSinkVisualizer
                       mode="defend"
-                      moduleKey={challengeSource?.module_key}
-                      pageRef={selectedChallenge.dvwa_page_ref}
-                      vulnerabilityType={selectedChallenge.vulnerability_type}
-                      referencePayload={selectedChallenge.reference_payload}
+                      moduleKey={isBlindMystery ? null : challengeSource?.module_key}
+                      pageRef={isBlindMystery ? '/target/handler/' : selectedChallenge.dvwa_page_ref}
+                      vulnerabilityType={
+                        isBlindMystery ? 'Unknown Class' : selectedChallenge.vulnerability_type
+                      }
+                      referencePayload={isBlindMystery ? '' : selectedChallenge.reference_payload}
                       selectedPatchLabel={selectedPatchOption?.label || ''}
                       selectedPatchSnippet={selectedPatchOption?.code_snippet || ''}
                       securityLevel={selectedLevel}
@@ -2060,6 +2163,7 @@ export default function DefenderConsole({
     const inspectedTarget = inspectedDefense
       ? challenges.find((ch) => ch.challenge_id === inspectedDefense.challenge_id)
       : null;
+    const cellPad = compactTables ? 'py-1.5 px-3 text-[13px]' : 'py-3 px-4';
 
     return (
       <div className="lg:h-full lg:min-h-0 flex flex-col gap-3">
@@ -2149,7 +2253,7 @@ export default function DefenderConsole({
           <EmptyState
             icon={ClockCounterClockwise}
             title="No defenses submitted yet"
-            description="Raise a target's DVWA security level in Remediate Studio to verify remediation."
+            description="Raise a target's security level in Remediate Studio to verify remediation."
             action={
               <Button variant="defender" size="sm" onClick={() => setActiveTab('remediate')}>
                 Open Remediate Studio
@@ -2163,13 +2267,13 @@ export default function DefenderConsole({
                 <table className="w-full text-left border-collapse">
                   <thead className="sticky top-0 bg-[#EAE4D7]/90 border-b border-[#111317]/15">
                     <tr className="text-xs font-bold uppercase tracking-wider text-[#4B5260]">
-                      <th className="py-3 px-4">ID</th>
-                      <th className="py-3 px-4">Challenge</th>
-                      <th className="py-3 px-4">Security Tier</th>
-                      <th className="py-3 px-4">Verification</th>
-                      <th className="py-3 px-4 text-right">Score</th>
-                      <th className="py-3 px-4">Timestamp</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className={cellPad}>ID</th>
+                      <th className={cellPad}>Challenge</th>
+                      <th className={cellPad}>Security Tier</th>
+                      <th className={cellPad}>Verification</th>
+                      <th className={`${cellPad} text-right`}>Score</th>
+                      <th className={cellPad}>Timestamp</th>
+                      <th className={`${cellPad} text-right`}>Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#111317]/10 text-[14px]">
@@ -2183,29 +2287,29 @@ export default function DefenderConsole({
                           onClick={() => setInspectedDefense(item)}
                           className="cursor-pointer hover:bg-[#EAE4D7]/45 transition-colors"
                         >
-                          <td className="py-3 px-4 font-mono tabular-nums text-[#4B5260] whitespace-nowrap">
+                          <td className={`${cellPad} font-mono tabular-nums text-[#4B5260] whitespace-nowrap`}>
                             #{item.defense_id}
                           </td>
-                          <td className="py-3 px-4 font-semibold text-[#111317] whitespace-nowrap">
+                          <td className={`${cellPad} font-semibold text-[#111317] whitespace-nowrap`}>
                             {item.challenge_title || `Challenge #${item.challenge_id}`}
                           </td>
-                          <td className="py-3 px-4 whitespace-nowrap">
+                          <td className={`${cellPad} whitespace-nowrap`}>
                             <Badge variant={getLevelBadgeVariant(item.security_level_applied)}>
                               {item.security_level_applied}
                             </Badge>
                           </td>
-                          <td className="py-3 px-4 whitespace-nowrap">
+                          <td className={`${cellPad} whitespace-nowrap`}>
                             <Badge variant={item.verified ? 'green' : 'amber'}>
                               {item.verified ? 'Verified' : 'Unverified'}
                             </Badge>
                           </td>
-                          <td className="py-3 px-4 font-mono font-semibold tabular-nums text-right text-[#111317] whitespace-nowrap">
+                          <td className={`${cellPad} font-mono font-semibold tabular-nums text-right text-[#111317] whitespace-nowrap`}>
                             +{item.score_earned}
                           </td>
-                          <td className="py-3 px-4 font-mono text-[13px] tabular-nums text-[#4B5260] whitespace-nowrap">
+                          <td className={`${cellPad} font-mono text-[13px] tabular-nums text-[#4B5260] whitespace-nowrap`}>
                             {formatUtcTimestamp(item.timestamp)}
                           </td>
-                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <td className={`${cellPad} text-right whitespace-nowrap`}>
                             <div className="inline-flex items-center gap-1">
                               <Button
                                 variant="ghost"
@@ -2328,9 +2432,13 @@ export default function DefenderConsole({
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#4B5260]">DVWA Target</span>
+                      <span className="text-[#4B5260]">Target Endpoint</span>
                       <CopyChip
-                        value={formatDvwaUrl(inspectedTarget.dvwa_page_ref)}
+                        value={
+                          String(inspectedTarget.dvwa_page_ref || '').startsWith('modern/')
+                            ? inspectedTarget.dvwa_page_ref
+                            : formatDvwaUrl(inspectedTarget.dvwa_page_ref)
+                        }
                         label={inspectedTarget.dvwa_page_ref}
                       />
                     </div>
@@ -2360,6 +2468,7 @@ export default function DefenderConsole({
     const inspectedTarget = inspectedAlert
       ? challenges.find((ch) => ch.challenge_id === inspectedAlert.challenge_id)
       : null;
+    const cellPad = compactTables ? 'py-1.5 px-3 text-[13px]' : 'py-3 px-4';
 
     return (
       <div className="lg:h-full lg:min-h-0 flex flex-col gap-3">
@@ -2367,7 +2476,7 @@ export default function DefenderConsole({
           <div>
             <h1 className="text-2xl font-bold text-[#111317] tracking-tight">Security Alerts</h1>
             <p className="text-[14px] text-[#4B5260] mt-0.5">
-              {alerts.length} total SOC alerts recorded across DVWA modules and Canary traps.
+              {alerts.length} total SOC alerts recorded across range modules and Canary traps.
             </p>
           </div>
 
@@ -2440,12 +2549,12 @@ export default function DefenderConsole({
                 <table className="w-full text-left border-collapse">
                   <thead className="sticky top-0 bg-[#EAE4D7]/90 border-b border-[#111317]/15">
                     <tr className="text-xs font-bold uppercase tracking-wider text-[#4B5260]">
-                      <th className="py-3 px-4">ID</th>
-                      <th className="py-3 px-4">Type</th>
-                      <th className="py-3 px-4">Target Module</th>
-                      <th className="py-3 px-4">Alert Message</th>
-                      <th className="py-3 px-4">Timestamp</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className={cellPad}>ID</th>
+                      <th className={cellPad}>Type</th>
+                      <th className={cellPad}>Target Module</th>
+                      <th className={cellPad}>Alert Message</th>
+                      <th className={cellPad}>Timestamp</th>
+                      <th className={`${cellPad} text-right`}>Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#111317]/10 text-[14px]">
@@ -2457,24 +2566,24 @@ export default function DefenderConsole({
                           onClick={() => setInspectedAlert(al)}
                           className="cursor-pointer hover:bg-[#EAE4D7]/45 transition-colors"
                         >
-                          <td className="py-3 px-4 font-mono tabular-nums text-[#4B5260] whitespace-nowrap">
+                          <td className={`${cellPad} font-mono tabular-nums text-[#4B5260] whitespace-nowrap`}>
                             #{al.alert_id}
                           </td>
-                          <td className="py-3 px-4 whitespace-nowrap">
+                          <td className={`${cellPad} whitespace-nowrap`}>
                             <Badge variant={getAlertBadgeVariant(al.alert_type)}>
                               {al.alert_type}
                             </Badge>
                           </td>
-                          <td className="py-3 px-4 font-semibold text-[#111317] whitespace-nowrap">
+                          <td className={`${cellPad} font-semibold text-[#111317] whitespace-nowrap`}>
                             {targetCh ? targetCh.title : al.challenge_id ? `Challenge #${al.challenge_id}` : 'Platform'}
                           </td>
-                          <td className="py-3 px-4 text-[#1C1F26] max-w-[340px] truncate">
+                          <td className={`${cellPad} text-[#1C1F26] max-w-[340px] truncate`}>
                             {al.message}
                           </td>
-                          <td className="py-3 px-4 font-mono text-[13px] tabular-nums text-[#4B5260] whitespace-nowrap">
+                          <td className={`${cellPad} font-mono text-[13px] tabular-nums text-[#4B5260] whitespace-nowrap`}>
                             {formatUtcTimestamp(al.timestamp)}
                           </td>
-                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <td className={`${cellPad} text-right whitespace-nowrap`}>
                             <div className="inline-flex items-center gap-1">
                               <Button
                                 variant="ghost"
@@ -2636,14 +2745,19 @@ export default function DefenderConsole({
       }
       onSignOut={onSignOut}
     >
-      {routeInfo.status === 'forbidden' ? (
-        <RouteFeedback
-          code={403}
-          requestedPath={location.pathname}
-          primaryLabel="Back to Tracks"
-          onPrimary={() => navigate('/tracks', { replace: true })}
-        />
-      ) : routeInfo.status === 'not_found' ? (
+      {routeInfo.status === 'forbidden' ? (() => {
+        const bridge = resolveCrossRoleBridgePath(location.pathname, user?.role);
+        return (
+          <RouteFeedback
+            code={403}
+            requestedPath={location.pathname}
+            primaryLabel={bridge ? bridge.label : 'Back to Tracks'}
+            onPrimary={() => navigate(bridge ? bridge.path : '/tracks', { replace: true })}
+            secondaryLabel={bridge ? 'Back to Tracks' : undefined}
+            onSecondary={bridge ? () => navigate('/tracks', { replace: true }) : undefined}
+          />
+        );
+      })() : routeInfo.status === 'not_found' ? (
         <RouteFeedback
           code={404}
           requestedPath={location.pathname}
@@ -2654,7 +2768,7 @@ export default function DefenderConsole({
         <RouteFeedback
           code={404}
           title="Target Not Found"
-          description={`No DVWA module matches challenge #${urlChallengeId}. Select a valid target from the curriculum tracks.`}
+          description={`No target module matches challenge #${urlChallengeId}. Select a valid target from the curriculum tracks.`}
           requestedPath={location.pathname}
           primaryLabel="Back to Tracks"
           onPrimary={() => navigate('/tracks', { replace: true })}
@@ -2663,6 +2777,7 @@ export default function DefenderConsole({
         <>
           {activeTab === 'paths' && (
             <LearningPathMap
+              user={user}
               role="defender"
               roadmap={roadmap}
               tracks={tracks}
@@ -2672,7 +2787,7 @@ export default function DefenderConsole({
               masteryProfile={masteryProfile}
               experienceLens={experienceLens}
               onSelectLens={handleSelectLens}
-              onSelectChallenge={(ch) => selectChallenge(ch)}
+              onSelectChallenge={(ch, opts) => selectChallenge(ch, opts || {})}
               onContinueMission={handleSelectNextPending}
               onOpenTour={onOpenOverview}
               onOpenDojo={(mode, labId) => {
@@ -2686,6 +2801,8 @@ export default function DefenderConsole({
                 );
                 setRecallOpen(true);
               }}
+              mysteryMode={mysteryMode}
+              onToggleMystery={handleToggleMystery}
             />
           )}
           {activeTab === 'remediate' && renderRemediateStudioTab()}
@@ -2705,6 +2822,7 @@ export default function DefenderConsole({
         initialLabId={dojoLabId}
         onSelectLens={handleSelectLens}
         role="defender"
+        user={user}
       />
       <RecallDrillModal
         key={`def-recall-${recallOpen ? 'open' : 'closed'}-${(recallScopeModules || []).join(',')}`}

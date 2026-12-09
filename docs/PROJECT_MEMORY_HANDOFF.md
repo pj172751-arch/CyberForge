@@ -402,4 +402,27 @@ Resolve these two strategic decisions with `@edtech-architect`, `@psych-question
 - **M3B Entry Notes (From `@cto-architect` `#226`, Zero Blockers for M3A):**
   1. Reuse `ADAPTERS["dvwa"].health(...)` / `ADAPTERS["modern"].health(...)` singletons in `backend/routers/auth.py` when Engine 3 (`ADAPTERS["ai"]` `:8083`) joins `/health/ranges`.
   2. Lift `TargetCheckResult`, `validate_no_crlf`, and the 8s singleflight health cache helper into `backend/targets/types.py` so `modern.py` and `ai.py` have zero direct import coupling to `dvwa.py`.
-- **Next Recommended Execution:** Commit & push verified Milestone 3A (upon explicit user approval), then launch **Milestone 3B (`cf-ai-range :8083` OWASP LLM/RAG/MCP)** and **Milestone 2B (`/` Editorial Landing Page)**.
+- **Next Recommended Execution:** Milestone 3A (`e9ac709`) was committed & pushed to `origin/main`. Next: commit & push the Side Quest (upon explicit user authorization), then launch **Milestone 3B (`cf-ai-range :8083` OWASP LLM/RAG/MCP)** and **Milestone 2B (`/` Editorial Landing Page)**.
+
+---
+
+## 11. Side Quest Completion Ledger (`Session Persistence & Full-Site Flow Hardening`)
+
+- **Design Doc & Task Ledger:** [docs/plans/2026-12-09-session-flow-hardening-design.md](file:///c:/Users/shahj/Dev/University/Sem-5/PROJECT-I/CyberForge/docs/plans/2026-12-09-session-flow-hardening-design.md) & [docs/plans/task.md](file:///c:/Users/shahj/Dev/University/Sem-5/PROJECT-I/CyberForge/docs/plans/task.md).
+- **Status:** Complete & verified locally on top of `e9ac709` (`backend/models.py` frozen at 8 tables; working tree unstaged/uncommitted pending explicit user authorization).
+- **Founder `/grill-me` Decisions Locked:**
+  - **Q1 = Smart Resume:** Brand-new signups route strictly to `/home` (19-module 3D Hub via `justSignedUp` state); returning logins route to `defaultLanding` (`/tracks` by default, configurable in `SettingsView`).
+  - **Q2 = Plane-Calibrated Session Persistence:** Public `:8080` exposes `Keep me signed in (7 days)` (`remember_me`, browser-session cookies when unchecked, preserved across `/api/auth/refresh` rotations); Ops `:8443` caps `OPS_REFRESH_TOKEN_TTL=43200` (12h).
+  - **Q3 = Full Cohesion Bundle:** Defender Blind Mystery Mode (`?mystery=1`), inline 2-click `Sign Out -> Confirm?` + green `"Signed out cleanly — session cookies cleared."` banner, user-scoped `sessionStorage` `HttpWorkbench` draft recovery (zero secrets/headers), Red↔Blue 403 bridge (`resolveCrossRoleBridgePath`), and 3 real wired `SettingsView` controls (`defaultLanding`, `compactTables`, Ops `autoRefreshActivity`).
+- **Delivered Capabilities (`SQ-1..SQ-3` + 5 Post-E2E Fixes):**
+  - **Backend (`SQ-1`):** `OPS_REFRESH_TOKEN_TTL=43200`, `remember_me` persistence, RFC 9700 §4.14.2 5s single-step refresh concurrency leeway (`prev_jti`, `grace_uses < 2`, idempotent `last_tokens`, immediate 0-grace revocation after logout or >5s/older replay), `access_expires_at` + `persistent` session fields, `Cache-Control: no-store` on `/api/*` + Nginx/Vite HTML fallback, 2 new tests in [test_policy_gateway.py](file:///c:/Users/shahj/Dev/University/Sem-5/PROJECT-I/CyberForge/backend/tests/test_policy_gateway.py).
+  - **Browser Session Coordinator (`SQ-2`):** Zero-dependency [sessionSync.js](file:///c:/Users/shahj/Dev/University/Sem-5/PROJECT-I/CyberForge/src/shared/api/sessionSync.js) (Web Locks + 5s sibling refresh reuse + `BroadcastChannel`/`storage` fallback, user-scoped prefs/last-lab/last-course/drafts), cookie-first `getCsrfToken()`, conditional `; Secure`, terminal-only (`401`/`403`) session clearing, single `/api/auth/me` hydration, `{ replace: true }` `/login<->/signup`, `?next=` `<=256` char + anti-nesting guard, `KineticTypeCurtain` `popstate` auto-cancel, `bfcache` `pageshow` + `visibilitychange` + 60s pre-expiry silent refresh.
+  - **Full-Site Flow & Crash Resilience (`SQ-3` + Post-E2E Fixes):** Live curriculum-driven 19-module `/home` 3D Hub with `All`/`Classic Web`/`Modern API` filters, `/health/ranges` `:8081`+`:8082` popover, `Resume: <title>` chip preserving `?tier=` & `?mystery=1`, Defender `?mystery=1` + `Launch Blind Capstone` (`forceMystery: true`), `Execute` tab auto-open on draft restore, `RecallDrillModal` inline error recovery, and graceful WebGL `try/catch` + Warm Archival Vellum [AppErrorBoundary.jsx](file:///c:/Users/shahj/Dev/University/Sem-5/PROJECT-I/CyberForge/src/components/ui/AppErrorBoundary.jsx).
+- **Verification Telemetry & Swarm Sign-Off:**
+  - `.\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v`: **`38/38` OK** (`models.py` diff empty).
+  - `npm run verify`: `oxlint` **`0` warnings / `0` errors** (42 files), `dist/public` (`17 files, 1745.5 KB`), `dist/ops` (`8 files, 633.4 KB`), **`ZERO_LEAKS_OK`**; `detect.mjs`: **`[]`**.
+  - Dual-origin E2E + focused 5-scenario post-fix browser E2E (`BROWSER_HOST_FACTS` verified on `http://127.0.0.1:8080`, `0` 5xx, `0` uncaught errors, synthetic `sq_%` Postgres rows purged -> `0` remaining).
+  - Unanimous swarm + `/ponytail-review` sign-off (`0` P0, `0` P1): `@cto-architect` **`[cto-ship-approved]`** (`#244`), `@psych-questioner` **`[psych-pass]`** (`#246`), `@bar-raiser` **`[bar-raised-pass]`** (`#247`).
+- **Deferred P2 Nits (For M3B Cleanup):**
+  1. Clear `family["last_tokens"] = None` inside `_revoke_family_locked` (`backend/security.py`).
+  2. Reset `lastSiblingRefreshAt = 0` inside `dispatchSyncPayload` on `LOGOUT`/`LOGIN` (`src/shared/api/sessionSync.js`).

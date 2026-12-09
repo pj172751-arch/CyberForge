@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import {
   ArrowRight,
   BookOpen,
@@ -14,6 +15,12 @@ import {
 } from '@phosphor-icons/react';
 import { Badge, Button } from '../ui/primitives';
 import { ArchivalShutterCard } from '../ui/kinetic';
+import {
+  getLastCourse,
+  getLastLab,
+  getUserScopedKey,
+  setLastCourse,
+} from '../../shared/api/sessionSync';
 
 function resolveModuleKeyFromKnown(ch, sortedKnownKeys) {
   const segments = String(ch?.dvwa_page_ref || '')
@@ -41,6 +48,7 @@ function formatModuleLabel(modKey, upcomingTitles = {}) {
 }
 
 export default function LearningPathMap({
+  user = null,
   role = 'attacker',
   roadmap = null,
   tracks = [],
@@ -58,12 +66,14 @@ export default function LearningPathMap({
   mysteryMode = false,
   onToggleMystery = null,
 }) {
+  const navigate = useNavigate();
   const isAttacker = role === 'attacker';
-  const [selectedCourseId, setSelectedCourseId] = useState(null);
-  const [showOtherPaths, setShowOtherPaths] = useState(false);
+  const path0DismissedKey = getUserScopedKey('cf_path0_dismissed', user) || 'cf_path0_dismissed';
+  const [selectedCourseId, setSelectedCourseId] = useState(() => getLastCourse(user));
+  const [otherPathsOpen, setOtherPathsOpen] = useState(null);
   const [path0Dismissed, setPath0Dismissed] = useState(() => {
     try {
-      return window.localStorage.getItem('cf_path0_dismissed') === '1';
+      return window.localStorage.getItem(path0DismissedKey) === '1';
     } catch {
       return false;
     }
@@ -271,15 +281,32 @@ export default function LearningPathMap({
     return map;
   }, [coursesById]);
 
+  const lastLab = useMemo(() => getLastLab(user), [user]);
+  const resumeChallenge = useMemo(() => {
+    if (!lastLab?.challengeId) return null;
+    return (challenges || []).find((ch) => String(ch.challenge_id) === String(lastLab.challengeId)) || null;
+  }, [lastLab, challenges]);
+
+  const activeInOtherPaths = Boolean(
+    selectedCourseId &&
+      otherPaths.some((p) => (p.courseObjs || []).some((c) => c.track_id === selectedCourseId))
+  );
+  const showOtherPaths = otherPathsOpen !== null ? otherPathsOpen : activeInOtherPaths;
+
+  function handleSelectCourse(courseId) {
+    setSelectedCourseId(courseId);
+    setLastCourse(user, courseId);
+  }
+
   function dismissPath0() {
     setPath0Dismissed(true);
     try {
-      window.localStorage.setItem('cf_path0_dismissed', '1');
+      window.localStorage.setItem(path0DismissedKey, '1');
     } catch {
       // Ignore storage failures
     }
     const track1 = coursesById.get('track_1_injection');
-    if (track1) setSelectedCourseId(track1.track_id);
+    if (track1) handleSelectCourse(track1.track_id);
   }
 
   function renderCourseRow(course) {
@@ -301,7 +328,7 @@ export default function LearningPathMap({
       <button
         key={course.track_id}
         type="button"
-        onClick={() => setSelectedCourseId(course.track_id)}
+        onClick={() => handleSelectCourse(course.track_id)}
         aria-current={isSelected ? 'true' : undefined}
         className={[
           'w-full text-left px-4 py-3 transition-colors flex flex-col gap-1.5 border-l-2',
@@ -404,6 +431,25 @@ export default function LearningPathMap({
               <Badge variant={isAttacker ? 'red' : 'cobalt'} className="font-mono tabular-nums">
                 {masteryProfile.belt} · Trust {masteryProfile.trust_score}/100
               </Badge>
+            )}
+            {resumeChallenge && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (lastLab?.path) {
+                    navigate(lastLab.path);
+                  } else {
+                    onSelectChallenge?.(resumeChallenge);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#EAE4D7] hover:bg-[#EAE4D7]/80 border border-[#111317]/20 text-xs font-mono font-semibold text-[#111317] transition-colors max-w-[260px]"
+                title={`Resume ${resumeChallenge.title}`}
+              >
+                <span className="truncate">
+                  Resume: {mysteryMode ? `Target #${resumeChallenge.challenge_id}` : lastLab?.title || resumeChallenge.title}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" weight="bold" />
+              </button>
             )}
           </div>
 
@@ -546,7 +592,7 @@ export default function LearningPathMap({
               <div className="border-t border-[#111317]/15">
                 <button
                   type="button"
-                  onClick={() => setShowOtherPaths((v) => !v)}
+                  onClick={() => setOtherPathsOpen(!showOtherPaths)}
                   className="w-full px-4 py-3 bg-[#F3EFE6] hover:bg-[#EAE4D7]/70 flex items-center justify-between gap-2 text-xs font-mono font-semibold text-[#4B5260] transition-colors"
                 >
                   <span>
@@ -754,10 +800,7 @@ export default function LearningPathMap({
                             variant={isAttacker ? 'attacker' : 'defender'}
                             size="sm"
                             onClick={() => {
-                              if (!mysteryMode && typeof onToggleMystery === 'function') {
-                                onToggleMystery();
-                              }
-                              onSelectChallenge?.(activeCourse.items[0]);
+                              onSelectChallenge?.(activeCourse.items[0], { forceMystery: true });
                             }}
                           >
                             <Sparkle className="w-4 h-4" weight="bold" />
@@ -803,10 +846,7 @@ export default function LearningPathMap({
                             solvedTiers={summary?.solvedTiers}
                             latestLevel={summary?.latest?.security_level_applied}
                             onLaunch={() => {
-                              if (!mysteryMode && typeof onToggleMystery === 'function') {
-                                onToggleMystery();
-                              }
-                              onSelectChallenge?.(ch);
+                              onSelectChallenge?.(ch, { forceMystery: true });
                             }}
                           />
                         );

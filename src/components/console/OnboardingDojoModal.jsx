@@ -12,6 +12,7 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Badge, Button, Input, Modal } from '../ui/primitives';
+import { getUserScopedKey } from '../../shared/api/sessionSync';
 
 function runDeterministicFilter(rawInput, sandbox) {
   const input = String(rawInput ?? '');
@@ -53,6 +54,7 @@ export default function OnboardingDojoModal({
   initialLabId = null,
   onSelectLens = null,
   role = 'attacker',
+  user = null,
 }) {
   const foundations = roadmap?.foundations || null;
   const labs = useMemo(
@@ -71,11 +73,12 @@ export default function OnboardingDojoModal({
     return found >= 0 ? found : 0;
   }, [initialLabId, labs]);
 
+  const answersStorageKey = getUserScopedKey('cf_path0_answers', user) || 'cf_path0_answers';
   const [mode, setMode] = useState(initialMode === 'placement' ? 'placement' : 'labs');
   const [labIdx, setLabIdx] = useState(initialIdx);
   const [stepAnswers, setStepAnswers] = useState(() => {
     try {
-      const raw = window.localStorage.getItem('cf_path0_answers');
+      const raw = window.localStorage.getItem(answersStorageKey);
       const parsed = raw ? JSON.parse(raw) : null;
       return parsed && typeof parsed === 'object' ? parsed : {};
     } catch {
@@ -85,11 +88,11 @@ export default function OnboardingDojoModal({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem('cf_path0_answers', JSON.stringify(stepAnswers));
+      window.localStorage.setItem(answersStorageKey, JSON.stringify(stepAnswers));
     } catch {
       // Ignore storage failures
     }
-  }, [stepAnswers]);
+  }, [answersStorageKey, stepAnswers]);
   const [activeTaintStage, setActiveTaintStage] = useState('source');
   const [activeDiffTier, setActiveDiffTier] = useState('low');
   const [sandboxInputs, setSandboxInputs] = useState({});

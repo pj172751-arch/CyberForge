@@ -50,6 +50,7 @@ class LoginRequest(BaseModel):
     username_or_email: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=256)
     account_type: Optional[str] = Field(default=None, max_length=20)  # 'admin', 'moderator', 'attacker', 'defender'
+    remember_me: bool = Field(default=True)
 
 
 class RegisterRequest(BaseModel):
@@ -59,6 +60,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=10, max_length=72)
     role: Literal["attacker", "defender"]
+    remember_me: bool = Field(default=True)
 
     @field_validator("password")
     @classmethod

@@ -785,6 +785,201 @@ class PolicyGatewayTestCase(unittest.TestCase):
             ops_h = ops_ok.get("/health/dvwa?force=1", headers={**self._plane_headers("ops"), "X-Real-IP": nat_ip})
             self.assertEqual(ops_h.status_code, 200)
 
+    def test_refresh_concurrency_leeway_and_reuse_revocation(self):
+        import time as _time
+
+        ip_leeway = "10.77.0.1"
+        c1, login_data = self._login("att_alpha", "public", client_ip=ip_leeway)
+        self.assertIsInstance(login_data.get("access_expires_at"), int)
+        self.assertTrue(login_data.get("persistent"))
+
+        r0_cookie = c1.cookies.get("cyberforge_pub_refresh")
+        csrf0 = login_data["csrf_token"]
+        pub_headers = {
+            **self._plane_headers("public"),
+            "Origin": "http://127.0.0.1:8080",
+            "Sec-Fetch-Site": "same-origin",
+            "X-Real-IP": ip_leeway,
+        }
+
+        # First refresh rotates r0 -> r1
+        ref1 = c1.post("/api/auth/refresh", headers={**pub_headers, "X-CyberForge-CSRF": csrf0})
+        self.assertEqual(ref1.status_code, 200)
+        ref1_data = ref1.json()
+        r1_cookie = c1.cookies.get("cyberforge_pub_refresh")
+        self.assertNotEqual(r1_cookie, r0_cookie)
+        self.assertIsInstance(ref1_data.get("access_expires_at"), int)
+        self.assertTrue(ref1_data.get("persistent"))
+
+        # Concurrent tab replays r0 within 5s leeway -> idempotent r1 tokens, 0 strikes
+        for _ in range(2):
+            tab2 = TestClient(main_mod.app)
+            tab2.cookies.set("cyberforge_pub_refresh", r0_cookie, domain="testserver.local", path="/api/auth")
+            tab2.cookies.set("cyberforge_pub_csrf", csrf0, domain="testserver.local", path="/")
+            grace_res = tab2.post("/api/auth/refresh", headers={**pub_headers, "X-CyberForge-CSRF": csrf0})
+            self.assertEqual(grace_res.status_code, 200)
+            self.assertEqual(grace_res.json()["csrf_token"], ref1_data["csrf_token"])
+            self.assertEqual(grace_res.json()["access_expires_at"], ref1_data["access_expires_at"])
+            self.assertEqual(tab2.cookies.get("cyberforge_pub_refresh"), r1_cookie)
+
+        with sec._jail_lock:
+            self.assertEqual(len(sec._ip_strikes.get(ip_leeway, [])), 0)
+
+        # Session r1 remains valid
+        self.assertEqual(c1.get("/api/auth/me", headers=pub_headers).status_code, 200)
+
+        # 3rd grace attempt (>2 grace uses) revokes entire family + records weight-2 strike
+        tab_excess = TestClient(main_mod.app)
+        tab_excess.cookies.set("cyberforge_pub_refresh", r0_cookie, domain="testserver.local", path="/api/auth")
+        tab_excess.cookies.set("cyberforge_pub_csrf", csrf0, domain="testserver.local", path="/")
+        excess_res = tab_excess.post("/api/auth/refresh", headers={**pub_headers, "X-CyberForge-CSRF": csrf0})
+        self.assertEqual(excess_res.status_code, 401)
+        self.assertIn("token reuse", excess_res.json()["detail"].lower())
+        with sec._jail_lock:
+            self.assertTrue(any(w >= 2 for _, w in sec._ip_strikes.get(ip_leeway, [])))
+        self.assertEqual(c1.get("/api/auth/me", headers=pub_headers).status_code, 401)
+
+        # Replay of prev_jti after >5s revokes family + weight-2 strike
+        ip_expired = "10.77.0.2"
+        c2, l2 = self._login("att_alpha", "public", client_ip=ip_expired)
+        r2_0 = c2.cookies.get("cyberforge_pub_refresh")
+        c2_headers = {**pub_headers, "X-Real-IP": ip_expired}
+        ref2 = c2.post("/api/auth/refresh", headers={**c2_headers, "X-CyberForge-CSRF": l2["csrf_token"]})
+        self.assertEqual(ref2.status_code, 200)
+        fam2 = sec.decode_jwt(r2_0, expected_type="refresh", expected_plane="public")["fam"]
+        with sec._revocation_lock:
+            sec._refresh_families[fam2]["rotated_at"] -= 10.0
+
+        stale_tab = TestClient(main_mod.app)
+        stale_tab.cookies.set("cyberforge_pub_refresh", r2_0, domain="testserver.local", path="/api/auth")
+        stale_tab.cookies.set("cyberforge_pub_csrf", l2["csrf_token"], domain="testserver.local", path="/")
+        stale_res = stale_tab.post("/api/auth/refresh", headers={**c2_headers, "X-CyberForge-CSRF": l2["csrf_token"]})
+        self.assertEqual(stale_res.status_code, 401)
+        with sec._jail_lock:
+            self.assertTrue(any(w >= 2 for _, w in sec._ip_strikes.get(ip_expired, [])))
+        self.assertEqual(c2.get("/api/auth/me", headers=c2_headers).status_code, 401)
+
+        # Replay of prev_jti after explicit logout returns 401 (0 grace after logout)
+        ip_logout = "10.77.0.3"
+        c3, l3 = self._login("att_alpha", "public", client_ip=ip_logout)
+        r3_0 = c3.cookies.get("cyberforge_pub_refresh")
+        c3_headers = {**pub_headers, "X-Real-IP": ip_logout}
+        ref3 = c3.post("/api/auth/refresh", headers={**c3_headers, "X-CyberForge-CSRF": l3["csrf_token"]})
+        self.assertEqual(ref3.status_code, 200)
+        logout_res = c3.post("/api/auth/logout", headers={**c3_headers, "X-CyberForge-CSRF": ref3.json()["csrf_token"]})
+        self.assertEqual(logout_res.status_code, 200)
+        after_logout = TestClient(main_mod.app)
+        after_logout.cookies.set("cyberforge_pub_refresh", r3_0, domain="testserver.local", path="/api/auth")
+        after_logout.cookies.set("cyberforge_pub_csrf", l3["csrf_token"], domain="testserver.local", path="/")
+        self.assertEqual(
+            after_logout.post("/api/auth/refresh", headers={**c3_headers, "X-CyberForge-CSRF": l3["csrf_token"]}).status_code,
+            401,
+        )
+
+        # Replay of older used_jtis (beyond single-step prev_jti) revokes family immediately
+        ip_older = "10.77.0.4"
+        c4, l4 = self._login("att_alpha", "public", client_ip=ip_older)
+        r4_0 = c4.cookies.get("cyberforge_pub_refresh")
+        c4_headers = {**pub_headers, "X-Real-IP": ip_older}
+        ref4_1 = c4.post("/api/auth/refresh", headers={**c4_headers, "X-CyberForge-CSRF": l4["csrf_token"]})
+        self.assertEqual(ref4_1.status_code, 200)
+        ref4_2 = c4.post("/api/auth/refresh", headers={**c4_headers, "X-CyberForge-CSRF": ref4_1.json()["csrf_token"]})
+        self.assertEqual(ref4_2.status_code, 200)
+        old_tab = TestClient(main_mod.app)
+        old_tab.cookies.set("cyberforge_pub_refresh", r4_0, domain="testserver.local", path="/api/auth")
+        old_tab.cookies.set("cyberforge_pub_csrf", l4["csrf_token"], domain="testserver.local", path="/")
+        old_res = old_tab.post("/api/auth/refresh", headers={**c4_headers, "X-CyberForge-CSRF": l4["csrf_token"]})
+        self.assertEqual(old_res.status_code, 401)
+        with sec._jail_lock:
+            self.assertTrue(any(w >= 2 for _, w in sec._ip_strikes.get(ip_older, [])))
+        self.assertEqual(c4.get("/api/auth/me", headers=c4_headers).status_code, 401)
+        self.assertGreater(_time.time(), 0.0)
+
+    def test_remember_me_session_cookies_ops_ttl_and_no_store_headers(self):
+        import time as _time
+
+        # Public login with remember_me=False omits Max-Age across login & refresh
+        pub_client = TestClient(main_mod.app)
+        pub_headers = {
+            **self._plane_headers("public"),
+            "Origin": "http://127.0.0.1:8080",
+            "Sec-Fetch-Site": "same-origin",
+            "X-Real-IP": "10.78.0.1",
+        }
+        login_res = pub_client.post(
+            "/api/auth/login",
+            json={"username_or_email": "att_alpha", "password": "CyberForge#2026!", "remember_me": False},
+            headers=pub_headers,
+        )
+        self.assertEqual(login_res.status_code, 200)
+        login_body = login_res.json()
+        self.assertFalse(login_body["persistent"])
+        self.assertGreater(login_body["access_expires_at"], int(_time.time()))
+        self.assertEqual(login_res.headers.get("cache-control"), "no-store")
+        self.assertEqual(login_res.headers.get("pragma"), "no-cache")
+        for sc in login_res.headers.get_list("set-cookie"):
+            self.assertNotIn("max-age=", sc.lower())
+
+        me_res = pub_client.get("/api/auth/me", headers=pub_headers)
+        self.assertEqual(me_res.status_code, 200)
+        self.assertFalse(me_res.json()["persistent"])
+        self.assertGreater(me_res.json()["access_expires_at"], int(_time.time()))
+        self.assertEqual(me_res.headers.get("cache-control"), "no-store")
+        self.assertEqual(me_res.headers.get("pragma"), "no-cache")
+
+        ref_res = pub_client.post(
+            "/api/auth/refresh",
+            headers={**pub_headers, "X-CyberForge-CSRF": login_body["csrf_token"]},
+        )
+        self.assertEqual(ref_res.status_code, 200)
+        ref_body = ref_res.json()
+        self.assertFalse(ref_body["persistent"])
+        self.assertGreater(ref_body["access_expires_at"], int(_time.time()))
+        self.assertEqual(ref_res.headers.get("cache-control"), "no-store")
+        for sc in ref_res.headers.get_list("set-cookie"):
+            self.assertNotIn("max-age=", sc.lower())
+
+        # Authenticated non-auth /api/* endpoints also emit Cache-Control: no-store & Pragma: no-cache
+        ch_res = pub_client.get("/api/challenges", headers=pub_headers)
+        self.assertEqual(ch_res.status_code, 200)
+        self.assertEqual(ch_res.headers.get("cache-control"), "no-store")
+        self.assertEqual(ch_res.headers.get("pragma"), "no-cache")
+
+        # Ops login/refresh enforces persistent=True and caps refresh Max-Age at 43200 (12h)
+        ops_client = TestClient(main_mod.app)
+        ops_headers = {
+            **self._plane_headers("ops"),
+            "Origin": "http://127.0.0.1:8443",
+            "Sec-Fetch-Site": "same-origin",
+            "X-Real-IP": "10.78.0.2",
+        }
+        ops_login = ops_client.post(
+            "/api/auth/login",
+            json={"username_or_email": "root_admin", "password": "CyberForge#2026!", "remember_me": False},
+            headers=ops_headers,
+        )
+        self.assertEqual(ops_login.status_code, 200)
+        ops_body = ops_login.json()
+        self.assertTrue(ops_body["persistent"])
+        self.assertGreater(ops_body["access_expires_at"], int(_time.time()))
+        ops_refresh_cookies = [
+            sc for sc in ops_login.headers.get_list("set-cookie") if sc.startswith("cyberforge_ops_refresh=")
+        ]
+        self.assertEqual(len(ops_refresh_cookies), 1)
+        self.assertIn("max-age=43200", ops_refresh_cookies[0].lower())
+
+        ops_ref = ops_client.post(
+            "/api/auth/refresh",
+            headers={**ops_headers, "X-CyberForge-CSRF": ops_body["csrf_token"]},
+        )
+        self.assertEqual(ops_ref.status_code, 200)
+        self.assertTrue(ops_ref.json()["persistent"])
+        ops_ref_cookies = [
+            sc for sc in ops_ref.headers.get_list("set-cookie") if sc.startswith("cyberforge_ops_refresh=")
+        ]
+        self.assertEqual(len(ops_ref_cookies), 1)
+        self.assertIn("max-age=43200", ops_ref_cookies[0].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,16 @@ import {
 } from '@phosphor-icons/react';
 import { apiFetch } from '../../shared/api/client';
 import {
+  clearWorkbenchDraft,
+  getLastCourse,
+  getUserPrefs,
+  getUserScopedKey,
+  getWorkbenchDraft,
+  PREFS_UPDATED_EVENT,
+  saveWorkbenchDraft,
+  setLastLab,
+} from '../../shared/api/sessionSync';
+import {
   classifyMysteryChallenge,
   fetchCurriculumRoadmap,
   fetchMasteryProfile,
@@ -39,6 +49,7 @@ import {
   attackerPathForTab,
   classifyPublicPath,
   getPublicDocumentTitle,
+  resolveCrossRoleBridgePath,
 } from '../../utils/publicRoutes';
 import { RouteFeedback } from '../ui/RouteFeedback';
 import {
@@ -74,38 +85,29 @@ import OnboardingDojoModal from './OnboardingDojoModal';
 import RecallDrillModal from './RecallDrillModal';
 import StudioBriefPanel from './StudioBriefPanel';
 
-const DIFFICULTY_POINTS = {
-  easy: 50,
-  medium: 100,
-  hard: 250,
-};
-
+const DIFFICULTY_POINTS = { easy: 50, medium: 100, hard: 250 };
 const TARGET_STATUS_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'unsolved', label: 'Unsolved' },
   { id: 'attempted', label: 'Attempted' },
   { id: 'solved', label: 'Solved' },
 ];
-
 const ATTEMPT_STATUS_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'success', label: 'Verified' },
   { id: 'failed', label: 'Rejected' },
 ];
-
 const ATTACKER_STAGES = [
   { id: 'low', label: 'Low' },
   { id: 'medium', label: 'Medium' },
   { id: 'high', label: 'High' },
 ];
-
 const SOURCE_TIERS = [
   { id: 'low', label: 'Low' },
   { id: 'medium', label: 'Med' },
   { id: 'high', label: 'High' },
   { id: 'impossible', label: 'Impossible' },
 ];
-
 const PAGE_SIZE = 8;
 
 function getPointsForDifficulty(difficulty) {
@@ -114,84 +116,67 @@ function getPointsForDifficulty(difficulty) {
 
 function normalizeProgressiveHints(sourceHints, challenge) {
   const byTier = new Map();
-  if (Array.isArray(sourceHints)) {
-    for (const item of sourceHints) {
-      if (item && Number.isFinite(Number(item.tier))) {
-        byTier.set(Number(item.tier), item);
-      }
-    }
+  for (const item of Array.isArray(sourceHints) ? sourceHints : []) {
+    if (item && Number.isFinite(Number(item.tier))) byTier.set(Number(item.tier), item);
   }
   const vuln = challenge?.vulnerability_type || 'target';
   const ref = challenge?.dvwa_page_ref || 'endpoint';
   return [
-    {
-      tier: 1,
-      label: byTier.get(1)?.label || 'Concept',
-      unlocked: true,
-      text:
-        byTier.get(1)?.text ||
-        `Trace how user-supplied input flows into the ${vuln} handler at ${ref} without sufficient sanitization.`,
-    },
-    {
-      tier: 2,
-      label: byTier.get(2)?.label || 'Syntax / Filter Clue',
-      unlocked: Boolean(byTier.get(2)?.text),
-      text: byTier.get(2)?.text || '',
-    },
-    {
-      tier: 3,
-      label: byTier.get(3)?.label || 'Escalation Strategy',
-      unlocked: Boolean(byTier.get(3)?.text),
-      text: byTier.get(3)?.text || '',
-    },
+    { tier: 1, label: byTier.get(1)?.label || 'Concept', unlocked: true, text: byTier.get(1)?.text || `Trace how user-supplied input flows into the ${vuln} handler at ${ref} without sufficient sanitization.` },
+    { tier: 2, label: byTier.get(2)?.label || 'Syntax / Filter Clue', unlocked: Boolean(byTier.get(2)?.text), text: byTier.get(2)?.text || '' },
+    { tier: 3, label: byTier.get(3)?.label || 'Escalation Strategy', unlocked: Boolean(byTier.get(3)?.text), text: byTier.get(3)?.text || '' },
   ];
 }
+
+const ATTACKER_TIER_SET = new Set(['low', 'medium', 'high']);
+
+function readInitialAttackerTier(search) {
+  const raw = String(new URLSearchParams(search || '').get('tier') || '').trim().toLowerCase();
+  return ATTACKER_TIER_SET.has(raw) ? raw : 'low';
+}
+
+function readInitialMystery(search) {
+  const raw = new URLSearchParams(search || '').get('mystery');
+  return raw === '1' || raw === 'true';
+}
+
+function buildAttackerLabSearch(tier, mystery) {
+  const params = new URLSearchParams();
+  if (tier && ATTACKER_TIER_SET.has(tier)) params.set('tier', tier);
+  if (mystery) params.set('mystery', '1');
+  const str = params.toString();
+  return str ? `?${str}` : '';
+}
+
+const ANATOMY_RULES = [
+  { ref: 'idor_bola', method: 'POST', path: '/modern/idor_bola/', param: 'invoice_id', suffix: '' },
+  { ref: 'jwt_auth', method: 'GET', path: '/modern/jwt_auth/', param: 'Authorization', suffix: ' (Bearer JWT)' },
+  { ref: 'mass_assign', method: 'PATCH', path: '/modern/mass_assign/', param: 'json', suffix: '' },
+  { ref: 'gql_introspect_idor', method: 'POST', path: '/modern/gql_introspect_idor/', param: 'query', suffix: '' },
+  { ref: 'gql_batch_auth', method: 'POST', path: '/modern/gql_batch_auth/', param: 'query', suffix: '' },
+  { ref: 'sqli_blind', vuln: 'blind', method: 'GET', path: '/vulnerabilities/sqli_blind/', param: 'id', suffix: '&Submit=Submit' },
+  { ref: 'sqli', vuln: 'sql', method: 'GET', path: '/vulnerabilities/sqli/', param: 'id', suffix: '&Submit=Submit' },
+  { ref: 'exec', vuln: 'command', altVuln: 'rce', method: 'POST', path: '/vulnerabilities/exec/', param: 'ip', suffix: '&Submit=Submit' },
+  { ref: 'xss_r', vuln: 'reflected', method: 'GET', path: '/vulnerabilities/xss_r/', param: 'name', suffix: '' },
+  { ref: 'xss_s', vuln: 'stored', method: 'POST', path: '/vulnerabilities/xss_s/', param: 'mtxMessage', suffix: '&txtName=probe' },
+  { ref: 'xss_d', vuln: 'dom', method: 'GET', path: '/vulnerabilities/xss_d/', param: 'default', suffix: '' },
+  { ref: 'vulnerabilities/fi', vuln: 'inclusion', altVuln: 'traversal', method: 'GET', path: '/vulnerabilities/fi/', param: 'page', suffix: '' },
+  { ref: 'brute', vuln: 'brute', method: 'GET', path: '/vulnerabilities/brute/', param: 'password', suffix: '&username=admin&Login=Login' },
+  { ref: 'csrf', vuln: 'csrf', method: 'GET', path: '/vulnerabilities/csrf/', param: 'password_new', suffix: '&Change=Change' },
+  { ref: 'upload', vuln: 'upload', method: 'POST', path: '/vulnerabilities/upload/', param: 'uploaded', suffix: ' (multipart)' },
+  { ref: 'weak_id', vuln: 'session', method: 'POST', path: '/vulnerabilities/weak_id/', param: 'dvwaSession', suffix: '' },
+  { ref: 'csp', vuln: 'csp', method: 'POST', path: '/vulnerabilities/csp/', param: 'include', suffix: '' },
+  { ref: 'captcha', vuln: 'workflow', method: 'POST', path: '/vulnerabilities/captcha/', param: 'step', suffix: '' },
+  { ref: 'javascript', vuln: 'client-side', method: 'POST', path: '/vulnerabilities/javascript/', param: 'token', suffix: '' },
+];
 
 function buildRequestAnatomy(challenge) {
   const ref = String(challenge?.dvwa_page_ref || '').toLowerCase();
   const vuln = String(challenge?.vulnerability_type || '').toLowerCase();
-
-  if (ref.includes('sqli_blind') || vuln.includes('blind')) {
-    return { method: 'GET', path: '/vulnerabilities/sqli_blind/', param: 'id', suffix: '&Submit=Submit' };
-  }
-  if (ref.includes('sqli') || vuln.includes('sql')) {
-    return { method: 'GET', path: '/vulnerabilities/sqli/', param: 'id', suffix: '&Submit=Submit' };
-  }
-  if (ref.includes('exec') || vuln.includes('command') || vuln.includes('rce')) {
-    return { method: 'POST', path: '/vulnerabilities/exec/', param: 'ip', suffix: '&Submit=Submit' };
-  }
-  if (ref.includes('xss_r') || vuln.includes('reflected')) {
-    return { method: 'GET', path: '/vulnerabilities/xss_r/', param: 'name', suffix: '' };
-  }
-  if (ref.includes('xss_s') || vuln.includes('stored')) {
-    return { method: 'POST', path: '/vulnerabilities/xss_s/', param: 'mtxMessage', suffix: '&txtName=probe' };
-  }
-  if (ref.includes('xss_d') || vuln.includes('dom')) {
-    return { method: 'GET', path: '/vulnerabilities/xss_d/', param: 'default', suffix: '' };
-  }
-  if (ref.includes('vulnerabilities/fi') || vuln.includes('inclusion') || vuln.includes('traversal')) {
-    return { method: 'GET', path: '/vulnerabilities/fi/', param: 'page', suffix: '' };
-  }
-  if (ref.includes('brute') || vuln.includes('brute')) {
-    return { method: 'GET', path: '/vulnerabilities/brute/', param: 'password', suffix: '&username=admin&Login=Login' };
-  }
-  if (ref.includes('csrf') || vuln.includes('csrf')) {
-    return { method: 'GET', path: '/vulnerabilities/csrf/', param: 'password_new', suffix: '&Change=Change' };
-  }
-  if (ref.includes('upload') || vuln.includes('upload')) {
-    return { method: 'POST', path: '/vulnerabilities/upload/', param: 'uploaded', suffix: ' (multipart)' };
-  }
-  if (ref.includes('weak_id') || vuln.includes('session')) {
-    return { method: 'POST', path: '/vulnerabilities/weak_id/', param: 'dvwaSession', suffix: '' };
-  }
-  if (ref.includes('csp') || vuln.includes('csp')) {
-    return { method: 'POST', path: '/vulnerabilities/csp/', param: 'include', suffix: '' };
-  }
-  if (ref.includes('captcha') || vuln.includes('workflow')) {
-    return { method: 'POST', path: '/vulnerabilities/captcha/', param: 'step', suffix: '' };
-  }
-  if (ref.includes('javascript') || vuln.includes('client-side')) {
-    return { method: 'POST', path: '/vulnerabilities/javascript/', param: 'token', suffix: '' };
+  for (const r of ANATOMY_RULES) {
+    if (ref.includes(r.ref) || (r.vuln && vuln.includes(r.vuln)) || (r.altVuln && vuln.includes(r.altVuln))) {
+      return { method: r.method, path: r.path, param: r.param, suffix: r.suffix };
+    }
   }
   const cleanPath = ref.startsWith('/') ? ref : `/${ref || 'vulnerabilities/'}`;
   return { method: 'POST', path: cleanPath, param: 'input', suffix: '' };
@@ -242,14 +227,16 @@ export default function AttackerConsole({
   const [loadError, setLoadError] = useState('');
 
   const [selectedChallengeId, setSelectedChallengeId] = useState(null);
-  const [targetStage, setTargetStage] = useState('low');
+  const [targetStage, setTargetStage] = useState(() => readInitialAttackerTier(location.search));
   const [leftSubTab, setLeftSubTab] = useState('brief');
   const [rightSubTab, setRightSubTab] = useState('source');
-  const [sourceTier, setSourceTier] = useState('low');
+  const [sourceTier, setSourceTier] = useState(() => readInitialAttackerTier(location.search));
   const [auditedLine, setAuditedLine] = useState(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [sourceState, setSourceState] = useState({ challengeId: null, data: null });
   const [payloadText, setPayloadText] = useState('');
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [compactTables, setCompactTables] = useState(() => getUserPrefs(user).compactTables);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitErrorVariant, setSubmitErrorVariant] = useState('error');
@@ -259,9 +246,10 @@ export default function AttackerConsole({
   const [inspectedAttempt, setInspectedAttempt] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [masteryProfile, setMasteryProfile] = useState(null);
+  const lensStorageKey = getUserScopedKey('cf_experience_lens', user) || 'cf_experience_lens';
   const [experienceLens, setExperienceLens] = useState(() => {
     try {
-      return window.localStorage.getItem('cf_experience_lens') || 'scratch';
+      return window.localStorage.getItem(lensStorageKey) || 'scratch';
     } catch {
       return 'scratch';
     }
@@ -272,7 +260,7 @@ export default function AttackerConsole({
   const [recallOpen, setRecallOpen] = useState(false);
   const [recallScopeModules, setRecallScopeModules] = useState(null);
   const [assessmentMode, setAssessmentMode] = useState(false);
-  const [mysteryMode, setMysteryMode] = useState(false);
+  const [mysteryMode, setMysteryMode] = useState(() => readInitialMystery(location.search));
   const [classifyingCwe, setClassifyingCwe] = useState('');
   const [sourceFetchNonce, setSourceFetchNonce] = useState(0);
   const [locatingLine, setLocatingLine] = useState(false);
@@ -308,6 +296,13 @@ export default function AttackerConsole({
   }, [focusEditorNonce]);
 
   useEffect(() => {
+    const syncPrefs = () => setCompactTables(getUserPrefs(user).compactTables);
+    syncPrefs();
+    window.addEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+    return () => window.removeEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+  }, [user]);
+
+  useEffect(() => {
     if (!selectedChallengeId) return undefined;
 
     const controller = new AbortController();
@@ -319,19 +314,26 @@ export default function AttackerConsole({
       .then((data) => {
         if (!controller.signal.aborted) {
           setSourceState({ challengeId: selectedChallengeId, data: data || null });
-          if (
-            data?.starter_request &&
-            hydratedStarterIdRef.current !== selectedChallengeId &&
-            !payloadTextRef.current.trim()
-          ) {
-            hydratedStarterIdRef.current = selectedChallengeId;
-            setPayloadText(data.starter_request.body || '');
-            setHttpMethod(data.starter_request.method || '');
-            setAuthorizationHeader(
-              data.starter_request.headers?.Authorization ||
-                data.starter_request.headers?.authorization ||
-                ''
-            );
+          if (hydratedStarterIdRef.current !== selectedChallengeId) {
+            const draft = getWorkbenchDraft(user, selectedChallengeId);
+            if (draft && (draft.payload || draft.method)) {
+              hydratedStarterIdRef.current = selectedChallengeId;
+              setPayloadText(draft.payload || '');
+              setHttpMethod(draft.method || '');
+              setDraftRestored(true);
+            } else if (data?.starter_request && !payloadTextRef.current.trim()) {
+              hydratedStarterIdRef.current = selectedChallengeId;
+              setPayloadText(data.starter_request.body || '');
+              setHttpMethod(data.starter_request.method || '');
+              setDraftRestored(false);
+            }
+            if (data?.starter_request) {
+              setAuthorizationHeader(
+                data.starter_request.headers?.Authorization ||
+                  data.starter_request.headers?.authorization ||
+                  ''
+              );
+            }
           }
         }
       })
@@ -341,7 +343,31 @@ export default function AttackerConsole({
       });
 
     return () => controller.abort();
-  }, [selectedChallengeId, mysteryMode, sourceFetchNonce]);
+  }, [selectedChallengeId, mysteryMode, sourceFetchNonce, user]);
+
+  useEffect(() => {
+    if (!user?.id || !selectedChallengeId) return undefined;
+    if (hydratedStarterIdRef.current !== selectedChallengeId && !payloadText && !httpMethod) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      const starter =
+        sourceState.challengeId === selectedChallengeId ? sourceState.data?.starter_request : null;
+      const matchesStarter =
+        starter &&
+        payloadText === (starter.body || '') &&
+        (httpMethod || '') === (starter.method || '');
+      if ((!payloadText && !httpMethod) || matchesStarter) {
+        clearWorkbenchDraft(user, selectedChallengeId);
+      } else {
+        saveWorkbenchDraft(user, selectedChallengeId, {
+          payload: payloadText,
+          method: httpMethod || starter?.method || 'GET',
+        });
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [user, selectedChallengeId, payloadText, httpMethod, sourceState]);
 
   const sourceLoading =
     Boolean(selectedChallengeId) && sourceState.challengeId !== selectedChallengeId;
@@ -389,10 +415,21 @@ export default function AttackerConsole({
           const deepLinkMatch = deepLinkId
             ? nextChallenges.find((ch) => String(ch.challenge_id) === String(deepLinkId))
             : null;
-          if (deepLinkMatch) {
-            setSelectedChallengeId(deepLinkMatch.challenge_id);
-          } else if (!deepLinkId) {
-            setSelectedChallengeId((prev) => prev ?? findInitialTargetId(nextChallenges, nextAttempts));
+          const targetId = deepLinkMatch
+            ? deepLinkMatch.challenge_id
+            : !deepLinkId
+              ? findInitialTargetId(nextChallenges, nextAttempts)
+              : null;
+          if (targetId) {
+            const draft = getWorkbenchDraft({ id: attackerId, role: 'attacker' }, targetId);
+            if (draft && (draft.payload || draft.method)) {
+              hydratedStarterIdRef.current = targetId;
+              setLeftSubTab('execute');
+              setPayloadText(draft.payload || '');
+              setHttpMethod(draft.method || '');
+              setDraftRestored(true);
+            }
+            setSelectedChallengeId((prev) => (deepLinkMatch ? targetId : prev ?? targetId));
           }
           setLoadError('');
         }
@@ -455,11 +492,18 @@ export default function AttackerConsole({
         nextTab,
         nextTab === 'labs' ? selectedChallengeId : null
       );
-      if (location.pathname !== targetPath) {
-        navigate(targetPath);
+      const search =
+        nextTab === 'labs'
+          ? buildAttackerLabSearch(targetStage, mysteryMode)
+          : nextTab === 'paths' && mysteryMode
+            ? '?mystery=1'
+            : '';
+      const nextFull = `${targetPath}${search}`;
+      if (`${location.pathname}${location.search}` !== nextFull) {
+        navigate(nextFull);
       }
     },
-    [navigate, location.pathname, selectedChallengeId]
+    [navigate, location.pathname, location.search, selectedChallengeId, targetStage, mysteryMode]
   );
 
   const handleSelectLens = useCallback(
@@ -467,49 +511,56 @@ export default function AttackerConsole({
       const normalized = String(nextLens || 'scratch');
       setExperienceLens(normalized);
       try {
-        window.localStorage.setItem('cf_experience_lens', normalized);
+        window.localStorage.setItem(lensStorageKey, normalized);
       } catch {
         // Ignore storage failures
       }
       pushToast('info', 'Experience Lens Updated', `Curriculum spotlight switched to ${normalized}.`);
     },
-    [pushToast]
+    [pushToast, lensStorageKey]
   );
 
+  const resetWorkbenchFields = useCallback((nextPayload = '', nextMethod = '', restored = false) => {
+    setHttpMethod(nextMethod);
+    setAuthorizationHeader('');
+    setRefererHeader('');
+    setUserAgentHeader('');
+    setCookieId('');
+    setUploadFilename('');
+    setUploadMime('');
+    setUploadHeaderBytes('');
+    setPayloadText(nextPayload);
+    setDraftRestored(restored);
+    setSubmitError('');
+  }, []);
+
   const selectChallenge = useCallback(
-    (challenge, { initialPayload = '', focusEditor = false } = {}) => {
+    (challenge, { initialPayload = '', focusEditor = false, forceMystery = false } = {}) => {
       if (!challenge) return;
-      setLeftSubTab(initialPayload || focusEditor || assessmentMode ? 'execute' : 'brief');
+      const nextMystery = forceMystery ? true : mysteryMode;
+      if (forceMystery && !mysteryMode) {
+        setMysteryMode(true);
+      }
+      const draft = !initialPayload ? getWorkbenchDraft(user, challenge.challenge_id) : null;
+      const hasDraft = Boolean(draft && (draft.payload || draft.method));
+      setLeftSubTab(initialPayload || hasDraft || focusEditor || assessmentMode ? 'execute' : 'brief');
       setRightSubTab('source');
       setSelectedChallengeId(challenge.challenge_id);
       setTargetStage('low');
       setSourceTier('low');
       setAuditedLine(null);
       setLocateFeedback(null);
-      hydratedStarterIdRef.current = initialPayload ? challenge.challenge_id : null;
-      setHttpMethod('');
-      setAuthorizationHeader('');
-      setRefererHeader('');
-      setUserAgentHeader('');
-      setCookieId('');
-      setUploadFilename('');
-      setUploadMime('');
-      setUploadHeaderBytes('');
+      hydratedStarterIdRef.current = initialPayload || hasDraft ? challenge.challenge_id : null;
       setProbeResult(null);
-      setPayloadText(initialPayload);
-      setSubmitError('');
       setLastResult(null);
       setLastLatencyMs(null);
       setUnlockedHintTier(0);
-      if (focusEditor) {
-        setFocusEditorNonce((n) => n + 1);
-      }
-      const targetPath = `/studio/${challenge.challenge_id}`;
-      if (location.pathname !== targetPath) {
-        navigate(targetPath);
-      }
+      resetWorkbenchFields(initialPayload || (hasDraft ? draft.payload || '' : ''), hasDraft ? draft.method || '' : '', hasDraft);
+      if (focusEditor) setFocusEditorNonce((n) => n + 1);
+      const targetPath = `/studio/${challenge.challenge_id}${buildAttackerLabSearch('low', nextMystery)}`;
+      if (`${location.pathname}${location.search}` !== targetPath) navigate(targetPath);
     },
-    [navigate, location.pathname, assessmentMode]
+    [navigate, location.pathname, location.search, assessmentMode, mysteryMode, user, resetWorkbenchFields]
   );
 
   const isInvalidChallengeRoute = useMemo(
@@ -529,7 +580,10 @@ export default function AttackerConsole({
     }
     if (!urlChallengeId) {
       if (selectedChallengeId) {
-        navigate(attackerPathForTab('labs', selectedChallengeId), { replace: true });
+        navigate(
+          `${attackerPathForTab('labs', selectedChallengeId)}${buildAttackerLabSearch(targetStage, mysteryMode)}`,
+          { replace: true }
+        );
         return undefined;
       }
       const fallbackId = findInitialTargetId(challenges, attempts);
@@ -539,7 +593,10 @@ export default function AttackerConsole({
           if (cancelled) return;
           setSelectedChallengeId(fallbackId);
         });
-        navigate(attackerPathForTab('labs', fallbackId), { replace: true });
+        navigate(
+          `${attackerPathForTab('labs', fallbackId)}${buildAttackerLabSearch(targetStage, mysteryMode)}`,
+          { replace: true }
+        );
         return () => {
           cancelled = true;
         };
@@ -556,33 +613,29 @@ export default function AttackerConsole({
     let cancelled = false;
     Promise.resolve().then(() => {
       if (cancelled) return;
-      setLeftSubTab(assessmentMode ? 'execute' : 'brief');
+      const urlTier = readInitialAttackerTier(location.search);
+      const urlMystery = readInitialMystery(location.search);
+      const draft = getWorkbenchDraft(user, matched.challenge_id);
+      const hasDraft = Boolean(draft && (draft.payload || draft.method));
+      setLeftSubTab(hasDraft || assessmentMode ? 'execute' : 'brief');
       setRightSubTab('source');
       setSelectedChallengeId(matched.challenge_id);
-      setTargetStage('low');
-      setSourceTier('low');
+      setTargetStage(urlTier);
+      setSourceTier(urlTier);
+      setMysteryMode(urlMystery);
       setAuditedLine(null);
       setLocateFeedback(null);
-      hydratedStarterIdRef.current = null;
-      setHttpMethod('');
-      setAuthorizationHeader('');
-      setRefererHeader('');
-      setUserAgentHeader('');
-      setCookieId('');
-      setUploadFilename('');
-      setUploadMime('');
-      setUploadHeaderBytes('');
+      hydratedStarterIdRef.current = hasDraft ? matched.challenge_id : null;
       setProbeResult(null);
-      setPayloadText('');
-      setSubmitError('');
       setLastResult(null);
       setLastLatencyMs(null);
       setUnlockedHintTier(0);
+      resetWorkbenchFields(hasDraft ? draft.payload || '' : '', hasDraft ? draft.method || '' : '', hasDraft);
     });
     return () => {
       cancelled = true;
     };
-  }, [loading, routeInfo.status, activeTab, urlChallengeId, selectedChallengeId, challenges, attempts, navigate, assessmentMode]);
+  }, [loading, routeInfo.status, activeTab, urlChallengeId, selectedChallengeId, challenges, attempts, navigate, assessmentMode, location.search, targetStage, mysteryMode, user, resetWorkbenchFields]);
 
   const attemptSummaryByChallenge = useMemo(() => {
     const map = new Map();
@@ -721,6 +774,39 @@ export default function AttackerConsole({
     );
   }, [location.pathname, selectedChallenge?.title, selectedChallenge?.challenge_id, isBlindMystery, isInvalidChallengeRoute]);
 
+  useEffect(() => {
+    if (
+      !user?.id ||
+      routeInfo.status !== 'ok' ||
+      activeTab !== 'labs' ||
+      !selectedChallenge ||
+      isInvalidChallengeRoute
+    ) {
+      return;
+    }
+    const rawRef = String(selectedChallenge.dvwa_page_ref || '').toLowerCase();
+    const modKey =
+      challengeSource?.module_key || rawRef.split(/[/?]+/).filter(Boolean).pop() || '';
+    setLastLab(user, {
+      challengeId: selectedChallenge.challenge_id,
+      title: isBlindMystery
+        ? `Mystery Target #${selectedChallenge.challenge_id}`
+        : selectedChallenge.title,
+      moduleKey: isBlindMystery ? '' : modKey,
+      path: `${attackerPathForTab('labs', selectedChallenge.challenge_id)}${buildAttackerLabSearch(targetStage, mysteryMode)}`,
+    });
+  }, [
+    user,
+    routeInfo.status,
+    activeTab,
+    selectedChallenge,
+    challengeSource?.module_key,
+    isBlindMystery,
+    isInvalidChallengeRoute,
+    targetStage,
+    mysteryMode,
+  ]);
+
   const selectedChallengeAttempts = useMemo(() => {
     if (!selectedChallenge) return [];
     return attempts.filter((item) => item.challenge_id === selectedChallenge.challenge_id);
@@ -728,6 +814,43 @@ export default function AttackerConsole({
 
   const handleSelectNextUnsolved = useCallback(() => {
     if (challenges.length === 0) return;
+    const liveCourses = [
+      ...(Array.isArray(roadmap?.courses)
+        ? roadmap.courses.filter(
+            (c) =>
+              c.status === 'live' &&
+              c.target_engine !== 'client' &&
+              c.path_id !== 'path_4_capstones'
+          )
+        : []),
+      ...(tracks || []),
+    ];
+    const lastCourseId = getLastCourse(user);
+    const orderedCourses = lastCourseId
+      ? [
+          ...liveCourses.filter((c) => c.track_id === lastCourseId),
+          ...liveCourses.filter((c) => c.track_id !== lastCourseId),
+        ]
+      : liveCourses;
+    const moduleToChallenge = new Map();
+    for (const ch of challenges) {
+      for (const seg of String(ch.dvwa_page_ref || '').toLowerCase().split(/[/?]+/).filter(Boolean)) {
+        if (!moduleToChallenge.has(seg)) moduleToChallenge.set(seg, ch);
+      }
+    }
+    for (const course of orderedCourses) {
+      for (const mod of course.modules || []) {
+        const match = moduleToChallenge.get(String(mod).toLowerCase());
+        if (
+          match &&
+          match.challenge_id !== selectedChallengeId &&
+          !attemptSummaryByChallenge.get(match.challenge_id)?.solved
+        ) {
+          selectChallenge(match, { focusEditor: true });
+          return;
+        }
+      }
+    }
     const unsolved = challenges.find((ch) => !attemptSummaryByChallenge.get(ch.challenge_id)?.solved);
     if (unsolved) {
       selectChallenge(unsolved, { focusEditor: true });
@@ -736,7 +859,7 @@ export default function AttackerConsole({
     const hardTarget =
       challenges.find((ch) => (ch.difficulty || '').toLowerCase() === 'hard') || challenges[0];
     selectChallenge(hardTarget, { focusEditor: true });
-  }, [challenges, attemptSummaryByChallenge, selectChallenge]);
+  }, [challenges, roadmap, tracks, user, selectedChallengeId, attemptSummaryByChallenge, selectChallenge]);
 
   function resetTargetFilters() {
     setCategoryFilter('all');
@@ -761,6 +884,8 @@ export default function AttackerConsole({
   }
 
   function handleResetStarter() {
+    clearWorkbenchDraft(user, selectedChallengeId);
+    setDraftRestored(false);
     const starter = challengeSource?.starter_request;
     if (!starter) return;
     hydratedStarterIdRef.current = selectedChallengeId;
@@ -923,6 +1048,8 @@ export default function AttackerConsole({
         ? `Mystery Target #${selectedChallenge.challenge_id}`
         : selectedChallenge.title;
       if (response.status === 'success') {
+        clearWorkbenchDraft(user, selectedChallenge.challenge_id);
+        setDraftRestored(false);
         pushToast(
           'success',
           `Exploit verified (+${response.score_earned} pts)`,
@@ -951,24 +1078,9 @@ export default function AttackerConsole({
 
   const navItems = useMemo(
     () => [
-      {
-        id: 'paths',
-        label: 'Tracks',
-        icon: Compass,
-        badge: `${stats.solved}/${stats.available}`,
-      },
-      {
-        id: 'labs',
-        label: 'Lab Studio',
-        icon: Crosshair,
-        badge: `${stats.solved}/${stats.available}`,
-      },
-      {
-        id: 'attempts',
-        label: 'Attempts',
-        icon: ClockCounterClockwise,
-        badge: attempts.length,
-      },
+      { id: 'paths', label: 'Tracks', icon: Compass, badge: `${stats.solved}/${stats.available}` },
+      { id: 'labs', label: 'Lab Studio', icon: Crosshair, badge: `${stats.solved}/${stats.available}` },
+      { id: 'attempts', label: 'Attempts', icon: ClockCounterClockwise, badge: attempts.length },
       { id: 'settings', label: 'Settings', icon: Gear },
     ],
     [stats.solved, stats.available, attempts.length]
@@ -1045,33 +1157,10 @@ export default function AttackerConsole({
   ]);
 
   const profileStats = [
-    {
-      label: 'Available',
-      value: stats.available,
-      detail: `${categories.length} attack categories`,
-      icon: Target,
-    },
-    {
-      label: 'Attempted',
-      value: stats.attempted,
-      detail: `${attempts.length} total submissions`,
-      icon: TerminalWindow,
-      accent: 'amber',
-    },
-    {
-      label: 'Solved',
-      value: stats.solved,
-      detail: `${stats.successRate}% hit rate`,
-      icon: CheckCircle,
-      accent: 'green',
-    },
-    {
-      label: 'Total Score',
-      value: stats.totalScore,
-      detail: 'Cumulative XP earned',
-      icon: Trophy,
-      accent: 'red',
-    },
+    { label: 'Available', value: stats.available, detail: `${categories.length} attack categories`, icon: Target },
+    { label: 'Attempted', value: stats.attempted, detail: `${attempts.length} total submissions`, icon: TerminalWindow, accent: 'amber' },
+    { label: 'Solved', value: stats.solved, detail: `${stats.successRate}% hit rate`, icon: CheckCircle, accent: 'green' },
+    { label: 'Total Score', value: stats.totalScore, detail: 'Cumulative XP earned', icon: Trophy, accent: 'red' },
   ];
 
   const hasActiveTargetFilters =
@@ -1090,6 +1179,25 @@ export default function AttackerConsole({
     if (challengeSource?.sources_by_tier?.[nextTier] || nextTier === 'low') {
       setSourceTier(nextTier);
       setAuditedLine(null);
+    }
+    if (activeTab === 'labs' && selectedChallengeId) {
+      navigate(
+        `${attackerPathForTab('labs', selectedChallengeId)}${buildAttackerLabSearch(nextTier, mysteryMode)}`,
+        { replace: true }
+      );
+    }
+  }
+
+  function handleToggleMystery() {
+    const nextMystery = !mysteryMode;
+    setMysteryMode(nextMystery);
+    if (activeTab === 'labs' && selectedChallengeId) {
+      navigate(
+        `${attackerPathForTab('labs', selectedChallengeId)}${buildAttackerLabSearch(targetStage, nextMystery)}`,
+        { replace: true }
+      );
+    } else if (activeTab === 'paths') {
+      navigate(`/tracks${nextMystery ? '?mystery=1' : ''}`, { replace: true });
     }
   }
 
@@ -1220,7 +1328,7 @@ export default function AttackerConsole({
                       type="button"
                       variant={mysteryMode ? 'primary' : 'secondary'}
                       size="sm"
-                      onClick={() => setMysteryMode((m) => !m)}
+                      onClick={handleToggleMystery}
                       title="Toggle blind CWE classification challenge"
                     >
                       <Detective className="w-3.5 h-3.5" weight={mysteryMode ? 'fill' : 'regular'} />
@@ -1424,6 +1532,19 @@ export default function AttackerConsole({
                       </div>
                     )}
 
+                    {draftRestored && (
+                      <div className="px-3 py-1.5 rounded-md bg-[#EAE4D7]/70 border border-[#111317]/15 flex items-center justify-between gap-2 text-xs font-mono text-[#111317]">
+                        <span>Draft restored from session storage</span>
+                        <button
+                          type="button"
+                          onClick={handleResetStarter}
+                          className="font-semibold text-[#1E40AF] hover:underline"
+                        >
+                          Restore Starter
+                        </button>
+                      </div>
+                    )}
+
                     <HttpWorkbench
                       key={selectedChallenge.challenge_id}
                       challenge={selectedChallenge}
@@ -1463,16 +1584,8 @@ export default function AttackerConsole({
                       onProbe={handleProbePayload}
                       onSubmit={handleSubmitPayload}
                       onClear={() => {
-                        setPayloadText('');
-                        setHttpMethod('');
-                        setAuthorizationHeader('');
-                        setRefererHeader('');
-                        setUserAgentHeader('');
-                        setCookieId('');
-                        setUploadFilename('');
-                        setUploadMime('');
-                        setUploadHeaderBytes('');
-                        setSubmitError('');
+                        clearWorkbenchDraft(user, selectedChallenge.challenge_id);
+                        resetWorkbenchFields('', '', false);
                         setFocusEditorNonce((n) => n + 1);
                       }}
                       onResetStarter={handleResetStarter}
@@ -2201,7 +2314,7 @@ export default function AttackerConsole({
             {filteredChallenges.length === 0 ? (
               <div className="p-6 rounded-lg bg-[#EAE4D7]/50 border border-[#111317]/15 text-center space-y-2">
                 <p className="text-[14px] text-[#4B5260]">
-                  No DVWA targets match your active filter criteria.
+                  No target modules match your active filter criteria.
                 </p>
                 {hasActiveTargetFilters && (
                   <Button variant="secondary" size="sm" onClick={resetTargetFilters}>
@@ -2267,6 +2380,7 @@ export default function AttackerConsole({
     const inspectedTarget = inspectedAttempt
       ? challenges.find((ch) => ch.challenge_id === inspectedAttempt.challenge_id)
       : null;
+    const cellPad = compactTables ? 'py-1.5 px-3 text-[13px]' : 'py-3 px-4';
 
     return (
       <div className="lg:h-full lg:min-h-0 flex flex-col gap-3">
@@ -2371,13 +2485,13 @@ export default function AttackerConsole({
                 <table className="w-full text-left border-collapse">
                   <thead className="sticky top-0 bg-[#EAE4D7]/90 border-b border-[#111317]/15">
                     <tr className="text-xs font-bold uppercase tracking-wider text-[#4B5260]">
-                      <th className="py-3 px-4">ID</th>
-                      <th className="py-3 px-4">Challenge</th>
-                      <th className="py-3 px-4">Payload Used</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Score</th>
-                      <th className="py-3 px-4">Timestamp</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className={cellPad}>ID</th>
+                      <th className={cellPad}>Challenge</th>
+                      <th className={cellPad}>Payload Used</th>
+                      <th className={cellPad}>Status</th>
+                      <th className={`${cellPad} text-right`}>Score</th>
+                      <th className={cellPad}>Timestamp</th>
+                      <th className={`${cellPad} text-right`}>Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#111317]/10 text-[14px]">
@@ -2391,29 +2505,29 @@ export default function AttackerConsole({
                           onClick={() => setInspectedAttempt(item)}
                           className="cursor-pointer hover:bg-[#EAE4D7]/45 transition-colors"
                         >
-                          <td className="py-3 px-4 font-mono tabular-nums text-[#4B5260] whitespace-nowrap">
+                          <td className={`${cellPad} font-mono tabular-nums text-[#4B5260] whitespace-nowrap`}>
                             #{item.attempt_id}
                           </td>
-                          <td className="py-3 px-4 font-semibold text-[#111317] whitespace-nowrap">
+                          <td className={`${cellPad} font-semibold text-[#111317] whitespace-nowrap`}>
                             {item.challenge_title || `Challenge #${item.challenge_id}`}
                           </td>
-                          <td className="py-3 px-4">
+                          <td className={cellPad}>
                             <div className="max-w-[220px] xl:max-w-[280px]">
                               <CopyChip value={item.payload_used} label={item.payload_used} />
                             </div>
                           </td>
-                          <td className="py-3 px-4 whitespace-nowrap">
+                          <td className={`${cellPad} whitespace-nowrap`}>
                             <Badge variant={item.status === 'success' ? 'green' : 'red'}>
                               {item.status}
                             </Badge>
                           </td>
-                          <td className="py-3 px-4 font-mono font-semibold tabular-nums text-right text-[#111317] whitespace-nowrap">
+                          <td className={`${cellPad} font-mono font-semibold tabular-nums text-right text-[#111317] whitespace-nowrap`}>
                             +{item.score_earned}
                           </td>
-                          <td className="py-3 px-4 font-mono text-[13px] tabular-nums text-[#4B5260] whitespace-nowrap">
+                          <td className={`${cellPad} font-mono text-[13px] tabular-nums text-[#4B5260] whitespace-nowrap`}>
                             {formatUtcTimestamp(item.timestamp)}
                           </td>
-                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <td className={`${cellPad} text-right whitespace-nowrap`}>
                             <div className="inline-flex items-center gap-1">
                               <Button
                                 variant="ghost"
@@ -2603,14 +2717,19 @@ export default function AttackerConsole({
       }
       onSignOut={onSignOut}
     >
-      {routeInfo.status === 'forbidden' ? (
-        <RouteFeedback
-          code={403}
-          requestedPath={location.pathname}
-          primaryLabel="Back to Tracks"
-          onPrimary={() => navigate('/tracks', { replace: true })}
-        />
-      ) : routeInfo.status === 'not_found' ? (
+      {routeInfo.status === 'forbidden' ? (() => {
+        const bridge = resolveCrossRoleBridgePath(location.pathname, user?.role);
+        return (
+          <RouteFeedback
+            code={403}
+            requestedPath={location.pathname}
+            primaryLabel={bridge ? bridge.label : 'Back to Tracks'}
+            onPrimary={() => navigate(bridge ? bridge.path : '/tracks', { replace: true })}
+            secondaryLabel={bridge ? 'Back to Tracks' : undefined}
+            onSecondary={bridge ? () => navigate('/tracks', { replace: true }) : undefined}
+          />
+        );
+      })() : routeInfo.status === 'not_found' ? (
         <RouteFeedback
           code={404}
           requestedPath={location.pathname}
@@ -2621,7 +2740,7 @@ export default function AttackerConsole({
         <RouteFeedback
           code={404}
           title="Target Not Found"
-          description={`No DVWA module matches challenge #${urlChallengeId}. Select a valid target from the curriculum tracks.`}
+          description={`No target module matches challenge #${urlChallengeId}. Select a valid target from the curriculum tracks.`}
           requestedPath={location.pathname}
           primaryLabel="Back to Tracks"
           onPrimary={() => navigate('/tracks', { replace: true })}
@@ -2630,6 +2749,7 @@ export default function AttackerConsole({
         <>
           {activeTab === 'paths' && (
             <LearningPathMap
+              user={user}
               role="attacker"
               roadmap={roadmap}
               tracks={tracks}
@@ -2639,7 +2759,7 @@ export default function AttackerConsole({
               masteryProfile={masteryProfile}
               experienceLens={experienceLens}
               onSelectLens={handleSelectLens}
-              onSelectChallenge={(ch) => selectChallenge(ch, { focusEditor: false })}
+              onSelectChallenge={(ch, opts) => selectChallenge(ch, { focusEditor: false, ...(opts || {}) })}
               onContinueMission={handleSelectNextUnsolved}
               onOpenTour={onOpenOverview}
               onOpenDojo={(mode, labId) => {
@@ -2654,7 +2774,7 @@ export default function AttackerConsole({
                 setRecallOpen(true);
               }}
               mysteryMode={mysteryMode}
-              onToggleMystery={() => setMysteryMode((m) => !m)}
+              onToggleMystery={handleToggleMystery}
             />
           )}
           {activeTab === 'labs' && renderLabStudioTab()}
@@ -2673,6 +2793,7 @@ export default function AttackerConsole({
         initialLabId={dojoLabId}
         onSelectLens={handleSelectLens}
         role="attacker"
+        user={user}
       />
       <RecallDrillModal
         key={`att-recall-${recallOpen ? 'open' : 'closed'}-${(recallScopeModules || []).join(',')}`}

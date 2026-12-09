@@ -25,12 +25,16 @@ class BffLoginResponse(LoginResponse):
     capabilities: List[str] = []
     plane: str = "public"
     allowed_routes: List[str] = []
+    access_expires_at: Optional[int] = None
+    persistent: Optional[bool] = None
 
 
 class BffSessionResponse(SessionResponse):
     capabilities: List[str] = []
     plane: str = "public"
     allowed_routes: List[str] = []
+    access_expires_at: Optional[int] = None
+    persistent: Optional[bool] = None
 
 
 SENSITIVE_ALERT_TYPES = ("GOVERNANCE_AUDIT", "RECON_BLOCKED")

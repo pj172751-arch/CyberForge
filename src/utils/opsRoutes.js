@@ -101,7 +101,7 @@ const SAFE_RELATIVE_PATH_RE = /^\/[a-z0-9/_-]+$/i;
 export function sanitizeOpsNextPath(next, role) {
   if (typeof next !== 'string') return null;
   const trimmed = next.trim();
-  if (!trimmed || !trimmed.startsWith('/')) return null;
+  if (!trimmed || trimmed.length > 256 || !trimmed.startsWith('/')) return null;
   if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return null;
   if (/[\r\n\0\\]/.test(trimmed) || trimmed.includes('://')) return null;
 
@@ -126,7 +126,9 @@ export function sanitizeOpsNextPath(next, role) {
     if (!modOk && !adminOk) return null;
   }
 
-  return `${cleanPath}${parsed.search || ''}`;
+  parsed.searchParams.delete('next');
+  const cleanSearch = parsed.searchParams.toString();
+  return cleanSearch ? `${cleanPath}?${cleanSearch}` : cleanPath;
 }
 
 export function getOpsDocumentTitle(pathname, role) {

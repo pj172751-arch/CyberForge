@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import Lenis from 'lenis';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -13,106 +14,49 @@ import {
   SignOut,
 } from '@phosphor-icons/react';
 import { apiFetch } from '../shared/api/client';
+import { getLastLab } from '../shared/api/sessionSync';
 import './StickyGridScroll.css';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const FALLBACK_TRACKS = [
-  {
-    track_id: 'track_1_injection',
-    track_order: 1,
-    title: 'Track I · Injection Mastery',
-    shortLabel: 'Track I · Injection',
-    modules: ['sqli', 'sqli_blind', 'exec'],
-  },
-  {
-    track_id: 'track_2_client',
-    track_order: 2,
-    title: 'Track II · Client-Side Exploitation',
-    shortLabel: 'Track II · Client',
-    modules: ['xss_r', 'xss_s', 'xss_d', 'csp', 'javascript'],
-  },
-  {
-    track_id: 'track_3_auth',
-    track_order: 3,
-    title: 'Track III · Auth & Workflow Abuse',
-    shortLabel: 'Track III · Auth',
-    modules: ['brute', 'weak_id', 'csrf', 'captcha'],
-  },
-  {
-    track_id: 'track_4_server',
-    track_order: 4,
-    title: 'Track IV · Server & File Takeover',
-    shortLabel: 'Track IV · Server',
-    modules: ['fi', 'upload'],
-  },
-];
+const ROMAN_TRACKS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
 
-const MODULE_META = {
-  sqli: {
-    attackDesc: 'Extract database rows by breaking out of unsanitized SQL string concatenation.',
-    defendDesc: 'Bind parameters with PDO prepared statements to neutralize query injection.',
-  },
-  sqli_blind: {
-    attackDesc: 'Infer hidden records via true/false boolean conditions and time-delay probes.',
-    defendDesc: 'Enforce parameterized queries and suppress differential timing or error leaks.',
-  },
-  exec: {
-    attackDesc: 'Chain shell metacharacters through diagnostic ping arguments to run OS commands.',
-    defendDesc: 'Validate strict IP format allowlists and eliminate raw shell invocation.',
-  },
-  xss_r: {
-    attackDesc: 'Reflect executable script payloads directly inside unescaped server responses.',
-    defendDesc: 'Apply context-aware HTML output encoding with htmlspecialchars ENT_QUOTES.',
-  },
-  xss_s: {
-    attackDesc: 'Persist malicious JavaScript in guestbook entries executed for every visitor.',
-    defendDesc: 'Sanitize stored input, encode output on render, and enforce strict CSP.',
-  },
-  xss_d: {
-    attackDesc: 'Exploit unsafe client-side DOM sinks reading unvalidated URL parameters.',
-    defendDesc: 'Replace raw HTML DOM sinks with textContent and strict allowlist checks.',
-  },
-  csp: {
-    attackDesc: 'Bypass permissive Content-Security-Policy whitelists and weak script sources.',
-    defendDesc: 'Remove unsafe-inline, drop open CDN JSONP hosts, and require strict nonces.',
-  },
-  javascript: {
-    attackDesc: 'Reverse weak client-side token signing logic to forge valid requests.',
-    defendDesc: 'Move cryptographic token verification exclusively onto the server.',
-  },
-  brute: {
-    attackDesc: 'Automate credential guesses against unthrottled login forms.',
-    defendDesc: 'Enforce per-account lockout, anti-CSRF tokens, and timing-safe checks.',
-  },
-  weak_id: {
-    attackDesc: 'Predict sequential or weakly hashed session identifiers to hijack sessions.',
-    defendDesc: 'Generate cryptographically random session IDs with HttpOnly and SameSite flags.',
-  },
-  csrf: {
-    attackDesc: 'Trigger state-changing password updates via forged cross-origin requests.',
-    defendDesc: 'Require unpredictable per-session anti-CSRF tokens and current-password checks.',
-  },
-  captcha: {
-    attackDesc: 'Skip multi-step verification gates by tampering with hidden step parameters.',
-    defendDesc: 'Bind server-side verification state to the session rather than client flags.',
-  },
-  fi: {
-    attackDesc: 'Traverse local include paths to expose host files and PHP source.',
-    defendDesc: 'Map page parameters to an explicit server-side file allowlist.',
-  },
-  upload: {
-    attackDesc: 'Bypass extension or Content-Type checks to plant executable web shells.',
-    defendDesc: 'Verify image magic bytes, re-encode uploads, and store outside web root.',
-  },
+// Minimal fallback metadata used only when /api/curriculum/roadmap is unavailable.
+const FALLBACK_MODULE_META = {
+  sqli: { trackOrder: 1, engine: 'dvwa', summary: 'Break out of unsanitized SQL string concatenation or bind PDO parameters.' },
+  sqli_blind: { trackOrder: 1, engine: 'dvwa', summary: 'Infer hidden rows via boolean/time probes or enforce parameterized queries.' },
+  exec: { trackOrder: 1, engine: 'dvwa', summary: 'Chain shell metacharacters or enforce strict IP allowlists without shell calls.' },
+  xss_r: { trackOrder: 2, engine: 'dvwa', summary: 'Reflect script payloads or apply context-aware HTML output encoding.' },
+  xss_s: { trackOrder: 2, engine: 'dvwa', summary: 'Persist stored scripts in guestbooks or sanitize and enforce strict CSP.' },
+  xss_d: { trackOrder: 2, engine: 'dvwa', summary: 'Exploit unsafe DOM sinks or replace them with textContent allowlists.' },
+  csp: { trackOrder: 2, engine: 'dvwa', summary: 'Bypass permissive script allowlists or lock down nonces without unsafe-inline.' },
+  javascript: { trackOrder: 2, engine: 'dvwa', summary: 'Reverse weak client-side token signing or move verification server-side.' },
+  brute: { trackOrder: 3, engine: 'dvwa', summary: 'Automate credential guesses or enforce lockout, anti-CSRF, and backoff.' },
+  weak_id: { trackOrder: 3, engine: 'dvwa', summary: 'Predict weak session IDs or issue CSPRNG HttpOnly SameSite session tokens.' },
+  csrf: { trackOrder: 3, engine: 'dvwa', summary: 'Forge cross-origin password updates or require anti-CSRF synchronizer tokens.' },
+  captcha: { trackOrder: 3, engine: 'dvwa', summary: 'Skip verification steps or bind verification state to server sessions.' },
+  fi: { trackOrder: 4, engine: 'dvwa', summary: 'Traverse local file paths or map page keys to an explicit allowlist.' },
+  upload: { trackOrder: 4, engine: 'dvwa', summary: 'Bypass upload MIME checks or validate magic bytes and store off-root.' },
+  idor_bola: { trackOrder: 5, engine: 'modern', summary: 'Access cross-tenant invoices or enforce object-level ownership checks.' },
+  jwt_auth: { trackOrder: 5, engine: 'modern', summary: 'Exploit alg:none / weak kid claims or pin asymmetric JWT verification.' },
+  mass_assign: { trackOrder: 5, engine: 'modern', summary: 'Bind privileged role fields via JSON or enforce strict field allowlists.' },
+  gql_introspect_idor: { trackOrder: 6, engine: 'modern', summary: 'Enumerate hidden GraphQL resolvers or gate schema introspection & auth.' },
+  gql_batch_auth: { trackOrder: 6, engine: 'modern', summary: 'Amplify OTP checks via GraphQL aliases or enforce query cost & rate limits.' },
 };
 
-function inferModuleKey(pageRef) {
-  const raw = String(pageRef || '').toLowerCase();
-  const match = raw.match(
-    /(?:^|\/)(sqli_blind|sqli|xss_r|xss_s|xss_d|weak_id|upload|brute|csrf|exec|csp|javascript|captcha|fi)(?:\/|$|\?)/
-  );
-  return match ? match[1] : 'custom';
+const FALLBACK_KEYS_SORTED = Object.keys(FALLBACK_MODULE_META).sort((a, b) => b.length - a.length);
+
+function resolveModuleKey(pageRef, sortedKnownKeys) {
+  const segments = String(pageRef || '')
+    .toLowerCase()
+    .split(/[/?]+/)
+    .filter(Boolean);
+  for (const key of sortedKnownKeys) {
+    if (segments.includes(key)) {
+      return key;
+    }
+  }
+  return 'custom';
 }
 
 function renderModuleSvg(moduleKey, isAttacker) {
@@ -120,6 +64,7 @@ function renderModuleSvg(moduleKey, isAttacker) {
   switch (moduleKey) {
     case 'sqli':
     case 'sqli_blind':
+    case 'gql_introspect_idor':
       return (
         <svg className={strokeClass} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <ellipse cx="12" cy="5" rx="9" ry="3" />
@@ -131,6 +76,8 @@ function renderModuleSvg(moduleKey, isAttacker) {
     case 'xss_s':
     case 'xss_d':
     case 'javascript':
+    case 'mass_assign':
+    case 'gql_batch_auth':
       return (
         <svg className={strokeClass} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polyline points="16 18 22 12 16 6" />
@@ -156,6 +103,8 @@ function renderModuleSvg(moduleKey, isAttacker) {
     case 'weak_id':
     case 'brute':
     case 'captcha':
+    case 'idor_bola':
+    case 'jwt_auth':
       return (
         <svg className={strokeClass} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
@@ -192,11 +141,12 @@ function CyberForgeHubMark({ isAttacker }) {
   );
 }
 
-function shortTrackTag(track) {
-  if (!track) return 'Custom';
-  if (track.shortLabel) return track.shortLabel;
-  const order = track.track_order;
-  const roman = order === 1 ? 'I' : order === 2 ? 'II' : order === 3 ? 'III' : order === 4 ? 'IV' : String(order || '');
+function shortTrackTag(track, fallbackOrder = 0) {
+  if (!track && !fallbackOrder) return 'Custom';
+  const match = String(track?.title || '').match(/Track\s+[IVX]+/i);
+  if (match) return match[0];
+  const order = Number(track?.track_order || fallbackOrder || 0);
+  const roman = ROMAN_TRACKS[order] || (order ? String(order) : '');
   return roman ? `Track ${roman}` : 'Track';
 }
 
@@ -208,21 +158,65 @@ export default function RoleLandingPage({
   onNavigateToTasks,
   onSelectChallenge,
 }) {
+  const navigate = useNavigate();
   const effectiveRole = (user?.role || role || 'attacker').toLowerCase();
   const isAttacker = effectiveRole === 'attacker';
   const operatorId = user?.id;
 
   const [challenges, setChallenges] = useState([]);
   const [tracks, setTracks] = useState([]);
+  const [roadmap, setRoadmap] = useState(null);
   const [progressRows, setProgressRows] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
   const [dataError, setDataError] = useState('');
+  const [engineFilter, setEngineFilter] = useState('all'); // 'all' | 'dvwa' | 'modern'
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
+  const signOutTimerRef = useRef(null);
   const blockRef = useRef(null);
   const titleRef = useRef(null);
   const descRef = useRef(null);
   const buttonRef = useRef(null);
   const gridRef = useRef(null);
+
+  const lastLab = useMemo(() => getLastLab(user), [user]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    if (!confirmSignOut) return undefined;
+    function handleKey(event) {
+      if (event.key === 'Escape') {
+        window.clearTimeout(signOutTimerRef.current);
+        setConfirmSignOut(false);
+      }
+    }
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [confirmSignOut]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(signOutTimerRef.current);
+    },
+    []
+  );
+
+  function handleSignOutClick() {
+    if (!confirmSignOut) {
+      setConfirmSignOut(true);
+      window.clearTimeout(signOutTimerRef.current);
+      signOutTimerRef.current = window.setTimeout(() => {
+        setConfirmSignOut(false);
+      }, 4000);
+      return;
+    }
+    window.clearTimeout(signOutTimerRef.current);
+    setConfirmSignOut(false);
+    onSignOut?.();
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -239,20 +233,22 @@ export default function RoleLandingPage({
             ? `/api/defenses?defender_id=${encodeURIComponent(operatorId)}`
             : '/api/defenses';
 
-        const [challengeList, trackList, roleLogs] = await Promise.all([
+        const [challengeList, trackList, roadmapData, roleLogs] = await Promise.all([
           apiFetch('/api/challenges'),
           apiFetch('/api/tracks').catch(() => []),
+          apiFetch('/api/curriculum/roadmap').catch(() => null),
           apiFetch(progressEndpoint).catch(() => []),
         ]);
 
         if (!cancelled) {
           setChallenges(Array.isArray(challengeList) ? challengeList : []);
           setTracks(Array.isArray(trackList) ? trackList : []);
+          setRoadmap(roadmapData);
           setProgressRows(Array.isArray(roleLogs) ? roleLogs : []);
         }
       } catch (err) {
         if (!cancelled) {
-          setDataError(err?.message || 'Unable to sync live DVWA challenges.');
+          setDataError(err?.message || 'Unable to sync live curriculum targets.');
         }
       } finally {
         if (!cancelled) {
@@ -310,43 +306,97 @@ export default function RoleLandingPage({
     return map;
   }, [isAttacker, progressRows]);
 
+  const moduleCards = useMemo(() => {
+    const merged = { ...(roadmap?.module_cards || {}) };
+    for (const tr of tracks || []) {
+      if (tr?.module_meta) {
+        for (const [k, v] of Object.entries(tr.module_meta)) {
+          merged[k] = { ...(merged[k] || {}), ...v, module_key: k };
+        }
+      }
+    }
+    return merged;
+  }, [roadmap, tracks]);
+
+  const sortedKnownKeys = useMemo(() => {
+    const keys = new Set([...FALLBACK_KEYS_SORTED, ...Object.keys(moduleCards)]);
+    return Array.from(keys).sort((a, b) => b.length - a.length);
+  }, [moduleCards]);
+
   const trackByModule = useMemo(() => {
     const map = new Map();
-    const sourceTracks = tracks.length > 0 ? tracks : FALLBACK_TRACKS;
+    const apiCourses = Array.isArray(roadmap?.courses) ? roadmap.courses : [];
+    const sourceTracks = [
+      ...apiCourses.filter(
+        (c) =>
+          c.status === 'live' &&
+          c.target_engine !== 'client' &&
+          c.path_id !== 'path_4_capstones'
+      ),
+      ...(tracks || []),
+    ];
     for (const tr of sourceTracks) {
       for (const mod of tr.modules || []) {
-        map.set(String(mod).toLowerCase(), tr);
+        const key = String(mod).toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, tr);
+        }
       }
       for (const ch of tr.challenges || []) {
-        const mod = inferModuleKey(ch.dvwa_page_ref);
-        if (mod !== 'custom') {
+        const mod = resolveModuleKey(ch.dvwa_page_ref, sortedKnownKeys);
+        if (mod !== 'custom' && !map.has(mod)) {
           map.set(mod, tr);
         }
       }
     }
     return map;
-  }, [tracks]);
+  }, [roadmap, tracks, sortedKnownKeys]);
 
   const enrichedChallenges = useMemo(() => {
     return challenges.map((ch) => {
-      const moduleKey = inferModuleKey(ch.dvwa_page_ref);
+      const moduleKey = resolveModuleKey(ch.dvwa_page_ref, sortedKnownKeys);
       const track = trackByModule.get(moduleKey);
-      const meta = MODULE_META[moduleKey];
+      const cardMeta = moduleCards[moduleKey] || track?.module_meta?.[moduleKey] || null;
+      const fallbackMeta = FALLBACK_MODULE_META[moduleKey] || null;
+      const isModern =
+        cardMeta?.target_engine === 'modern' ||
+        fallbackMeta?.engine === 'modern' ||
+        String(ch.dvwa_page_ref || '').toLowerCase().startsWith('modern/');
       const summary = progressMap.get(ch.challenge_id);
       const cleared = isAttacker ? Boolean(summary?.solved) : Boolean(summary?.verified);
 
       return {
         ...ch,
         moduleKey,
-        trackTag: shortTrackTag(track),
+        isModern,
+        engineLabel: isModern ? 'Modern API' : 'DVWA',
+        trackTag: shortTrackTag(track, fallbackMeta?.trackOrder),
         summary,
         cleared,
-        description: isAttacker
-          ? meta?.attackDesc || `Exploit ${ch.vulnerability_type} at ${ch.dvwa_page_ref} inside live DVWA.`
-          : meta?.defendDesc || `Audit and remediate ${ch.vulnerability_type} at ${ch.dvwa_page_ref}.`,
+        description:
+          cardMeta?.summary ||
+          fallbackMeta?.summary ||
+          (isAttacker
+            ? `Exploit ${ch.vulnerability_type} at ${ch.dvwa_page_ref}.`
+            : `Audit and remediate ${ch.vulnerability_type} at ${ch.dvwa_page_ref}.`),
       };
     });
-  }, [challenges, trackByModule, progressMap, isAttacker]);
+  }, [challenges, sortedKnownKeys, trackByModule, moduleCards, progressMap, isAttacker]);
+
+  const dvwaCount = useMemo(
+    () => enrichedChallenges.filter((ch) => !ch.isModern).length,
+    [enrichedChallenges]
+  );
+  const modernCount = useMemo(
+    () => enrichedChallenges.filter((ch) => ch.isModern).length,
+    [enrichedChallenges]
+  );
+
+  const visibleChallenges = useMemo(() => {
+    if (engineFilter === 'dvwa') return enrichedChallenges.filter((ch) => !ch.isModern);
+    if (engineFilter === 'modern') return enrichedChallenges.filter((ch) => ch.isModern);
+    return enrichedChallenges;
+  }, [enrichedChallenges, engineFilter]);
 
   const clearedCount = useMemo(
     () => enrichedChallenges.filter((ch) => ch.cleared).length,
@@ -362,11 +412,15 @@ export default function RoleLandingPage({
     (challenge) => {
       if (typeof onSelectChallenge === 'function') {
         onSelectChallenge(challenge);
+      } else if (challenge?.challenge_id) {
+        navigate(isAttacker ? `/studio/${challenge.challenge_id}` : `/remediate/${challenge.challenge_id}`);
       } else if (typeof onNavigateToTasks === 'function') {
         onNavigateToTasks();
+      } else {
+        navigate('/tracks');
       }
     },
-    [onSelectChallenge, onNavigateToTasks]
+    [onSelectChallenge, onNavigateToTasks, navigate, isAttacker]
   );
 
   const handleContinueMission = useCallback(() => {
@@ -374,17 +428,25 @@ export default function RoleLandingPage({
       onNavigateToTasks();
     } else if (nextMissionChallenge && typeof onSelectChallenge === 'function') {
       onSelectChallenge(nextMissionChallenge);
+    } else {
+      navigate('/tracks');
     }
-  }, [nextMissionChallenge, onSelectChallenge, onNavigateToTasks]);
+  }, [nextMissionChallenge, onSelectChallenge, onNavigateToTasks, navigate]);
+
+  const handleResumeLastLab = useCallback(() => {
+    if (lastLab?.path) {
+      navigate(lastLab.path);
+      return;
+    }
+    handleContinueMission();
+  }, [lastLab, navigate, handleContinueMission]);
 
   const challengesSignature = useMemo(
-    () => enrichedChallenges.map((ch) => ch.challenge_id).join(','),
-    [enrichedChallenges]
+    () => visibleChallenges.map((ch) => ch.challenge_id).join(','),
+    [visibleChallenges]
   );
 
   useEffect(() => {
-    window.scrollTo(0, 0);
-
     const reducedMotion =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -634,26 +696,58 @@ export default function RoleLandingPage({
               : `${clearedCount} / ${enrichedChallenges.length} Cleared`}
           </div>
 
-          <button
-            type="button"
-            onClick={handleContinueMission}
-            className={`min-h-[38px] px-3.5 sm:px-4 rounded-md text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5 transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-              isAttacker
-                ? 'bg-[#D92D20] hover:bg-[#B42318]'
-                : 'bg-[#1E40AF] hover:bg-[#1E3A8A]'
-            }`}
-          >
-            <span>Continue Mission</span>
-            <ArrowRight className="w-4 h-4" weight="bold" />
-          </button>
+          {lastLab ? (
+            <>
+              <button
+                type="button"
+                onClick={handleResumeLastLab}
+                title={`Resume ${lastLab.title}`}
+                className={`min-h-[38px] px-3.5 sm:px-4 rounded-md text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5 transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white max-w-[240px] ${
+                  isAttacker
+                    ? 'bg-[#D92D20] hover:bg-[#B42318]'
+                    : 'bg-[#1E40AF] hover:bg-[#1E3A8A]'
+                }`}
+              >
+                <span className="truncate">Resume: {lastLab.title}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" weight="bold" />
+              </button>
+              <button
+                type="button"
+                onClick={handleContinueMission}
+                className="hidden sm:inline-flex min-h-[38px] px-3 rounded-md bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs sm:text-sm font-medium text-zinc-100 items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <span>Curriculum Atlas</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleContinueMission}
+              className={`min-h-[38px] px-3.5 sm:px-4 rounded-md text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5 transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                isAttacker
+                  ? 'bg-[#D92D20] hover:bg-[#B42318]'
+                  : 'bg-[#1E40AF] hover:bg-[#1E3A8A]'
+              }`}
+            >
+              <span>Continue Mission</span>
+              <ArrowRight className="w-4 h-4" weight="bold" />
+            </button>
+          )}
 
           <button
             type="button"
-            onClick={onSignOut}
-            className="min-h-[38px] px-2.5 sm:px-3 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs sm:text-sm font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            onClick={handleSignOutClick}
+            aria-label={confirmSignOut ? 'Confirm sign out' : 'Sign out'}
+            className={`min-h-[38px] px-2.5 sm:px-3 rounded-md border text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+              confirmSignOut
+                ? 'bg-[#D92D20] hover:bg-[#B42318] border-red-400 text-white font-semibold'
+                : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/15 text-zinc-200 hover:text-white'
+            }`}
           >
             <SignOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Sign Out</span>
+            <span className={confirmSignOut ? 'inline' : 'hidden sm:inline'}>
+              {confirmSignOut ? 'Confirm Sign Out?' : 'Sign Out'}
+            </span>
           </button>
         </div>
       </header>
@@ -695,24 +789,70 @@ export default function RoleLandingPage({
 
             <p className="content__description !text-[15px] !text-zinc-200 !normal-case !tracking-normal" ref={descRef}>
               {isAttacker
-                ? `Launch any of ${enrichedChallenges.length || 14} live DVWA modules, inspect vulnerable PHP sinks, and escalate through Low, Medium, and High filter tiers.`
-                : `Audit ${enrichedChallenges.length || 14} vulnerable PHP handlers across 4 OWASP tracks, select the root-cause fix, and block live exploit replays.`}
+                ? `${enrichedChallenges.length || 19} live labs across 6 Web & Modern API tracks — inspect real PHP & Python handlers and escalate through Low, Medium, and High filter tiers.`
+                : `${enrichedChallenges.length || 19} live labs across 6 Web & Modern API tracks — inspect real PHP & Python handlers, select the root-cause fix, and block live exploit replays.`}
             </p>
 
-            <button
-              type="button"
-              ref={buttonRef}
-              onClick={handleContinueMission}
-              className={`content__button ${
-                isAttacker ? 'text-red-300 hover:text-red-200' : 'text-sky-300 hover:text-sky-200'
-              }`}
-            >
-              <span>Continue Mission</span>
-              <ArrowRight className="w-4 h-4" weight="bold" />
-            </button>
+            <div className="pointer-events-auto flex items-center justify-center gap-3 flex-wrap">
+              <button
+                type="button"
+                ref={buttonRef}
+                onClick={lastLab ? handleResumeLastLab : handleContinueMission}
+                className={`content__button ${
+                  isAttacker ? 'text-red-300 hover:text-red-200' : 'text-sky-300 hover:text-sky-200'
+                }`}
+              >
+                <span>{lastLab ? `Resume: ${lastLab.title}` : 'Continue Mission'}</span>
+                <ArrowRight className="w-4 h-4" weight="bold" />
+              </button>
+              {lastLab && (
+                <button
+                  type="button"
+                  onClick={handleContinueMission}
+                  className="text-xs font-mono uppercase tracking-wider px-3 py-1.5 rounded border border-white/25 text-zinc-200 hover:text-white hover:bg-white/10 transition-colors"
+                >
+                  Curriculum Atlas
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="gallery !w-[min(960px,94vw)]">
+          <div className="gallery !w-[min(960px,94vw)] space-y-2">
+            {enrichedChallenges.length > 0 && (
+              <div
+                role="tablist"
+                aria-label="Filter labs by target engine"
+                className="pointer-events-auto flex items-center justify-center gap-1.5 flex-wrap"
+              >
+                {[
+                  { id: 'all', label: `All (${enrichedChallenges.length})` },
+                  { id: 'dvwa', label: `Classic Web (${dvwaCount})` },
+                  { id: 'modern', label: `Modern API (${modernCount})` },
+                ].map((opt) => {
+                  const active = engineFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setEngineFilter(opt.id)}
+                      className={[
+                        'px-3 py-1 rounded-md border text-xs font-mono font-semibold transition-colors',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+                        active
+                          ? isAttacker
+                            ? 'bg-[#D92D20] border-[#D92D20] text-white'
+                            : 'bg-[#1E40AF] border-[#38BDF8] text-white'
+                          : 'bg-[#0E1014]/85 border-white/15 text-zinc-300 hover:text-white hover:border-white/35',
+                      ].join(' ')}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {dataError && enrichedChallenges.length === 0 ? (
               <div className="pointer-events-auto max-w-md mx-auto p-6 rounded-xl bg-[#0E1014]/95 border border-red-500/40 text-center space-y-3">
                 <p className="text-sm text-red-200 font-medium">{dataError}</p>
@@ -725,8 +865,8 @@ export default function RoleLandingPage({
                 </button>
               </div>
             ) : (
-              <ul className="gallery__grid !grid-cols-2 sm:!grid-cols-3 !gap-2 sm:!gap-x-4 sm:!gap-y-2.5" ref={gridRef}>
-                {enrichedChallenges.map((ch) => {
+              <ul className="gallery__grid !grid-cols-2 sm:!grid-cols-3 !gap-2 sm:!gap-x-3.5 sm:!gap-y-2" ref={gridRef}>
+                {visibleChallenges.map((ch) => {
                   const isAttempted = !ch.cleared && (ch.summary?.count || 0) > 0;
                   const solvedTiers = ch.summary?.solvedTiers || new Set();
                   const latestLevel = ch.summary?.latestLevel;
@@ -754,19 +894,19 @@ export default function RoleLandingPage({
                   return (
                     <li
                       key={ch.challenge_id}
-                      className="gallery__item !aspect-auto !min-h-0 h-[96px] sm:h-[126px]"
+                      className="gallery__item !aspect-auto !min-h-0 h-[96px] sm:h-[106px]"
                     >
                       <button
                         type="button"
                         onClick={() => handleCardLaunch(ch)}
                         aria-label={`Launch ${ch.title} lab`}
-                        className={`pointer-events-auto cursor-pointer text-left w-full h-full !p-2.5 !rounded-xl gallery__task-box ${
+                        className={`pointer-events-auto cursor-pointer text-left w-full h-full !p-2 !rounded-xl gallery__task-box ${
                           isAttacker ? 'gallery__task-box--attacker' : 'gallery__task-box--defender'
                         } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
                       >
-                        {/* Top Row: Icon (sm+) + Track Tag + Live Status */}
-                        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
+                        {/* Top Row: Icon (sm+) + Track Tag + Engine Pill + Live Status */}
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <div
                               className={`hidden sm:flex p-1 rounded-md shrink-0 ${
                                 isAttacker
@@ -779,10 +919,19 @@ export default function RoleLandingPage({
                             <span className="text-xs font-mono text-zinc-300 truncate">
                               {ch.trackTag}
                             </span>
+                            <span
+                              className={`hidden md:inline-flex text-xs font-mono px-1.5 py-0.5 rounded border shrink-0 leading-none ${
+                                ch.isModern
+                                  ? 'bg-indigo-950/80 text-indigo-200 border-indigo-400/40'
+                                  : 'bg-white/[0.05] text-zinc-300 border-white/15'
+                              }`}
+                            >
+                              {ch.engineLabel}
+                            </span>
                           </div>
 
                           <span
-                            className={`text-xs font-mono font-semibold px-1.5 sm:px-2 py-0.5 rounded border shrink-0 inline-flex items-center gap-1 ${statusClass}`}
+                            className={`text-xs font-mono font-semibold px-1.5 py-0.5 rounded border shrink-0 inline-flex items-center gap-1 ${statusClass}`}
                           >
                             {ch.cleared && <CheckCircle className="w-3.5 h-3.5" weight="bold" />}
                             {statusLabel}

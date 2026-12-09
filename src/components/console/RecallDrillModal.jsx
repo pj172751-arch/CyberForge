@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowsClockwise,
   CheckCircle,
@@ -15,6 +15,18 @@ const DECAY_BADGE_META = {
   fresh: { variant: 'green', label: 'Fresh' },
   unattempted: { variant: 'neutral', label: 'Unattempted' },
 };
+
+async function fetchDrillForModal(scopedModules, initialDrill) {
+  if (scopedModules) {
+    const data = await fetchMasteryProfile({ moduleKey: scopedModules[0] });
+    return data?.recall_drill || null;
+  }
+  if (!initialDrill) {
+    const data = await fetchMasteryProfile();
+    return data?.recall_drill || null;
+  }
+  return initialDrill;
+}
 
 export default function RecallDrillModal({
   open,
@@ -40,34 +52,45 @@ export default function RecallDrillModal({
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!open) return undefined;
-    let cancelled = false;
-    if (scopedModules) {
-      fetchMasteryProfile({ moduleKey: scopedModules[0] })
-        .then((data) => {
-          if (!cancelled && data?.recall_drill) {
-            setDrill(data.recall_drill);
-          }
-        })
-        .catch((err) => {
-          if (!cancelled) {
-            setError(err.message || 'Unable to load course rewind drill.');
-          }
-        });
-    } else if (!initialDrill) {
-      fetchMasteryProfile()
-        .then((data) => {
-          if (!cancelled && data?.recall_drill) {
-            setDrill(data.recall_drill);
-          }
-        })
-        .catch((err) => {
-          if (!cancelled) {
-            setError(err.message || 'Unable to load recall drill.');
-          }
-        });
+  const handleRetryInitialDrill = useCallback(async () => {
+    setError('');
+    try {
+      const next = await fetchDrillForModal(scopedModules, initialDrill);
+      if (next) {
+        setDrill(next);
+      } else {
+        setError('No active recall snippet is currently available.');
+      }
+    } catch (err) {
+      setError(
+        err.message ||
+          (scopedModules ? 'Unable to load course rewind drill.' : 'Unable to load recall drill.')
+      );
     }
+  }, [scopedModules, initialDrill]);
+
+  useEffect(() => {
+    if (!open || (!scopedModules && initialDrill)) return undefined;
+    let cancelled = false;
+    fetchDrillForModal(scopedModules, initialDrill)
+      .then((next) => {
+        if (cancelled) return;
+        if (next) {
+          setDrill(next);
+        } else {
+          setError('No active recall snippet is currently available.');
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(
+            err.message ||
+              (scopedModules
+                ? 'Unable to load course rewind drill.'
+                : 'Unable to load recall drill.')
+          );
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -99,6 +122,7 @@ export default function RecallDrillModal({
 
   function handleClose() {
     setDrill(null);
+    setScopeIdx(0);
     setAnswerVulnerable(null);
     setSelectedCweId('');
     setResult(null);
@@ -182,9 +206,21 @@ export default function RecallDrillModal({
       }
     >
       {!activeDrill ? (
-        <div className="py-8 text-center text-[14px] text-[#4B5260]">
-          Loading unprimed active-recall snippet...
-        </div>
+        error ? (
+          <div className="py-4 space-y-3">
+            <AlertBanner variant="error" message={error} onDismiss={() => setError('')} />
+            <div className="flex justify-center">
+              <Button type="button" variant="secondary" size="sm" onClick={handleRetryInitialDrill}>
+                <ArrowsClockwise className="w-4 h-4" weight="bold" />
+                <span>Retry</span>
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="py-8 text-center text-[14px] text-[#4B5260]">
+            Loading unprimed active-recall snippet...
+          </div>
+        )
       ) : (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">

@@ -19,6 +19,7 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { API_BASE, apiFetch } from '../../shared/api/client';
+import { getUserPrefs, PREFS_UPDATED_EVENT } from '../../shared/api/sessionSync';
 import {
   formatShortDate,
   formatUtcTimestamp,
@@ -428,6 +429,10 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [compactTables, setCompactTables] = useState(() => getUserPrefs(user).compactTables);
+  const [autoRefreshActivity, setAutoRefreshActivity] = useState(
+    () => getUserPrefs(user).autoRefreshActivity
+  );
 
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorMode, setInspectorMode] = useState('create'); // 'create' | 'inspect'
@@ -562,6 +567,27 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
       cancelled = true;
     };
   }, [fetchDashboardData]);
+
+  useEffect(() => {
+    const syncPrefs = () => {
+      const prefs = getUserPrefs(user);
+      setCompactTables(prefs.compactTables);
+      setAutoRefreshActivity(prefs.autoRefreshActivity);
+    };
+    syncPrefs();
+    window.addEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+    return () => window.removeEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+  }, [user]);
+
+  useEffect(() => {
+    if (!autoRefreshActivity) return undefined;
+    const timer = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadData();
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [autoRefreshActivity, loadData]);
 
   const handleSearchChange = useCallback(
     (val) => {
@@ -1429,12 +1455,12 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-[#111317]/15 bg-[#EAE4D7]/55 text-xs font-bold text-[#4B5260]">
-                      <th className="py-2.5 px-4">Moderator</th>
-                      <th className="py-2.5 px-4">Email</th>
-                      <th className="py-2.5 px-4">Owner</th>
-                      <th className="py-2.5 px-4">Workload Split</th>
-                      <th className="py-2.5 px-4">Joined</th>
-                      <th className="py-2.5 px-4 text-right">Inspector</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Moderator</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Email</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Owner</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Workload Split</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Joined</th>
+                      <th className={`${compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'} text-right`}>Inspector</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#111317]/10 text-[14px]">
@@ -1443,10 +1469,11 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                       const trCount = mod.accounts_managed || 0;
                       const challengePct = Math.round((chCount / maxWorkload) * 100);
                       const traineePct = Math.round((trCount / maxWorkload) * 100);
+                      const modPad = compactTables ? 'py-1 px-3 text-[13px]' : 'py-2 px-4';
 
                       return (
                         <tr key={mod.moderator_id} className="hover:bg-[#EAE4D7]/45 transition-colors">
-                          <td className="py-2 px-4">
+                          <td className={modPad}>
                             <div className="flex items-center gap-2.5">
                               <div className="w-8 h-8 rounded bg-[#B45309]/12 border border-[#B45309]/35 flex items-center justify-center text-xs font-mono font-bold text-[#92400E] shrink-0">
                                 {getInitials(mod.username, 'MD')}
@@ -1461,10 +1488,10 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                               </div>
                             </div>
                           </td>
-                          <td className="py-2 px-4">
+                          <td className={modPad}>
                             <CopyChip value={mod.email} label={mod.email} />
                           </td>
-                          <td className="py-2 px-4 whitespace-nowrap">
+                          <td className={`${modPad} whitespace-nowrap`}>
                             {mod.admin_id !== null && mod.admin_id !== undefined ? (
                               <Badge variant="neutral" className="font-mono tabular-nums">
                                 Admin #{mod.admin_id}
@@ -1473,7 +1500,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                               <span className="text-xs text-[#4B5260]">Unassigned</span>
                             )}
                           </td>
-                          <td className="py-2 px-4 w-52">
+                          <td className={`${modPad} w-52`}>
                             <div className="space-y-1">
                               <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#4B5260]">
                                 <span>{chCount} labs</span>
@@ -1495,10 +1522,10 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                               </div>
                             </div>
                           </td>
-                          <td className="py-2 px-4 font-mono tabular-nums text-xs text-[#4B5260] whitespace-nowrap">
+                          <td className={`${modPad} font-mono tabular-nums text-xs text-[#4B5260] whitespace-nowrap`}>
                             {formatShortDate(mod.created_at, 'Unknown')}
                           </td>
-                          <td className="py-2 px-4 text-right whitespace-nowrap">
+                          <td className={`${modPad} text-right whitespace-nowrap`}>
                             <Button
                               variant="secondary"
                               size="sm"

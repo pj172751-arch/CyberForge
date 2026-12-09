@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import {
   ArrowsClockwise,
+  CheckCircle,
   Clock,
   Eye,
   EyeSlash,
@@ -12,7 +13,8 @@ import {
 } from '@phosphor-icons/react';
 import { Button } from '../components/ui/primitives';
 import { RouteFeedback } from '../components/ui/RouteFeedback';
-import { setUnauthorizedHandler } from '../shared/api/client';
+import { setUnauthorizedHandler, tryRefreshSession } from '../shared/api/client';
+import { clearUserSessionDrafts, subscribeAuthSync } from '../shared/api/sessionSync';
 import {
   clearCurrentUser,
   fetchSessionUser,
@@ -59,10 +61,28 @@ function CyberForgeOpsMark() {
   );
 }
 
+function parseExpiresAtMs(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    return value < 1e12 ? value * 1000 : value;
+  }
+  const str = String(value).trim();
+  if (/^\d+(\.\d+)?$/.test(str)) {
+    const num = Number.parseFloat(str);
+    return num < 1e12 ? num * 1000 : num;
+  }
+  const parsed = Date.parse(str);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export default function OpsApp() {
   const navigate = useNavigate();
   const location = useLocation();
   const locationRef = useRef(`${location.pathname}${location.search}`);
+  const accessExpiresAtRef = useRef(null);
+  const currentUserRef = useRef(null);
+  const hiddenAtRef = useRef(null);
 
   useEffect(() => {
     locationRef.current = `${location.pathname}${location.search}`;
@@ -74,6 +94,20 @@ export default function OpsApp() {
   const [sessionRetryAfter, setSessionRetryAfter] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [suppressNextRedirect, setSuppressNextRedirect] = useState(false);
+  const [pendingAuthNotice, setPendingAuthNotice] = useState(null);
+  const [accessExpiresAt, setAccessExpiresAt] = useState(null);
+  const [isTabVisible, setIsTabVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible'
+  );
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  const updateAccessExpiresAt = useCallback((value) => {
+    accessExpiresAtRef.current = value ?? null;
+    setAccessExpiresAt(value ?? null);
+  }, []);
 
   useEffect(() => {
     if (!suppressNextRedirect || currentUser || location.pathname !== '/login') {
@@ -96,53 +130,72 @@ export default function OpsApp() {
   const [authError, setAuthError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const hydrateSession = useCallback(async () => {
-    setSessionStatus('checking');
-    const res = await fetchSessionUser();
-    if (res.status === 'authenticated' && res.user) {
-      const userRole = res.user.role;
-      if (userRole !== 'admin' && userRole !== 'moderator') {
-        clearCurrentUser();
+  const hydrateSession = useCallback(
+    async (opts) => {
+      const background = opts?.background === true;
+      if (!background) {
+        setSessionStatus('checking');
+      }
+      const res = await fetchSessionUser();
+      if (res.status === 'authenticated' && res.user) {
+        const userRole = res.user.role;
+        if (userRole !== 'admin' && userRole !== 'moderator') {
+          clearCurrentUser();
+          updateAccessExpiresAt(null);
+          setCurrentUser(null);
+          setCapabilities([]);
+          setSessionRetryAfter(null);
+          setSessionStatus('unauthenticated');
+          return;
+        }
+        updateAccessExpiresAt(res.accessExpiresAt ?? null);
+        setCurrentUser(res.user);
+        setCapabilities(res.capabilities || []);
+        setEmail(res.user.email || '');
+        setSessionRetryAfter(null);
+        setSessionStatus('authenticated');
+        return;
+      }
+
+      if (res.status === 'rate_limited') {
+        if (background && currentUserRef.current) return;
+        updateAccessExpiresAt(null);
+        setCurrentUser(null);
+        setCapabilities([]);
+        setSessionRetryAfter(res.retryAfter ?? 30);
+        setSessionStatus('rate_limited');
+        return;
+      }
+      if (res.status === 'offline') {
+        if (background && currentUserRef.current) return;
+        updateAccessExpiresAt(null);
         setCurrentUser(null);
         setCapabilities([]);
         setSessionRetryAfter(null);
-        setSessionStatus('unauthenticated');
+        setSessionStatus('offline');
         return;
       }
-      setCurrentUser(res.user);
-      setCapabilities(res.capabilities || []);
-      setEmail(res.user.email || '');
+      updateAccessExpiresAt(null);
+      setCurrentUser(null);
+      setCapabilities([]);
       setSessionRetryAfter(null);
-      setSessionStatus('authenticated');
-      return;
-    }
-
-    setCurrentUser(null);
-    setCapabilities([]);
-    if (res.status === 'rate_limited') {
-      setSessionRetryAfter(res.retryAfter ?? 30);
-      setSessionStatus('rate_limited');
-      return;
-    }
-    if (res.status === 'offline') {
-      setSessionRetryAfter(null);
-      setSessionStatus('offline');
-      return;
-    }
-    setSessionRetryAfter(null);
-    setSessionStatus('unauthenticated');
-  }, []);
+      setSessionStatus('unauthenticated');
+    },
+    [updateAccessExpiresAt]
+  );
 
   useEffect(() => {
     let mounted = true;
     setUnauthorizedHandler(() => {
       if (!mounted) return;
       clearCurrentUser();
+      updateAccessExpiresAt(null);
       const currentPath = locationRef.current;
       const safeNext = sanitizeOpsNextPath(currentPath);
       setCurrentUser(null);
       setCapabilities([]);
       setSessionStatus('unauthenticated');
+      setPendingAuthNotice('session_expired');
       setPassword('');
       const targetLogin = safeNext
         ? `/login?next=${encodeURIComponent(safeNext)}`
@@ -153,6 +206,40 @@ export default function OpsApp() {
       });
     });
 
+    const unsubscribeSync = subscribeAuthSync((event) => {
+      if (!mounted || !event) return;
+      if (event.type === 'LOGOUT') {
+        if (currentUserRef.current) {
+          clearUserSessionDrafts(currentUserRef.current);
+        }
+        clearCurrentUser();
+        updateAccessExpiresAt(null);
+        setSuppressNextRedirect(true);
+        setPendingAuthNotice('signed_out');
+        setCurrentUser(null);
+        setCapabilities([]);
+        setSessionStatus('unauthenticated');
+        setAuthError('');
+        setEmail('');
+        setPassword('');
+        navigate('/login', {
+          replace: true,
+          state: { authNotice: 'signed_out' },
+        });
+        return;
+      }
+      if (event.type === 'LOGIN') {
+        const activeUser = currentUserRef.current;
+        if (!activeUser || event.userId !== activeUser.id || event.role !== activeUser.role) {
+          hydrateSession({ background: true });
+        }
+        return;
+      }
+      if (event.type === 'REFRESHED' && event.accessExpiresAt) {
+        updateAccessExpiresAt(event.accessExpiresAt);
+      }
+    });
+
     Promise.resolve().then(() => {
       if (mounted) {
         hydrateSession();
@@ -161,9 +248,70 @@ export default function OpsApp() {
 
     return () => {
       mounted = false;
+      unsubscribeSync();
       setUnauthorizedHandler(null);
     };
-  }, [navigate, hydrateSession]);
+  }, [navigate, hydrateSession, updateAccessExpiresAt]);
+
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      if (event.persisted) {
+        hydrateSession({ background: true });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      const visible = document.visibilityState === 'visible';
+      setIsTabVisible(visible);
+      if (!visible) {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
+      const hiddenDuration = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
+      hiddenAtRef.current = null;
+      const expMs = parseExpiresAtMs(accessExpiresAtRef.current);
+      const nearExpiry = expMs !== null && expMs - Date.now() <= 90000;
+      if (nearExpiry && currentUserRef.current) {
+        tryRefreshSession().then((refreshed) => {
+          if (refreshed.ok && refreshed.accessExpiresAt) {
+            updateAccessExpiresAt(refreshed.accessExpiresAt);
+          } else {
+            hydrateSession({ background: true });
+          }
+        });
+      } else if (hiddenDuration >= 60000) {
+        hydrateSession({ background: true });
+      }
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [hydrateSession, updateAccessExpiresAt]);
+
+  useEffect(() => {
+    if (sessionStatus !== 'authenticated' || !currentUser || !isTabVisible) {
+      return undefined;
+    }
+    const expMs = parseExpiresAtMs(accessExpiresAt);
+    if (expMs === null) return undefined;
+    const delayMs = Math.max(5000, expMs - Date.now() - 60000);
+    const timerId = window.setTimeout(async () => {
+      if (document.visibilityState !== 'visible') return;
+      const refreshed = await tryRefreshSession();
+      if (refreshed.ok && refreshed.accessExpiresAt) {
+        updateAccessExpiresAt(refreshed.accessExpiresAt);
+      } else if (refreshed.ok && refreshed.reusedFromSibling) {
+        hydrateSession({ background: true });
+      }
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [sessionStatus, currentUser, isTabVisible, accessExpiresAt, hydrateSession, updateAccessExpiresAt]);
 
   useEffect(() => {
     if (sessionStatus === 'checking') {
@@ -177,6 +325,7 @@ export default function OpsApp() {
     e.preventDefault();
     if (isSubmitting) return;
     setAuthError('');
+    setPendingAuthNotice(null);
     setIsSubmitting(true);
 
     try {
@@ -193,6 +342,7 @@ export default function OpsApp() {
         return;
       }
 
+      updateAccessExpiresAt(res.accessExpiresAt ?? null);
       setCurrentUser(user);
       setCapabilities(res.capabilities || []);
       setSessionStatus('authenticated');
@@ -208,6 +358,8 @@ export default function OpsApp() {
   };
 
   const handleLogout = async (options) => {
+    const activeUser = currentUserRef.current || currentUser;
+    clearUserSessionDrafts(activeUser);
     setIsLoggingOut(true);
     let logoutConfirmed = true;
     try {
@@ -219,7 +371,9 @@ export default function OpsApp() {
       }
     } finally {
       clearCurrentUser();
+      updateAccessExpiresAt(null);
       setSuppressNextRedirect(true);
+      setPendingAuthNotice(logoutConfirmed ? 'signed_out' : 'logout_unconfirmed');
       setCurrentUser(null);
       setCapabilities([]);
       setSessionStatus('unauthenticated');
@@ -229,13 +383,15 @@ export default function OpsApp() {
       setIsLoggingOut(false);
       navigate('/login', {
         replace: true,
-        state: logoutConfirmed ? undefined : { authNotice: 'logout_unconfirmed' },
+        state: { authNotice: logoutConfirmed ? 'signed_out' : 'logout_unconfirmed' },
       });
     }
   };
 
-  const sessionExpiredNotice = location.state?.authNotice === 'session_expired';
-  const logoutUnconfirmedNotice = location.state?.authNotice === 'logout_unconfirmed';
+  const activeAuthNotice = location.state?.authNotice || pendingAuthNotice;
+  const sessionExpiredNotice = activeAuthNotice === 'session_expired';
+  const logoutUnconfirmedNotice = activeAuthNotice === 'logout_unconfirmed';
+  const signedOutNotice = activeAuthNotice === 'signed_out';
 
   const opsLoginElement = (
     <div className="min-h-[100dvh] w-full bg-[#F3EFE6] text-[#111317] flex flex-col justify-between p-6 sm:p-10 font-sans">
@@ -268,6 +424,16 @@ export default function OpsApp() {
           </div>
 
           <div className="p-6 space-y-4">
+            {signedOutNotice && !authError && (
+              <div
+                role="status"
+                className="p-3 rounded-md bg-[#047857]/10 border border-[#047857]/35 text-[#047857] text-sm font-medium flex items-start gap-2.5"
+              >
+                <CheckCircle className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" weight="bold" />
+                <span>Signed out cleanly — session cookies cleared.</span>
+              </div>
+            )}
+
             {sessionExpiredNotice && !authError && (
               <div
                 role="status"
@@ -312,7 +478,7 @@ export default function OpsApp() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  placeholder="admin@cyberforge.local"
+                  placeholder="admin@cyberforge.dev"
                   autoComplete="username"
                   className="w-full h-11 px-3.5 text-[15px] text-[#111317] bg-[#FAF8F3] border border-[#111317]/25 rounded-md focus:outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] transition-colors placeholder:text-[#4B5260]"
                 />
@@ -473,11 +639,13 @@ export default function OpsApp() {
     );
   } else if (currentUser.role === 'admin') {
     const adminDefault = defaultRouteForOpsRole('admin');
+    const nextParam = new URLSearchParams(location.search).get('next');
+    const safeAdminNext = sanitizeOpsNextPath(nextParam, 'admin');
     routedContent = (
       <Routes>
         <Route path="/" element={<Navigate to={adminDefault} replace />} />
-        <Route path="/login" element={<Navigate to={adminDefault} replace />} />
-        <Route path="/signup" element={<Navigate to={adminDefault} replace />} />
+        <Route path="/login" element={<Navigate to={safeAdminNext || adminDefault} replace />} />
+        <Route path="/signup" element={<Navigate to={safeAdminNext || adminDefault} replace />} />
         <Route
           path="/admin/*"
           element={
@@ -518,11 +686,13 @@ export default function OpsApp() {
     );
   } else {
     const modDefault = defaultRouteForOpsRole('moderator');
+    const nextParam = new URLSearchParams(location.search).get('next');
+    const safeModNext = sanitizeOpsNextPath(nextParam, 'moderator');
     routedContent = (
       <Routes>
         <Route path="/" element={<Navigate to={modDefault} replace />} />
-        <Route path="/login" element={<Navigate to={modDefault} replace />} />
-        <Route path="/signup" element={<Navigate to={modDefault} replace />} />
+        <Route path="/login" element={<Navigate to={safeModNext || modDefault} replace />} />
+        <Route path="/signup" element={<Navigate to={safeModNext || modDefault} replace />} />
         <Route
           path="/moderator/*"
           element={

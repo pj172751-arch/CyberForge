@@ -138,7 +138,7 @@ const SAFE_RELATIVE_PATH_RE = /^\/[a-z0-9/_-]+$/i;
 export function sanitizePublicNextPath(next, role) {
   if (typeof next !== 'string') return null;
   const trimmed = next.trim();
-  if (!trimmed || !trimmed.startsWith('/')) return null;
+  if (!trimmed || trimmed.length > 256 || !trimmed.startsWith('/')) return null;
   if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return null;
   if (/[\r\n\0\\]/.test(trimmed) || trimmed.includes('://')) return null;
 
@@ -163,7 +163,52 @@ export function sanitizePublicNextPath(next, role) {
     if (!attackerOk && !defenderOk) return null;
   }
 
-  return `${cleanPath}${parsed.search || ''}`;
+  parsed.searchParams.delete('next');
+  const cleanSearch = parsed.searchParams.toString();
+  return cleanSearch ? `${cleanPath}?${cleanSearch}` : cleanPath;
+}
+
+export function resolveCrossRoleBridgePath(pathname, role) {
+  const path = normalizePath(pathname);
+  if (role === 'defender') {
+    const studioMatch = matchPath('/studio/:challengeId', path);
+    if (studioMatch?.params?.challengeId) {
+      const { challengeId } = studioMatch.params;
+      return {
+        path: `/remediate/${challengeId}`,
+        label: `Open Challenge #${challengeId} in Defense Studio`,
+        challengeId,
+      };
+    }
+    if (path === '/studio') {
+      return {
+        path: '/remediate',
+        label: 'Open Defense Studio',
+        challengeId: null,
+      };
+    }
+  }
+
+  if (role === 'attacker') {
+    const remediateMatch = matchPath('/remediate/:challengeId', path);
+    if (remediateMatch?.params?.challengeId) {
+      const { challengeId } = remediateMatch.params;
+      return {
+        path: `/studio/${challengeId}`,
+        label: `Open Challenge #${challengeId} in Lab Studio`,
+        challengeId,
+      };
+    }
+    if (path === '/remediate') {
+      return {
+        path: '/studio',
+        label: 'Open Lab Studio',
+        challengeId: null,
+      };
+    }
+  }
+
+  return null;
 }
 
 export function getPublicDocumentTitle(pathname, role, challengeTitle = '') {

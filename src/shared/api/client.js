@@ -1,3 +1,5 @@
+import { withCrossTabRefreshLock } from './sessionSync';
+
 function resolveApiBase() {
   const envUrl = (import.meta.env.VITE_API_URL || '').trim();
   if (envUrl) {
@@ -43,31 +45,29 @@ export function setCsrfToken(token) {
 export function clearCsrfCookie() {
   setCsrfToken('');
   if (typeof document !== 'undefined') {
-    document.cookie = `${CSRF_COOKIE_NAME}=; Max-Age=0; path=/; SameSite=Lax`;
+    const secureFlag =
+      typeof window !== 'undefined' && window.location?.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${CSRF_COOKIE_NAME}=; Max-Age=0; path=/; SameSite=Lax${secureFlag}`;
   }
 }
 
 export function getCsrfToken() {
-  if (inMemoryCsrfToken) {
-    return inMemoryCsrfToken;
-  }
-  if (typeof document === 'undefined' || !document.cookie) {
-    return '';
-  }
-  const prefix = `${CSRF_COOKIE_NAME}=`;
-  const cookies = document.cookie.split(';');
-  for (const part of cookies) {
-    const trimmed = part.trim();
-    if (trimmed.startsWith(prefix)) {
-      const rawValue = trimmed.slice(prefix.length);
-      try {
-        return decodeURIComponent(rawValue);
-      } catch {
-        return rawValue;
+  if (typeof document !== 'undefined' && document.cookie) {
+    const prefix = `${CSRF_COOKIE_NAME}=`;
+    const cookies = document.cookie.split(';');
+    for (const part of cookies) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        const rawValue = trimmed.slice(prefix.length);
+        try {
+          return decodeURIComponent(rawValue);
+        } catch {
+          return rawValue;
+        }
       }
     }
   }
-  return '';
+  return inMemoryCsrfToken || '';
 }
 
 export function setUnauthorizedHandler(fn) {
@@ -153,16 +153,16 @@ export function formatFastApiError(data, status) {
 export async function tryRefreshSession() {
   const csrfToken = getCsrfToken();
   if (!csrfToken) {
-    return { ok: false, data: null, status: 401, retryAfter: null };
+    return { ok: false, data: null, status: 401, retryAfter: null, accessExpiresAt: null };
   }
   if (inflightRefreshPromise) {
     return inflightRefreshPromise;
   }
-  inflightRefreshPromise = (async () => {
+  inflightRefreshPromise = withCrossTabRefreshLock(async () => {
     try {
       const latestCsrfToken = getCsrfToken();
       if (!latestCsrfToken) {
-        return { ok: false, data: null, status: 401, retryAfter: null };
+        return { ok: false, data: null, status: 401, retryAfter: null, accessExpiresAt: null };
       }
       const res = await fetch(buildApiUrl('/api/auth/refresh'), {
         method: 'POST',
@@ -178,18 +178,25 @@ export async function tryRefreshSession() {
           data: null,
           status: res.status,
           retryAfter: parseRetryAfterHeader(res),
+          accessExpiresAt: null,
         };
       }
       if (data?.csrf_token) {
         setCsrfToken(data.csrf_token);
       }
-      return { ok: true, data, status: res.status, retryAfter: null };
+      return {
+        ok: true,
+        data,
+        status: res.status,
+        retryAfter: null,
+        accessExpiresAt: data?.access_expires_at ?? null,
+      };
     } catch {
-      return { ok: false, data: null, status: 0, retryAfter: null };
-    } finally {
-      inflightRefreshPromise = null;
+      return { ok: false, data: null, status: 0, retryAfter: null, accessExpiresAt: null };
     }
-  })();
+  }).finally(() => {
+    inflightRefreshPromise = null;
+  });
   return inflightRefreshPromise;
 }
 
@@ -238,6 +245,18 @@ async function performApiFetch(path, options, hasRetried) {
       const refreshed = await tryRefreshSession();
       if (refreshed.ok) {
         return performApiFetch(path, options, true);
+      }
+      if (refreshed.status === 0 || refreshed.status === 429 || refreshed.status >= 500) {
+        const err = new Error(
+          refreshed.status === 429
+            ? 'Session refresh rate-limited. Please retry shortly.'
+            : refreshed.status === 0
+              ? 'Unable to reach CyberForge API to refresh session.'
+              : `Session refresh failed temporarily (${refreshed.status}). Please retry.`
+        );
+        err.status = refreshed.status;
+        err.retryAfter = refreshed.retryAfter ?? null;
+        throw err;
       }
     }
     clearCsrfCookie();

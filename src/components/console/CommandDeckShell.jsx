@@ -108,10 +108,14 @@ export default function CommandDeckShell({
   const [filterOpen, setFilterOpen] = useState(false);
   const [dbHealth, setDbHealth] = useState('checking'); // 'checking' | 'ok' | 'error'
   const [dvwaHealth, setDvwaHealth] = useState('checking'); // 'checking' | 'ok' | 'setup_required' | 'offline'
+  const [modernHealth, setModernHealth] = useState('checking'); // 'checking' | 'ok' | 'setup_required' | 'offline'
   const [dvwaBaseUrl, setDvwaBaseUrl] = useState('http://localhost:8081');
+  const [modernBaseUrl, setModernBaseUrl] = useState('http://localhost:8082');
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const telemetryRef = useRef(null);
   const filterRef = useRef(null);
   const filterInputRef = useRef(null);
+  const signOutTimerRef = useRef(null);
 
   const theme = ROLE_THEMES[roleTheme] || ROLE_THEMES.moderator;
   const accentHex = theme.accentHex;
@@ -125,10 +129,19 @@ export default function CommandDeckShell({
   useEffect(() => {
     let cancelled = false;
 
+    function deriveRangeState(range) {
+      if (!range) return 'offline';
+      if (range.status === 'ok' || (range.reachable && range.initialized)) return 'ok';
+      if (range.status === 'setup_required' || (range.reachable && !range.initialized)) {
+        return 'setup_required';
+      }
+      return 'offline';
+    }
+
     async function checkHealth() {
-      const [dbRes, dvwaRes] = await Promise.allSettled([
+      const [dbRes, rangesRes] = await Promise.allSettled([
         apiFetch('/health/db'),
-        apiFetch('/health/dvwa'),
+        apiFetch('/health/ranges').catch(() => apiFetch('/health/dvwa').then((dvwa) => ({ dvwa, modern: null }))),
       ]);
       if (cancelled) return;
 
@@ -139,20 +152,16 @@ export default function CommandDeckShell({
         setDbHealth('error');
       }
 
-      if (dvwaRes.status === 'fulfilled') {
-        const dvwa = dvwaRes.value;
-        if (dvwa?.base_url) {
-          setDvwaBaseUrl(dvwa.base_url);
-        }
-        if (dvwa?.status === 'ok' || (dvwa?.reachable && dvwa?.initialized)) {
-          setDvwaHealth('ok');
-        } else if (dvwa?.status === 'setup_required' || (dvwa?.reachable && !dvwa?.initialized)) {
-          setDvwaHealth('setup_required');
-        } else {
-          setDvwaHealth('offline');
-        }
+      if (rangesRes.status === 'fulfilled' && rangesRes.value) {
+        const dvwa = rangesRes.value.dvwa ?? rangesRes.value;
+        const modern = rangesRes.value.modern ?? null;
+        if (dvwa?.base_url) setDvwaBaseUrl(dvwa.base_url);
+        if (modern?.base_url) setModernBaseUrl(modern.base_url);
+        setDvwaHealth(deriveRangeState(dvwa));
+        setModernHealth(modern ? deriveRangeState(modern) : 'offline');
       } else {
         setDvwaHealth('offline');
+        setModernHealth('offline');
       }
     }
 
@@ -165,7 +174,7 @@ export default function CommandDeckShell({
   }, []);
 
   useEffect(() => {
-    if (!telemetryOpen && !filterOpen) return undefined;
+    if (!telemetryOpen && !filterOpen && !confirmSignOut) return undefined;
     function handleOutside(event) {
       if (telemetryOpen && telemetryRef.current && !telemetryRef.current.contains(event.target)) {
         setTelemetryOpen(false);
@@ -178,6 +187,10 @@ export default function CommandDeckShell({
       if (event.key === 'Escape') {
         setTelemetryOpen(false);
         setFilterOpen(false);
+        if (confirmSignOut) {
+          window.clearTimeout(signOutTimerRef.current);
+          setConfirmSignOut(false);
+        }
       }
     }
     window.addEventListener('mousedown', handleOutside);
@@ -186,7 +199,28 @@ export default function CommandDeckShell({
       window.removeEventListener('mousedown', handleOutside);
       window.removeEventListener('keydown', handleEscape);
     };
-  }, [telemetryOpen, filterOpen]);
+  }, [telemetryOpen, filterOpen, confirmSignOut]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(signOutTimerRef.current);
+    },
+    []
+  );
+
+  function handleSignOutClick() {
+    if (!confirmSignOut) {
+      setConfirmSignOut(true);
+      window.clearTimeout(signOutTimerRef.current);
+      signOutTimerRef.current = window.setTimeout(() => {
+        setConfirmSignOut(false);
+      }, 4000);
+      return;
+    }
+    window.clearTimeout(signOutTimerRef.current);
+    setConfirmSignOut(false);
+    onSignOut?.();
+  }
 
   useEffect(() => {
     if (filterOpen) {
@@ -245,41 +279,46 @@ export default function CommandDeckShell({
     ];
   }, [commandGroups, navItems, onTabChange]);
 
+  const allRangesOk = dvwaHealth === 'ok' && modernHealth === 'ok';
+  const anyRangeChecking = dvwaHealth === 'checking' || modernHealth === 'checking';
+
   const statusDot =
     dbHealth === 'error'
       ? 'bg-[#D92D20]'
-      : dbHealth === 'checking' || dvwaHealth === 'checking'
+      : dbHealth === 'checking' || anyRangeChecking
         ? 'bg-[#B45309]'
-        : dbHealth === 'ok' && dvwaHealth === 'ok'
+        : dbHealth === 'ok' && allRangesOk
           ? 'bg-[#047857]'
           : 'bg-[#B45309]';
 
   const statusText =
     dbHealth === 'error'
       ? 'DEGRADED'
-      : dbHealth === 'checking' || dvwaHealth === 'checking'
+      : dbHealth === 'checking' || anyRangeChecking
         ? 'SYNC'
-        : dbHealth === 'ok' && dvwaHealth === 'ok'
+        : dbHealth === 'ok' && allRangesOk
           ? 'ONLINE'
           : dvwaHealth === 'setup_required'
             ? 'SETUP'
             : 'PARTIAL';
 
-  const dvwaStatusLabel =
-    dvwaHealth === 'ok'
-      ? 'ONLINE'
-      : dvwaHealth === 'setup_required'
-        ? 'SETUP'
-        : dvwaHealth === 'checking'
-          ? 'CHECKING'
-          : 'OFFLINE';
+  function formatRangeStatusLabel(state) {
+    if (state === 'ok') return 'ONLINE';
+    if (state === 'setup_required') return 'SETUP';
+    if (state === 'checking') return 'CHECKING';
+    return 'OFFLINE';
+  }
 
-  const dvwaStatusClass =
-    dvwaHealth === 'ok'
-      ? 'text-[#047857]'
-      : dvwaHealth === 'setup_required' || dvwaHealth === 'checking'
-        ? 'text-[#B45309]'
-        : 'text-[#B42318]';
+  function formatRangeStatusClass(state) {
+    if (state === 'ok') return 'text-[#047857]';
+    if (state === 'setup_required' || state === 'checking') return 'text-[#B45309]';
+    return 'text-[#B42318]';
+  }
+
+  const dvwaStatusLabel = formatRangeStatusLabel(dvwaHealth);
+  const dvwaStatusClass = formatRangeStatusClass(dvwaHealth);
+  const modernStatusLabel = formatRangeStatusLabel(modernHealth);
+  const modernStatusClass = formatRangeStatusClass(modernHealth);
 
   return (
     <div className="cf-archival-canvas min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden bg-[#F3EFE6] text-[#111317] flex flex-col w-full max-w-full overflow-x-clip">
@@ -491,10 +530,16 @@ export default function CommandDeckShell({
                         {dvwaStatusLabel}
                       </span>
                     </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#4B5260]">Modern Range :8082</span>
+                      <span className={['font-mono text-xs font-semibold', modernStatusClass].join(' ')}>
+                        {modernStatusLabel}
+                      </span>
+                    </div>
                   </div>
                   <div
                     className="pt-2 border-t border-[#111317]/15 text-xs font-mono text-[#4B5260] truncate"
-                    title={`${resolvedApiEndpoint} · ${dvwaBaseUrl}`}
+                    title={`${resolvedApiEndpoint} · ${dvwaBaseUrl} · ${modernBaseUrl}`}
                   >
                     {resolvedApiEndpoint}
                   </div>
@@ -522,16 +567,24 @@ export default function CommandDeckShell({
             {onSignOut && (
               <button
                 type="button"
-                onClick={onSignOut}
-                aria-label="Sign out"
-                title="Sign out"
+                onClick={handleSignOutClick}
+                aria-label={confirmSignOut ? 'Confirm sign out' : 'Sign out'}
+                title={confirmSignOut ? 'Click again to sign out' : 'Sign out'}
                 className={[
-                  'h-9 px-2.5 rounded-md bg-[#F3EFE6] hover:bg-[#EAE4D7] border border-[#111317]/20 flex items-center justify-center gap-1.5 text-[13px] font-semibold text-[#111317] transition-colors shrink-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2',
+                  'h-9 px-2.5 rounded-md border flex items-center justify-center gap-1.5 text-[13px] font-semibold transition-colors shrink-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2',
                   theme.focusRingClass,
+                  confirmSignOut
+                    ? 'bg-[#D92D20] hover:bg-[#B42318] border-[#D92D20] text-[#FAF8F3]'
+                    : 'bg-[#F3EFE6] hover:bg-[#EAE4D7] border-[#111317]/20 text-[#111317]',
                 ].join(' ')}
               >
-                <SignOut className="w-4 h-4 text-[#4B5260]" weight="regular" />
-                <span className="hidden md:inline lg:hidden 2xl:inline">Sign Out</span>
+                <SignOut
+                  className={['w-4 h-4 shrink-0', confirmSignOut ? 'text-[#FAF8F3]' : 'text-[#4B5260]'].join(' ')}
+                  weight="regular"
+                />
+                <span className={confirmSignOut ? 'inline text-xs font-bold' : 'hidden md:inline lg:hidden 2xl:inline'}>
+                  {confirmSignOut ? 'Confirm?' : 'Sign Out'}
+                </span>
               </button>
             )}
           </div>

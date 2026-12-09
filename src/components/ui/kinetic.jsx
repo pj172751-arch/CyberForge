@@ -60,6 +60,7 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
   }, [onActiveChange]);
 
   const [runId, setRunId] = useState(0);
+  const [active, setActive] = useState(false);
   const [payload, setPayload] = useState({
     role: 'attacker',
     title: 'CyberForge',
@@ -74,6 +75,7 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
     activeTl?.kill();
     timelineRef.current = null;
     pendingMidpointRef.current = null;
+    setActive(false);
     const overlay = overlayRef.current;
     const field = fieldRef.current;
     if (overlay) {
@@ -108,6 +110,7 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
     timelineRef.current?.kill();
     pendingMidpointRef.current = onMidpoint ?? null;
     pendingRunRef.current = true;
+    setActive(true);
     setPayload({
       role: role === 'defender' ? 'defender' : 'attacker',
       title: String(title || 'CyberForge Studio'),
@@ -151,6 +154,7 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
         gsap.set(lines, { xPercent: 0, opacity: 0.16 });
         timelineRef.current = null;
         pendingMidpointRef.current = null;
+        setActive(false);
         onActiveChangeRef.current?.(false);
       },
     });
@@ -204,13 +208,14 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
   useImperativeHandle(ref, () => ({ trigger, cancel }), [trigger, cancel]);
 
   useEffect(() => {
+    if (!active) return undefined;
     function handlePopState() {
       cancel();
     }
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [cancel]);
+  }, [active, cancel]);
 
   const isDefender = payload.role === 'defender';
   const accentTextClass = isDefender ? 'text-[#1E40AF]' : 'text-[#D92D20]';

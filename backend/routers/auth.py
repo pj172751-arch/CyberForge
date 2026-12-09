@@ -24,7 +24,6 @@ from ..schemas import (
 from ..targets import DvwaAdapter, ModernRangeAdapter
 from ..security import (
     COOKIE_SECURE,
-    REFRESH_TOKEN_TTL,
     ROLE_MODELS,
     AuthenticatedUser,
     check_rate_limit,
@@ -35,6 +34,8 @@ from ..security import (
     get_current_user,
     get_current_user_silent_missing,
     get_plane_cookie_names,
+    get_refresh_ttl_for_plane,
+    is_session_family_persistent,
     issue_session_tokens,
     record_security_strike,
     resolve_request_plane,
@@ -158,8 +159,15 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         )
 
     user_id = getattr(matched_user, matched_id_attr)
-    tokens = issue_session_tokens(user_id, matched_role, matched_user.password, plane=plane)
-    set_session_cookies(response, tokens, plane=plane)
+    persistent = bool(req.remember_me) if plane == "public" else True
+    tokens = issue_session_tokens(
+        user_id,
+        matched_role,
+        matched_user.password,
+        plane=plane,
+        persistent=persistent,
+    )
+    set_session_cookies(response, tokens, plane=plane, persistent=tokens["persistent"])
     auth_user = AuthenticatedUser(
         id=user_id,
         role=matched_role,
@@ -184,6 +192,8 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         ),
         csrf_token=tokens["csrf_token"],
         access_token=None,
+        access_expires_at=int(tokens["access_exp"]),
+        persistent=tokens["persistent"],
         **ctx,
     )
 
@@ -218,8 +228,15 @@ def register(req: RegisterRequest, request: Request, response: Response, db: Ses
     db.refresh(new_user)
 
     user_id = getattr(new_user, id_attr)
-    tokens = issue_session_tokens(user_id, req.role, new_user.password, plane=plane)
-    set_session_cookies(response, tokens, plane=plane)
+    persistent = bool(req.remember_me) if plane == "public" else True
+    tokens = issue_session_tokens(
+        user_id,
+        req.role,
+        new_user.password,
+        plane=plane,
+        persistent=persistent,
+    )
+    set_session_cookies(response, tokens, plane=plane, persistent=tokens["persistent"])
     auth_user = AuthenticatedUser(
         id=user_id,
         role=req.role,
@@ -244,6 +261,8 @@ def register(req: RegisterRequest, request: Request, response: Response, db: Ses
         ),
         csrf_token=tokens["csrf_token"],
         access_token=None,
+        access_expires_at=int(tokens["access_exp"]),
+        persistent=tokens["persistent"],
         **ctx,
     )
 
@@ -264,19 +283,22 @@ def get_me(
         clear_session_cookies(resp, plane)
         return resp
 
+    is_persistent = is_session_family_persistent(current_user.family_id, plane=plane)
     _, _, csrf_cookie_name = get_plane_cookie_names(plane)
     csrf_token = (request.cookies.get(csrf_cookie_name) or "").strip()
     if not csrf_token:
         csrf_token = secrets.token_urlsafe(32)
-        response.set_cookie(
-            key=csrf_cookie_name,
-            value=csrf_token,
-            httponly=False,
-            samesite="lax",
-            secure=COOKIE_SECURE,
-            path="/",
-            max_age=REFRESH_TOKEN_TTL,
-        )
+        csrf_kwargs = {
+            "key": csrf_cookie_name,
+            "value": csrf_token,
+            "httponly": False,
+            "samesite": "lax",
+            "secure": COOKIE_SECURE,
+            "path": "/",
+        }
+        if is_persistent:
+            csrf_kwargs["max_age"] = get_refresh_ttl_for_plane(plane)
+        response.set_cookie(**csrf_kwargs)
     ctx = build_bff_session_context(current_user, plane)
     return BffSessionResponse(
         user=AuthUserResponse(
@@ -287,6 +309,8 @@ def get_me(
             created_at=current_user.created_at,
         ),
         csrf_token=csrf_token,
+        access_expires_at=int(current_user.exp),
+        persistent=is_persistent,
         **ctx,
     )
 
@@ -333,7 +357,7 @@ def refresh_session(
         clear_session_cookies(err_resp, plane)
         return err_resp
 
-    set_session_cookies(response, tokens, plane=plane)
+    set_session_cookies(response, tokens, plane=plane, persistent=tokens["persistent"])
     ctx = build_bff_session_context(auth_user, plane)
     return BffSessionResponse(
         user=AuthUserResponse(
@@ -344,6 +368,8 @@ def refresh_session(
             created_at=auth_user.created_at,
         ),
         csrf_token=tokens["csrf_token"],
+        access_expires_at=int(tokens["access_exp"]),
+        persistent=tokens["persistent"],
         **ctx,
     )
 
@@ -409,6 +435,7 @@ def change_password(
     db.commit()
     db.refresh(user)
 
+    is_persistent = is_session_family_persistent(current_user.family_id, plane=current_user.plane)
     if current_user.jti:
         revoke_jti(current_user.jti, current_user.exp)
     if current_user.family_id:
@@ -419,12 +446,15 @@ def change_password(
         current_user.role,
         user.password,
         plane=current_user.plane,
+        persistent=is_persistent,
     )
-    set_session_cookies(response, tokens, plane=current_user.plane)
+    set_session_cookies(response, tokens, plane=current_user.plane, persistent=tokens["persistent"])
     return {
         "status": "success",
         "message": "Password updated successfully",
         "csrf_token": tokens["csrf_token"],
+        "access_expires_at": int(tokens["access_exp"]),
+        "persistent": tokens["persistent"],
     }
 
 

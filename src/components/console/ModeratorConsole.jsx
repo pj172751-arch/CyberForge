@@ -19,6 +19,11 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { apiFetch } from '../../shared/api/client';
+import {
+  getUserPrefs,
+  PREFS_UPDATED_EVENT,
+  saveUserPrefs,
+} from '../../shared/api/sessionSync';
 import { downloadAuthenticatedCsv, exportActivityCsvUrl } from '../../ops/api/opsApi';
 import {
   formatUtcTimeShort,
@@ -101,7 +106,7 @@ const TEAM_CONFIG = {
     heading: 'Red Team Operators',
     subtitle: 'Manage offensive trainee accounts, exploit attempt volume, and cumulative scores.',
     emptyTitle: 'No Red Team operators found',
-    emptyDescription: 'Provision an attacker account to assign offensive DVWA scenarios.',
+    emptyDescription: 'Provision an attacker account to assign offensive range scenarios.',
     deleteNotice:
       'Removing this attacker permanently deletes all recorded exploit attempts by this operator.',
   },
@@ -122,7 +127,7 @@ const TEAM_CONFIG = {
     heading: 'Blue Team Guardians',
     subtitle: 'Manage defensive trainee accounts, verification volume, and remediation scores.',
     emptyTitle: 'No Blue Team operators found',
-    emptyDescription: 'Provision a defender account to assign defensive DVWA hardening labs.',
+    emptyDescription: 'Provision a defender account to assign defensive hardening labs.',
     deleteNotice:
       'Removing this defender permanently deletes all recorded defense verifications by this operator.',
   },
@@ -195,7 +200,8 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
   const [eventTypeFilter, setEventTypeFilter] = useState('all');
   const [challengeFilter, setChallengeFilter] = useState('');
   const [selectedEventId, setSelectedEventId] = useState(null);
-  const [autoPoll, setAutoPoll] = useState(false);
+  const [autoPoll, setAutoPoll] = useState(() => getUserPrefs(user).autoRefreshActivity);
+  const [compactTables, setCompactTables] = useState(() => getUserPrefs(user).compactTables);
 
   const [difficultyFilter, setDifficultyFilter] = useState('all');
   const [arsenalView, setArsenalView] = useState('table'); // 'table' | 'grid'
@@ -357,9 +363,30 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
   }, [buildActivityPath]);
 
   useEffect(() => {
+    const syncPrefs = () => {
+      const prefs = getUserPrefs(user);
+      setAutoPoll(prefs.autoRefreshActivity);
+      setCompactTables(prefs.compactTables);
+    };
+    syncPrefs();
+    window.addEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+    return () => window.removeEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+  }, [user]);
+
+  function handleToggleAutoPoll() {
+    setAutoPoll((prev) => {
+      const next = !prev;
+      saveUserPrefs(user, { autoRefreshActivity: next });
+      return next;
+    });
+  }
+
+  useEffect(() => {
     if (!autoPoll) return undefined;
     const timer = window.setInterval(() => {
-      syncAll();
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncAll();
+      }
     }, 15000);
     return () => window.clearInterval(timer);
   }, [autoPoll, syncAll]);
@@ -1026,6 +1053,8 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
 
   function renderTeamRoster(role) {
     const cfg = TEAM_CONFIG[role];
+    const headerPad = compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4';
+    const cellPad = compactTables ? 'py-1 px-3 text-[13px]' : 'py-2 px-4';
     const records = role === 'attacker' ? filteredAttackers : filteredDefenders;
     const allRecords = role === 'attacker' ? attackers : defenders;
     const paginated = role === 'attacker' ? paginatedAttackers : paginatedDefenders;
@@ -1184,12 +1213,12 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#111317]/15 bg-[#EAE4D7]/55 text-xs font-bold text-[#4B5260]">
-                    <th className="py-2.5 px-4">Operator</th>
-                    <th className="py-2.5 px-4">Email</th>
-                    <th className="py-2.5 px-4 text-right">{cfg.countLabel}</th>
-                    <th className="py-2.5 px-4 text-right">Score</th>
-                    <th className="py-2.5 px-4">Joined</th>
-                    <th className="py-2.5 px-4 text-right">Inspector</th>
+                    <th className={headerPad}>Operator</th>
+                    <th className={headerPad}>Email</th>
+                    <th className={`${headerPad} text-right`}>{cfg.countLabel}</th>
+                    <th className={`${headerPad} text-right`}>Score</th>
+                    <th className={headerPad}>Joined</th>
+                    <th className={`${headerPad} text-right`}>Inspector</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#111317]/10 text-[14px]">
@@ -1197,7 +1226,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                     const idVal = acc[cfg.idKey];
                     return (
                       <tr key={idVal} className="hover:bg-[#EAE4D7]/45 transition-colors">
-                        <td className="py-2 px-4">
+                        <td className={cellPad}>
                           <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-md bg-[#EAE4D7] border border-[#111317]/15 flex items-center justify-center text-xs font-mono font-bold text-[#111317] shrink-0">
                               {getInitials(acc.username, 'OP')}
@@ -1212,22 +1241,22 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                             </div>
                           </div>
                         </td>
-                        <td className="py-2 px-4">
+                        <td className={cellPad}>
                           <CopyChip value={acc.email} />
                         </td>
-                        <td className="py-2 px-4 text-right font-mono tabular-nums text-[14px] font-medium text-[#1C1F26]">
+                        <td className={`${cellPad} text-right font-mono tabular-nums text-[14px] font-medium text-[#1C1F26]`}>
                           {acc[cfg.countKey] ?? 0}
                         </td>
                         <td
-                          className="py-2 px-4 text-right font-mono tabular-nums text-[14px] font-bold"
+                          className={`${cellPad} text-right font-mono tabular-nums text-[14px] font-bold`}
                           style={{ color: cfg.accentHex }}
                         >
                           {acc.total_score ?? 0} pts
                         </td>
-                        <td className="py-2 px-4 font-mono tabular-nums text-xs text-[#4B5260] whitespace-nowrap">
+                        <td className={`${cellPad} font-mono tabular-nums text-xs text-[#4B5260] whitespace-nowrap`}>
                           {formatUtcTimestamp(acc.created_at)}
                         </td>
-                        <td className="py-2 px-4 text-right whitespace-nowrap">
+                        <td className={`${cellPad} text-right whitespace-nowrap`}>
                           <Button
                             variant="secondary"
                             size="sm"
@@ -1439,10 +1468,10 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                     <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-[#111317]/15 bg-[#EAE4D7]/45 text-xs font-bold text-[#4B5260]">
-                        <th className="py-2 px-4">Challenge</th>
-                        <th className="py-2 px-3">Difficulty</th>
-                        <th className="py-2 px-3">Red / Blue Ratio</th>
-                        <th className="py-2 px-4 text-right">Action</th>
+                        <th className={compactTables ? 'py-1.5 px-3' : 'py-2 px-4'}>Challenge</th>
+                        <th className={compactTables ? 'py-1.5 px-2' : 'py-2 px-3'}>Difficulty</th>
+                        <th className={compactTables ? 'py-1.5 px-2' : 'py-2 px-3'}>Red / Blue Ratio</th>
+                        <th className={`${compactTables ? 'py-1.5 px-3' : 'py-2 px-4'} text-right`}>Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#111317]/10 text-[14px]">
@@ -1457,9 +1486,11 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                         const totalEvents = counts.attempts + counts.defenses;
                         const redPct = totalEvents > 0 ? Math.round((counts.attempts / totalEvents) * 100) : 50;
                         const bluePct = totalEvents > 0 ? 100 - redPct : 50;
+                        const ovPad = compactTables ? 'py-1 px-3 text-[13px]' : 'py-2 px-4';
+                        const ovMidPad = compactTables ? 'py-1 px-2 text-[13px]' : 'py-2 px-3';
                         return (
                           <tr key={ch.challenge_id} className="hover:bg-[#EAE4D7]/45 transition-colors">
-                            <td className="py-2 px-4">
+                            <td className={ovPad}>
                               <div className="flex items-center gap-2 min-w-0">
                                 <span className="font-mono text-xs text-[#4B5260] shrink-0">
                                   #{ch.challenge_id}
@@ -1469,10 +1500,10 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                                 </span>
                               </div>
                             </td>
-                            <td className="py-2 px-3 whitespace-nowrap">
+                            <td className={`${ovMidPad} whitespace-nowrap`}>
                               <Badge variant={diffMeta.variant}>{ch.difficulty}</Badge>
                             </td>
-                            <td className="py-2 px-3 w-48">
+                            <td className={`${ovMidPad} w-48`}>
                               <div className="space-y-1">
                                 <div className="h-2 w-full rounded-full bg-[#EAE4D7] overflow-hidden flex border border-[#111317]/10">
                                   <div
@@ -1490,7 +1521,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                                 </div>
                               </div>
                             </td>
-                            <td className="py-2 px-4 text-right whitespace-nowrap">
+                            <td className={`${ovPad} text-right whitespace-nowrap`}>
                               <Button
                                 variant="secondary"
                                 size="sm"
@@ -1535,7 +1566,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                     type="button"
                     role="switch"
                     aria-checked={autoPoll}
-                    onClick={() => setAutoPoll((prev) => !prev)}
+                    onClick={handleToggleAutoPoll}
                     className={[
                       'h-8 px-2.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors',
                       autoPoll
@@ -1799,13 +1830,13 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-[#111317]/15 bg-[#EAE4D7]/55 text-xs font-bold text-[#4B5260]">
-                      <th className="py-2.5 px-4">ID</th>
-                      <th className="py-2.5 px-4">Title</th>
-                      <th className="py-2.5 px-4">Category</th>
-                      <th className="py-2.5 px-4">Difficulty</th>
-                      <th className="py-2.5 px-4">DVWA Endpoint</th>
-                      <th className="py-2.5 px-4">Reference Vector</th>
-                      <th className="py-2.5 px-4 text-right">Inspector</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>ID</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Title</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Category</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Difficulty</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Target Endpoint</th>
+                      <th className={compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'}>Reference Vector</th>
+                      <th className={`${compactTables ? 'py-1.5 px-3' : 'py-2.5 px-4'} text-right`}>Inspector</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#111317]/10 text-[14px]">
@@ -1814,29 +1845,30 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                         variant: 'neutral',
                         points: 100,
                       };
+                      const chPad = compactTables ? 'py-1 px-3 text-[13px]' : 'py-2 px-4';
                       return (
                         <tr key={ch.challenge_id} className="hover:bg-[#EAE4D7]/45 transition-colors">
-                          <td className="py-2 px-4 font-mono tabular-nums text-xs font-semibold text-[#4B5260]">
+                          <td className={`${chPad} font-mono tabular-nums text-xs font-semibold text-[#4B5260]`}>
                             #{ch.challenge_id}
                           </td>
-                          <td className="py-2 px-4 font-bold text-[#111317] whitespace-nowrap">
+                          <td className={`${chPad} font-bold text-[#111317] whitespace-nowrap`}>
                             {ch.title}
                           </td>
-                          <td className="py-2 px-4">
+                          <td className={chPad}>
                             <Badge variant="neutral">{ch.vulnerability_type}</Badge>
                           </td>
-                          <td className="py-2 px-4">
+                          <td className={chPad}>
                             <Badge variant={diffMeta.variant}>{ch.difficulty}</Badge>
                           </td>
-                          <td className="py-2 px-4">
+                          <td className={chPad}>
                             <CopyChip value={ch.dvwa_page_ref} />
                           </td>
-                          <td className="py-2 px-4 max-w-[240px]">
+                          <td className={`${chPad} max-w-[240px]`}>
                             <div className="cf-darkroom px-2.5 py-1 rounded bg-[#0E1014] text-[#ECEFF4] font-mono text-xs truncate">
                               {ch.reference_payload}
                             </div>
                           </td>
-                          <td className="py-2 px-4 text-right whitespace-nowrap">
+                          <td className={`${chPad} text-right whitespace-nowrap`}>
                             <Button variant="secondary" size="sm" onClick={() => openEditChallenge(ch)}>
                               <PencilSimple className="w-3.5 h-3.5" weight="regular" />
                               <span>Inspect</span>
@@ -1885,7 +1917,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                 type="button"
                 role="switch"
                 aria-checked={autoPoll}
-                onClick={() => setAutoPoll((prev) => !prev)}
+                onClick={handleToggleAutoPoll}
                 className={[
                   'h-9 px-3 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors',
                   autoPoll
@@ -1991,7 +2023,8 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                         type="button"
                         onClick={() => setSelectedEventId(item.id)}
                         className={[
-                          'w-full text-left px-4 py-2 flex items-center justify-between gap-3 transition-colors',
+                          'w-full text-left flex items-center justify-between gap-3 transition-colors',
+                          compactTables ? 'px-3 py-1' : 'px-4 py-2',
                           isSelected ? 'bg-[#EAE4D7]' : 'hover:bg-[#EAE4D7]/45',
                         ].join(' ')}
                       >
@@ -2228,7 +2261,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
               </Field>
             </div>
 
-            <Field label="DVWA Page Reference" htmlFor="cf-deck-ch-page" required>
+            <Field label="Target Page Reference" htmlFor="cf-deck-ch-page" required>
               <Input
                 id="cf-deck-ch-page"
                 className="font-mono text-[14px]"
@@ -2236,7 +2269,7 @@ export default function ModeratorConsole({ user, onSignOut, onOpenOverview }) {
                 onChange={(e) =>
                   setChallengeForm((prev) => ({ ...prev, dvwa_page_ref: e.target.value }))
                 }
-                placeholder="vulnerabilities/sqli/"
+                placeholder="vulnerabilities/sqli/ or modern/idor_bola/"
                 disabled={savingChallenge}
                 required
               />

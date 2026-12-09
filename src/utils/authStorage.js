@@ -7,6 +7,7 @@ import {
   setCsrfToken,
   tryRefreshSession,
 } from '../shared/api/client';
+import { broadcastAuthEvent } from '../shared/api/sessionSync';
 
 const CURRENT_USER_KEY = 'cyberforge_current_user';
 const LEGACY_USERS_KEY = 'cyberforge_users';
@@ -67,12 +68,20 @@ async function postAuth(path, payload, fallbackError) {
     }
     purgeLegacyStorage();
     setCsrfToken(data?.csrf_token || '');
+    broadcastAuthEvent({
+      type: 'LOGIN',
+      userId: data.user.id,
+      role: data.user.role,
+      accessExpiresAt: data.access_expires_at ?? null,
+    });
     return {
       success: true,
       user: data.user,
       capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
       plane: data.plane || null,
       allowedRoutes: Array.isArray(data.allowed_routes) ? data.allowed_routes : [],
+      accessExpiresAt: data.access_expires_at ?? null,
+      persistent: data.persistent ?? true,
     };
   } catch {
     return {
@@ -91,7 +100,25 @@ function unauthenticatedResult(retryAfter = null) {
     capabilities: [],
     plane: null,
     allowedRoutes: [],
+    accessExpiresAt: null,
+    persistent: true,
     retryAfter,
+  };
+}
+
+function authenticatedResult(data) {
+  if (data.csrf_token) {
+    setCsrfToken(data.csrf_token);
+  }
+  return {
+    status: 'authenticated',
+    user: data.user,
+    capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
+    plane: data.plane || null,
+    allowedRoutes: Array.isArray(data.allowed_routes) ? data.allowed_routes : [],
+    accessExpiresAt: data.access_expires_at ?? null,
+    persistent: data.persistent ?? true,
+    retryAfter: null,
   };
 }
 
@@ -117,6 +144,8 @@ export async function fetchSessionUser() {
             capabilities: [],
             plane: null,
             allowedRoutes: [],
+            accessExpiresAt: null,
+            persistent: true,
             retryAfter: refreshed.retryAfter ?? 30,
           };
         }
@@ -127,11 +156,16 @@ export async function fetchSessionUser() {
             capabilities: [],
             plane: null,
             allowedRoutes: [],
+            accessExpiresAt: null,
+            persistent: true,
             retryAfter: null,
           };
         }
         clearCsrfCookie();
         return unauthenticatedResult();
+      }
+      if (!refreshed.reusedFromSibling && refreshed.data?.user) {
+        return authenticatedResult(refreshed.data);
       }
       res = await fetch(`${API_BASE}/api/auth/me`, {
         method: 'GET',
@@ -146,6 +180,8 @@ export async function fetchSessionUser() {
         capabilities: [],
         plane: null,
         allowedRoutes: [],
+        accessExpiresAt: null,
+        persistent: true,
         retryAfter: parseRetryAfterHeader(res) ?? 30,
       };
     }
@@ -157,6 +193,8 @@ export async function fetchSessionUser() {
         capabilities: [],
         plane: null,
         allowedRoutes: [],
+        accessExpiresAt: null,
+        persistent: true,
         retryAfter: null,
       };
     }
@@ -172,17 +210,7 @@ export async function fetchSessionUser() {
     if (!data?.user) {
       return unauthenticatedResult();
     }
-    if (data.csrf_token) {
-      setCsrfToken(data.csrf_token);
-    }
-    return {
-      status: 'authenticated',
-      user: data.user,
-      capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
-      plane: data.plane || null,
-      allowedRoutes: Array.isArray(data.allowed_routes) ? data.allowed_routes : [],
-      retryAfter: null,
-    };
+    return authenticatedResult(data);
   } catch {
     return {
       status: 'offline',
@@ -190,12 +218,14 @@ export async function fetchSessionUser() {
       capabilities: [],
       plane: null,
       allowedRoutes: [],
+      accessExpiresAt: null,
+      persistent: true,
       retryAfter: null,
     };
   }
 }
 
-export async function registerUser({ fullName, email, password, role }) {
+export async function registerUser({ fullName, email, password, role, rememberMe = true }) {
   const username = (fullName || '').trim();
   const cleanEmail = (email || '').trim().toLowerCase();
   if (!username || !cleanEmail || !password) {
@@ -208,12 +238,18 @@ export async function registerUser({ fullName, email, password, role }) {
   }
   return postAuth(
     '/api/auth/register',
-    { username, email: cleanEmail, password, role: role || 'attacker' },
+    {
+      username,
+      email: cleanEmail,
+      password,
+      role: role || 'attacker',
+      remember_me: Boolean(rememberMe),
+    },
     'Registration failed.'
   );
 }
 
-export async function loginUser({ email, password }) {
+export async function loginUser({ email, password, rememberMe = true }) {
   const credential = (email || '').trim();
   if (!credential || !password) {
     return {
@@ -225,7 +261,11 @@ export async function loginUser({ email, password }) {
   }
   return postAuth(
     '/api/auth/login',
-    { username_or_email: credential, password },
+    {
+      username_or_email: credential,
+      password,
+      remember_me: Boolean(rememberMe),
+    },
     'Invalid email or password.'
   );
 }
@@ -266,6 +306,7 @@ export async function logoutUser() {
   } finally {
     clearCsrfCookie();
     purgeLegacyStorage();
+    broadcastAuthEvent({ type: 'LOGOUT' });
   }
   return { confirmed };
 }

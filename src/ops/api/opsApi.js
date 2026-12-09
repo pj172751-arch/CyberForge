@@ -23,14 +23,28 @@ export async function downloadAuthenticatedCsv(path, filename = 'cyberforge-acti
           method: 'GET',
           credentials: 'include',
         });
-      }
-      if (response.status === 401) {
+        if (response.status === 401 || response.status === 403) {
+          clearCsrfCookie();
+          notifyUnauthorized('session_expired');
+        }
+      } else if (refreshed.status === 0 || refreshed.status === 429 || refreshed.status >= 500) {
+        const err = new Error(
+          refreshed.status === 429
+            ? 'Session refresh rate-limited. Please retry shortly.'
+            : refreshed.status === 0
+              ? 'Unable to reach CyberForge API to refresh session.'
+              : `Session refresh failed temporarily (${refreshed.status}). Please retry.`
+        );
+        err.status = refreshed.status;
+        err.retryAfter = refreshed.retryAfter ?? null;
+        throw err;
+      } else {
         clearCsrfCookie();
         notifyUnauthorized('session_expired');
       }
     }
   } catch (err) {
-    if (err?.name === 'AbortError') throw err;
+    if (err?.name === 'AbortError' || err?.status !== undefined) throw err;
     throw new Error('Unable to reach CyberForge API. Ensure the backend is running.');
   }
 

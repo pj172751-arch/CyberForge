@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import {
   ArrowsClockwise,
+  CheckCircle,
   Clock,
   Crosshair,
   Eye,
@@ -12,7 +13,12 @@ import {
 } from '@phosphor-icons/react';
 import { Button, Modal } from './components/ui/primitives';
 import { KineticTypeCurtain } from './components/ui/kinetic';
-import { setUnauthorizedHandler } from './shared/api/client';
+import { setUnauthorizedHandler, tryRefreshSession } from './shared/api/client';
+import {
+  clearUserSessionDrafts,
+  getUserPrefs,
+  subscribeAuthSync,
+} from './shared/api/sessionSync';
 import {
   clearCurrentUser,
   fetchSessionUser,
@@ -64,11 +70,29 @@ function CyberForgeAuthMark() {
   );
 }
 
+function parseExpiresAtMs(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    return value < 1e12 ? value * 1000 : value;
+  }
+  const str = String(value).trim();
+  if (/^\d+(\.\d+)?$/.test(str)) {
+    const num = Number.parseFloat(str);
+    return num < 1e12 ? num * 1000 : num;
+  }
+  const parsed = Date.parse(str);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const curtainRef = useRef(null);
   const locationRef = useRef(`${location.pathname}${location.search}`);
+  const accessExpiresAtRef = useRef(null);
+  const currentUserRef = useRef(null);
+  const hiddenAtRef = useRef(null);
 
   useEffect(() => {
     locationRef.current = `${location.pathname}${location.search}`;
@@ -81,8 +105,32 @@ export default function App() {
   const [sessionRetryAfter, setSessionRetryAfter] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [suppressNextRedirect, setSuppressNextRedirect] = useState(false);
+  const [justSignedUp, setJustSignedUp] = useState(false);
+  const [pendingAuthNotice, setPendingAuthNotice] = useState(null);
+  const [accessExpiresAt, setAccessExpiresAt] = useState(null);
+  const [isTabVisible, setIsTabVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible'
+  );
 
   useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  const updateAccessExpiresAt = useCallback((value) => {
+    accessExpiresAtRef.current = value ?? null;
+    setAccessExpiresAt(value ?? null);
+  }, []);
+
+  useEffect(() => {
+    if (justSignedUp && location.pathname === '/home') {
+      let active = true;
+      Promise.resolve().then(() => {
+        if (active) setJustSignedUp(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
     if (!suppressNextRedirect || currentUser || location.pathname !== '/login') {
       return undefined;
     }
@@ -95,7 +143,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [suppressNextRedirect, currentUser, location.pathname]);
+  }, [suppressNextRedirect, justSignedUp, currentUser, location.pathname]);
 
   const isSignUp = location.pathname !== '/login';
   const [fullName, setFullName] = useState('');
@@ -103,47 +151,65 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState('attacker'); // Sign-up role selector: 'attacker' | 'defender'
+  const [rememberMe, setRememberMe] = useState(true);
   const [authError, setAuthError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showEthicsModal, setShowEthicsModal] = useState(false);
 
-  const hydrateSession = useCallback(async () => {
-    setSessionStatus('checking');
-    const res = await fetchSessionUser();
-    if (res.status === 'authenticated' && res.user) {
-      const userRole = res.user.role;
-      if (userRole !== 'attacker' && userRole !== 'defender') {
-        clearCurrentUser();
+  const hydrateSession = useCallback(
+    async (opts) => {
+      const background = opts?.background === true;
+      if (!background) {
+        setSessionStatus('checking');
+      }
+      const res = await fetchSessionUser();
+      if (res.status === 'authenticated' && res.user) {
+        const userRole = res.user.role;
+        if (userRole !== 'attacker' && userRole !== 'defender') {
+          clearCurrentUser();
+          updateAccessExpiresAt(null);
+          setCurrentUser(null);
+          setCapabilities([]);
+          setSessionRetryAfter(null);
+          setSessionStatus('unauthenticated');
+          return;
+        }
+        updateAccessExpiresAt(res.accessExpiresAt ?? null);
+        setCurrentUser(res.user);
+        setCapabilities(res.capabilities || []);
+        setFullName(res.user.username || '');
+        setEmail(res.user.email || '');
+        setSessionRetryAfter(null);
+        setSessionStatus('authenticated');
+        return;
+      }
+
+      if (res.status === 'rate_limited') {
+        if (background && currentUserRef.current) return;
+        updateAccessExpiresAt(null);
+        setCurrentUser(null);
+        setCapabilities([]);
+        setSessionRetryAfter(res.retryAfter ?? 30);
+        setSessionStatus('rate_limited');
+        return;
+      }
+      if (res.status === 'offline') {
+        if (background && currentUserRef.current) return;
+        updateAccessExpiresAt(null);
         setCurrentUser(null);
         setCapabilities([]);
         setSessionRetryAfter(null);
-        setSessionStatus('unauthenticated');
+        setSessionStatus('offline');
         return;
       }
-      setCurrentUser(res.user);
-      setCapabilities(res.capabilities || []);
-      setFullName(res.user.username || '');
-      setEmail(res.user.email || '');
+      updateAccessExpiresAt(null);
+      setCurrentUser(null);
+      setCapabilities([]);
       setSessionRetryAfter(null);
-      setSessionStatus('authenticated');
-      return;
-    }
-
-    setCurrentUser(null);
-    setCapabilities([]);
-    if (res.status === 'rate_limited') {
-      setSessionRetryAfter(res.retryAfter ?? 30);
-      setSessionStatus('rate_limited');
-      return;
-    }
-    if (res.status === 'offline') {
-      setSessionRetryAfter(null);
-      setSessionStatus('offline');
-      return;
-    }
-    setSessionRetryAfter(null);
-    setSessionStatus('unauthenticated');
-  }, []);
+      setSessionStatus('unauthenticated');
+    },
+    [updateAccessExpiresAt]
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -151,11 +217,13 @@ export default function App() {
       if (!mounted) return;
       curtainRef.current?.cancel?.();
       clearCurrentUser();
+      updateAccessExpiresAt(null);
       const currentPath = locationRef.current;
       const safeNext = sanitizePublicNextPath(currentPath);
       setCurrentUser(null);
       setCapabilities([]);
       setSessionStatus('unauthenticated');
+      setPendingAuthNotice('session_expired');
       setPassword('');
       const targetLogin = safeNext
         ? `/login?next=${encodeURIComponent(safeNext)}`
@@ -166,6 +234,45 @@ export default function App() {
       });
     });
 
+    const unsubscribeSync = subscribeAuthSync((event) => {
+      if (!mounted || !event) return;
+      if (event.type === 'LOGOUT') {
+        if (currentUserRef.current) {
+          clearUserSessionDrafts(currentUserRef.current);
+        }
+        curtainRef.current?.cancel?.();
+        clearCurrentUser();
+        updateAccessExpiresAt(null);
+        setJustSignedUp(false);
+        setSuppressNextRedirect(true);
+        setPendingAuthNotice('signed_out');
+        setCurrentUser(null);
+        setCapabilities([]);
+        setSessionStatus('unauthenticated');
+        setAuthError('');
+        setFullName('');
+        setEmail('');
+        setPassword('');
+        setRole('attacker');
+        setRememberMe(true);
+        navigate('/login', {
+          replace: true,
+          state: { authNotice: 'signed_out' },
+        });
+        return;
+      }
+      if (event.type === 'LOGIN') {
+        const activeUser = currentUserRef.current;
+        if (!activeUser || event.userId !== activeUser.id || event.role !== activeUser.role) {
+          hydrateSession({ background: true });
+        }
+        return;
+      }
+      if (event.type === 'REFRESHED' && event.accessExpiresAt) {
+        updateAccessExpiresAt(event.accessExpiresAt);
+      }
+    });
+
     Promise.resolve().then(() => {
       if (mounted) {
         hydrateSession();
@@ -174,9 +281,70 @@ export default function App() {
 
     return () => {
       mounted = false;
+      unsubscribeSync();
       setUnauthorizedHandler(null);
     };
-  }, [navigate, hydrateSession]);
+  }, [navigate, hydrateSession, updateAccessExpiresAt]);
+
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      if (event.persisted) {
+        hydrateSession({ background: true });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      const visible = document.visibilityState === 'visible';
+      setIsTabVisible(visible);
+      if (!visible) {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
+      const hiddenDuration = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
+      hiddenAtRef.current = null;
+      const expMs = parseExpiresAtMs(accessExpiresAtRef.current);
+      const nearExpiry = expMs !== null && expMs - Date.now() <= 90000;
+      if (nearExpiry && currentUserRef.current) {
+        tryRefreshSession().then((refreshed) => {
+          if (refreshed.ok && refreshed.accessExpiresAt) {
+            updateAccessExpiresAt(refreshed.accessExpiresAt);
+          } else {
+            hydrateSession({ background: true });
+          }
+        });
+      } else if (hiddenDuration >= 60000) {
+        hydrateSession({ background: true });
+      }
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [hydrateSession, updateAccessExpiresAt]);
+
+  useEffect(() => {
+    if (sessionStatus !== 'authenticated' || !currentUser || !isTabVisible) {
+      return undefined;
+    }
+    const expMs = parseExpiresAtMs(accessExpiresAt);
+    if (expMs === null) return undefined;
+    const delayMs = Math.max(5000, expMs - Date.now() - 60000);
+    const timerId = window.setTimeout(async () => {
+      if (document.visibilityState !== 'visible') return;
+      const refreshed = await tryRefreshSession();
+      if (refreshed.ok && refreshed.accessExpiresAt) {
+        updateAccessExpiresAt(refreshed.accessExpiresAt);
+      } else if (refreshed.ok && refreshed.reusedFromSibling) {
+        hydrateSession({ background: true });
+      }
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [sessionStatus, currentUser, isTabVisible, accessExpiresAt, hydrateSession, updateAccessExpiresAt]);
 
   useEffect(() => {
     if (sessionStatus === 'checking') {
@@ -201,13 +369,14 @@ export default function App() {
     e.preventDefault();
     if (isSubmitting) return;
     setAuthError('');
+    setPendingAuthNotice(null);
     setIsSubmitting(true);
 
     try {
       const signupRole = role === 'defender' ? 'defender' : 'attacker';
       const res = isSignUp
-        ? await registerUser({ fullName, email, password, role: signupRole })
-        : await loginUser({ email, password });
+        ? await registerUser({ fullName, email, password, role: signupRole, rememberMe })
+        : await loginUser({ email, password, rememberMe });
 
       if (!res.success) {
         setAuthError(res.error);
@@ -221,6 +390,8 @@ export default function App() {
         return;
       }
 
+      setJustSignedUp(isSignUp);
+      updateAccessExpiresAt(res.accessExpiresAt ?? null);
       setCurrentUser(user);
       setCapabilities(res.capabilities || []);
       setSessionStatus('authenticated');
@@ -230,7 +401,12 @@ export default function App() {
 
       const nextParam = new URLSearchParams(location.search).get('next');
       const safeNext = sanitizePublicNextPath(nextParam, user.role);
-      navigate(safeNext || defaultRouteForPublicRole(user.role), { replace: true });
+      const defaultTarget = isSignUp
+        ? defaultRouteForPublicRole(user.role)
+        : getUserPrefs(user).defaultLanding === 'home'
+          ? '/home'
+          : '/tracks';
+      navigate(safeNext || defaultTarget, { replace: true });
     } finally {
       setIsSubmitting(false);
     }
@@ -238,6 +414,8 @@ export default function App() {
 
   const handleLogout = async (options) => {
     curtainRef.current?.cancel?.();
+    const activeUser = currentUserRef.current || currentUser;
+    clearUserSessionDrafts(activeUser);
     setIsLoggingOut(true);
     let logoutConfirmed = true;
     try {
@@ -249,7 +427,10 @@ export default function App() {
       }
     } finally {
       clearCurrentUser();
+      updateAccessExpiresAt(null);
+      setJustSignedUp(false);
       setSuppressNextRedirect(true);
+      setPendingAuthNotice(logoutConfirmed ? 'signed_out' : 'logout_unconfirmed');
       setCurrentUser(null);
       setCapabilities([]);
       setSessionStatus('unauthenticated');
@@ -258,22 +439,25 @@ export default function App() {
       setEmail('');
       setPassword('');
       setRole('attacker');
+      setRememberMe(true);
       setIsLoggingOut(false);
       navigate('/login', {
         replace: true,
-        state: logoutConfirmed ? undefined : { authNotice: 'logout_unconfirmed' },
+        state: { authNotice: logoutConfirmed ? 'signed_out' : 'logout_unconfirmed' },
       });
     }
   };
 
   const handleToggleMode = () => {
     setAuthError('');
+    setPendingAuthNotice(null);
     setFullName('');
     setEmail('');
     setPassword('');
     setRole('attacker');
+    setRememberMe(true);
     const nextSearch = location.search || '';
-    navigate(`${isSignUp ? '/login' : '/signup'}${nextSearch}`);
+    navigate(`${isSignUp ? '/login' : '/signup'}${nextSearch}`, { replace: true });
   };
 
   const triggerKineticTransition = useCallback((options) => {
@@ -297,6 +481,9 @@ export default function App() {
           ? `/remediate/${challenge.challenge_id}`
           : `/studio/${challenge.challenge_id}`
         : '/tracks';
+      if (locationRef.current === targetPath) {
+        return;
+      }
       triggerKineticTransition({
         role: activeRole,
         title: challenge?.title || 'OWASP Curriculum Atlas',
@@ -305,7 +492,9 @@ export default function App() {
           ? challenge.dvwa_page_ref || 'DIRECT LAB LAUNCH'
           : 'CURRICULUM TRACKS',
         onMidpoint: () => {
-          navigate(targetPath);
+          if (locationRef.current !== targetPath) {
+            navigate(targetPath);
+          }
         },
       });
     },
@@ -315,20 +504,27 @@ export default function App() {
   const handleOpenOverview = useCallback(() => {
     const activeRole = currentUser?.role || role;
     loadRoleLandingPage();
+    if (locationRef.current === '/home') {
+      return;
+    }
     triggerKineticTransition({
       role: activeRole,
       title: '3D Mission Hub',
       subtitle: 'Interactive Range Matrix',
       trackLabel: 'RETURN TO HUB',
       onMidpoint: () => {
-        navigate('/home');
+        if (locationRef.current !== '/home') {
+          navigate('/home');
+        }
       },
     });
   }, [currentUser?.role, role, triggerKineticTransition, navigate]);
 
   const isAttackerRole = role === 'attacker';
-  const sessionExpiredNotice = !isSignUp && location.state?.authNotice === 'session_expired';
-  const logoutUnconfirmedNotice = !isSignUp && location.state?.authNotice === 'logout_unconfirmed';
+  const activeAuthNotice = location.state?.authNotice || pendingAuthNotice;
+  const sessionExpiredNotice = !isSignUp && activeAuthNotice === 'session_expired';
+  const logoutUnconfirmedNotice = !isSignUp && activeAuthNotice === 'logout_unconfirmed';
+  const signedOutNotice = !isSignUp && activeAuthNotice === 'signed_out';
 
   const authElement = (
     <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full bg-[#F3EFE6] text-[#111317] flex flex-col lg:flex-row font-sans selection:bg-[#1E40AF]/15 selection:text-[#111317]">
@@ -343,7 +539,7 @@ export default function App() {
           </div>
           <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[#FAF8F3] border border-[#111317]/15 text-xs font-mono font-medium text-[#111317]">
             <span className="w-2 h-2 rounded-full bg-[#047857]" />
-            <span>DVWA Target :8081</span>
+            <span>DVWA :8081 · Modern :8082</span>
           </span>
         </header>
 
@@ -353,17 +549,27 @@ export default function App() {
               {isSignUp ? 'Enter the Cyber Range' : 'Resume Range Session'}
             </h1>
             <p className="text-[15px] text-[#1C1F26] leading-relaxed text-pretty">
-              Train on live vulnerable PHP targets, inspect real HTTP wire traffic, and verify patches in real time.
+              Train on live PHP and Modern API targets, inspect real HTTP wire traffic, and verify patches in real time.
             </p>
           </div>
 
           <div className="bg-[#FAF8F3] border border-[#111317]/15 rounded-md px-3.5 py-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-semibold text-[#111317]">
-            <span>14 Live PHP Modules</span>
+            <span>19 Live Labs</span>
             <span className="text-[#4B5260]" aria-hidden="true">·</span>
-            <span>4 OWASP Tracks</span>
+            <span>6 Tracks</span>
             <span className="text-[#4B5260]" aria-hidden="true">·</span>
-            <span>Real HTTP Wire Traces</span>
+            <span>Web &amp; APIs</span>
           </div>
+
+          {signedOutNotice && !authError && (
+            <div
+              role="status"
+              className="p-3 rounded-md bg-[#047857]/10 border border-[#047857]/35 text-[#047857] text-sm font-medium flex items-start gap-2.5"
+            >
+              <CheckCircle className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" weight="bold" />
+              <span>Signed out cleanly — session cookies cleared.</span>
+            </div>
+          )}
 
           {sessionExpiredNotice && !authError && (
             <div
@@ -598,6 +804,29 @@ export default function App() {
               </div>
             )}
 
+            <div className="pt-0.5">
+              <label
+                htmlFor="cf-remember-me"
+                className="flex items-start gap-2.5 cursor-pointer select-none"
+              >
+                <input
+                  id="cf-remember-me"
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded border-[#111317]/30 accent-[#111317] cursor-pointer"
+                />
+                <span className="flex flex-col">
+                  <span className="text-[13px] font-semibold text-[#111317]">
+                    Keep me signed in (7 days)
+                  </span>
+                  <span className="text-xs text-[#4B5260]">
+                    Uncheck on shared lab computers for session-only cookies
+                  </span>
+                </span>
+              </label>
+            </div>
+
             <div className="pt-1">
               <button
                 type="submit"
@@ -826,11 +1055,18 @@ export default function App() {
       </Routes>
     );
   } else if (currentUser.role === 'defender') {
+    const nextParam = new URLSearchParams(location.search).get('next');
+    const safeAuthNext = sanitizePublicNextPath(nextParam, currentUser.role);
+    const defaultAuthLanding = justSignedUp
+      ? '/home'
+      : getUserPrefs(currentUser).defaultLanding === 'home'
+        ? '/home'
+        : '/tracks';
     routedContent = (
       <Routes>
-        <Route path="/" element={<Navigate to="/home" replace />} />
-        <Route path="/login" element={<Navigate to="/home" replace />} />
-        <Route path="/signup" element={<Navigate to="/home" replace />} />
+        <Route path="/" element={<Navigate to={defaultAuthLanding} replace />} />
+        <Route path="/login" element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />} />
+        <Route path="/signup" element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />} />
         <Route
           path="/home"
           element={
@@ -858,11 +1094,18 @@ export default function App() {
       </Routes>
     );
   } else {
+    const nextParam = new URLSearchParams(location.search).get('next');
+    const safeAuthNext = sanitizePublicNextPath(nextParam, currentUser.role);
+    const defaultAuthLanding = justSignedUp
+      ? '/home'
+      : getUserPrefs(currentUser).defaultLanding === 'home'
+        ? '/home'
+        : '/tracks';
     routedContent = (
       <Routes>
-        <Route path="/" element={<Navigate to="/home" replace />} />
-        <Route path="/login" element={<Navigate to="/home" replace />} />
-        <Route path="/signup" element={<Navigate to="/home" replace />} />
+        <Route path="/" element={<Navigate to={defaultAuthLanding} replace />} />
+        <Route path="/login" element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />} />
+        <Route path="/signup" element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />} />
         <Route
           path="/home"
           element={

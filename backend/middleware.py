@@ -58,13 +58,9 @@ def apply_security_headers(response: Response, path: str) -> Response:
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
     )
-    if (
-        path.startswith("/api/auth/")
-        or path == "/api/auth"
-        or path.startswith("/api/reports/")
-        or path == "/api/reports"
-    ):
+    if path.startswith("/api/") or path == "/api":
         response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
     return response
 
 

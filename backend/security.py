@@ -37,6 +37,7 @@ JWT_AUDIENCE = "cyberforge-ui"
 
 ACCESS_TOKEN_TTL = int(os.getenv("ACCESS_TOKEN_TTL", "900"))
 REFRESH_TOKEN_TTL = int(os.getenv("REFRESH_TOKEN_TTL", "604800"))
+OPS_REFRESH_TOKEN_TTL = int(os.getenv("OPS_REFRESH_TOKEN_TTL", "43200"))
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").strip().lower() == "true"
 TRUST_PROXY_HEADERS = os.getenv("TRUST_PROXY_HEADERS", "false").strip().lower() == "true"
 
@@ -176,6 +177,24 @@ class AuthenticatedUser:
 def get_plane_cookie_names(plane: str) -> Tuple[str, str, str]:
     """Return (session_cookie, refresh_cookie, csrf_cookie) isolated to the given plane."""
     return PLANE_COOKIE_NAMES["ops"] if plane == "ops" else PLANE_COOKIE_NAMES["public"]
+
+
+def get_refresh_ttl_for_plane(plane: str) -> int:
+    """Return the refresh token TTL in seconds for the given gateway plane."""
+    return OPS_REFRESH_TOKEN_TTL if plane == "ops" else REFRESH_TOKEN_TTL
+
+
+def is_session_family_persistent(family_id: Optional[str], plane: str = "public") -> bool:
+    """Return whether the session family uses persistent cookies (ops plane is always persistent)."""
+    if plane == "ops":
+        return True
+    if not family_id:
+        return True
+    with _revocation_lock:
+        family = _refresh_families.get(family_id)
+        if family is None:
+            return True
+        return bool(family.get("persistent", True))
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -335,6 +354,7 @@ def _issue_session_tokens_locked(
     password_hash: str,
     family_id: Optional[str] = None,
     plane: str = "public",
+    persistent: bool = True,
 ) -> dict:
     now = time.time()
     _prune_revocation_state_locked(now)
@@ -343,8 +363,10 @@ def _issue_session_tokens_locked(
     access_jti = secrets.token_urlsafe(24)
     refresh_jti = secrets.token_urlsafe(24)
     csrf_token = secrets.token_urlsafe(32)
+    refresh_ttl = get_refresh_ttl_for_plane(norm_plane)
+    is_persistent = bool(persistent) if norm_plane == "public" else True
     access_exp = now + ACCESS_TOKEN_TTL
-    refresh_exp = now + REFRESH_TOKEN_TTL
+    refresh_exp = now + refresh_ttl
     pwd_fp = compute_password_fingerprint(password_hash)
 
     access_payload = {
@@ -376,12 +398,18 @@ def _issue_session_tokens_locked(
 
     existing_family = _refresh_families.get(fam)
     if existing_family is None:
+        # ponytail: _refresh_families lives in single-process RAM (ceiling: 10_000 entries, clears on Uvicorn restart) under frozen 8-table models.py; upgrade: Postgres refresh_sessions table in M4 V2.
         _refresh_families[fam] = {
             "user_id": int(user_id),
             "role": role,
             "plane": norm_plane,
             "current_jti": refresh_jti,
             "used_jtis": set(),
+            "prev_jti": None,
+            "rotated_at": 0.0,
+            "grace_uses": 0,
+            "last_tokens": None,
+            "persistent": is_persistent,
             "active_access_jti": access_jti,
             "active_access_exp": access_exp,
             "active_refresh_exp": refresh_exp,
@@ -393,6 +421,7 @@ def _issue_session_tokens_locked(
         existing_family["role"] = role
         existing_family["plane"] = norm_plane
         existing_family["current_jti"] = refresh_jti
+        existing_family["persistent"] = is_persistent
         existing_family["active_access_jti"] = access_jti
         existing_family["active_access_exp"] = access_exp
         existing_family["active_refresh_exp"] = refresh_exp
@@ -409,6 +438,8 @@ def _issue_session_tokens_locked(
         "refresh_jti": refresh_jti,
         "access_exp": access_exp,
         "refresh_exp": refresh_exp,
+        "refresh_ttl": refresh_ttl,
+        "persistent": is_persistent,
     }
 
 
@@ -418,6 +449,7 @@ def issue_session_tokens(
     password_hash: str,
     family_id: Optional[str] = None,
     plane: str = "public",
+    persistent: bool = True,
 ) -> dict:
     """Issue a new access, refresh, and CSRF token tuple bound to a session family and plane."""
     with _revocation_lock:
@@ -427,6 +459,7 @@ def issue_session_tokens(
             password_hash,
             family_id=family_id,
             plane=plane,
+            persistent=persistent,
         )
 
 
@@ -480,8 +513,8 @@ def rotate_refresh_token(
             detail="Invalid or expired session",
         )
 
-    now = time.time()
     with _revocation_lock:
+        now = time.time()
         _prune_revocation_state_locked(now)
         family = _refresh_families.get(fam)
         if family is not None and family.get("plane") != norm_plane:
@@ -489,6 +522,33 @@ def rotate_refresh_token(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Session is not valid for this plane",
             )
+        # RFC 9700 §4.14.2: 5s single-step concurrency leeway for multi-tab refresh races.
+        if (
+            family is not None
+            and not family.get("revoked")
+            and family.get("user_id") == user_id
+            and family.get("role") == role
+            and family.get("plane") == norm_plane
+            and jti == family.get("prev_jti")
+            and (now - float(family.get("rotated_at", 0.0))) <= 5.0
+            and int(family.get("grace_uses", 0)) < 2
+            and isinstance(family.get("last_tokens"), dict)
+        ):
+            family["grace_uses"] = int(family.get("grace_uses", 0)) + 1
+            cached_tokens = dict(family["last_tokens"])
+            auth_user = AuthenticatedUser(
+                id=getattr(row, id_attr),
+                role=role,
+                username=row.username,
+                email=row.email,
+                created_at=row.created_at,
+                jti=cached_tokens["access_jti"],
+                exp=float(cached_tokens["access_exp"]),
+                family_id=fam,
+                plane=norm_plane,
+            )
+            return auth_user, cached_tokens
+
         if jti in _revoked_jtis:
             _revoke_family_locked(fam, now)
             raise HTTPException(
@@ -515,16 +575,22 @@ def rotate_refresh_token(
                 detail="Session invalidated due to token reuse",
             )
 
+        is_persistent = bool(family.get("persistent", True))
         family["used_jtis"].add(jti)
         if exp > now:
             _revoked_jtis[jti] = max(_revoked_jtis.get(jti, 0.0), exp)
+        family["prev_jti"] = jti
+        family["rotated_at"] = now
+        family["grace_uses"] = 0
         tokens = _issue_session_tokens_locked(
             user_id,
             role,
             row.password,
             family_id=fam,
             plane=norm_plane,
+            persistent=is_persistent,
         )
+        family["last_tokens"] = dict(tokens)
 
     auth_user = AuthenticatedUser(
         id=getattr(row, id_attr),
@@ -540,37 +606,52 @@ def rotate_refresh_token(
     return auth_user, tokens
 
 
-def set_session_cookies(response: Response, tokens: dict, plane: Optional[str] = None) -> None:
+def set_session_cookies(
+    response: Response,
+    tokens: dict,
+    plane: Optional[str] = None,
+    persistent: Optional[bool] = None,
+) -> None:
     """Attach plane-namespaced HttpOnly session/refresh cookies and CSRF cookie."""
-    norm_plane = plane or tokens.get("plane") or "public"
+    norm_plane = "ops" if (plane or tokens.get("plane")) == "ops" else "public"
     access_cookie, refresh_cookie, csrf_cookie = get_plane_cookie_names(norm_plane)
-    response.set_cookie(
-        key=access_cookie,
-        value=tokens["access_token"],
-        httponly=True,
-        samesite="lax",
-        secure=COOKIE_SECURE,
-        path="/",
-        max_age=ACCESS_TOKEN_TTL,
-    )
-    response.set_cookie(
-        key=refresh_cookie,
-        value=tokens["refresh_token"],
-        httponly=True,
-        samesite="lax",
-        secure=COOKIE_SECURE,
-        path="/api/auth",
-        max_age=REFRESH_TOKEN_TTL,
-    )
-    response.set_cookie(
-        key=csrf_cookie,
-        value=tokens["csrf_token"],
-        httponly=False,
-        samesite="lax",
-        secure=COOKIE_SECURE,
-        path="/",
-        max_age=REFRESH_TOKEN_TTL,
-    )
+    is_persistent = bool(tokens.get("persistent", True)) if persistent is None else bool(persistent)
+    if norm_plane == "ops":
+        is_persistent = True
+    refresh_ttl = int(tokens.get("refresh_ttl") or get_refresh_ttl_for_plane(norm_plane))
+
+    access_kwargs = {
+        "key": access_cookie,
+        "value": tokens["access_token"],
+        "httponly": True,
+        "samesite": "lax",
+        "secure": COOKIE_SECURE,
+        "path": "/",
+    }
+    refresh_kwargs = {
+        "key": refresh_cookie,
+        "value": tokens["refresh_token"],
+        "httponly": True,
+        "samesite": "lax",
+        "secure": COOKIE_SECURE,
+        "path": "/api/auth",
+    }
+    csrf_kwargs = {
+        "key": csrf_cookie,
+        "value": tokens["csrf_token"],
+        "httponly": False,
+        "samesite": "lax",
+        "secure": COOKIE_SECURE,
+        "path": "/",
+    }
+    if is_persistent:
+        access_kwargs["max_age"] = ACCESS_TOKEN_TTL
+        refresh_kwargs["max_age"] = refresh_ttl
+        csrf_kwargs["max_age"] = refresh_ttl
+
+    response.set_cookie(**access_kwargs)
+    response.set_cookie(**refresh_kwargs)
+    response.set_cookie(**csrf_kwargs)
 
 
 def clear_session_cookies(response: Response, plane: str = "public") -> None:

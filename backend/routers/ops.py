@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import hash_password
 from ..database import get_db
-from ..dvwa import resolve_dvwa_module
+from ..targets import resolve_target_adapter
 from ..models import Admin, Alert, Attempt, Attacker, Challenge, Defense, Defender, Moderator
 from ..policy import Action, authorize, record_governance_audit
 from ..schemas import (
@@ -915,7 +915,7 @@ def get_moderator_cohort_readiness(
             {
                 "challenge_id": ch.challenge_id,
                 "title": ch.title,
-                "module_key": resolve_dvwa_module(ch.dvwa_page_ref),
+                "module_key": resolve_target_adapter(ch.dvwa_page_ref).resolve_module(ch.dvwa_page_ref),
                 "difficulty": ch.difficulty,
                 "red_attempts": a["red_attempts"],
                 "red_solves": a["red_solves"],

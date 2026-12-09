@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from ..targets.modern import mint_member_token
 from .schema import FoundationsCatalog, ModuleCollection, PathsCatalog
 
 _CURRICULUM_DIR = Path(__file__).resolve().parent
@@ -30,17 +31,23 @@ def get_foundations_catalog() -> FoundationsCatalog:
 
 @lru_cache(maxsize=1)
 def get_module_collection() -> ModuleCollection:
-    """Load and strictly validate all DVWA module specifications and CWE options."""
+    """Load and strictly validate all DVWA and Modern API module specifications and CWE options."""
     inj_client = _read_json("dvwa_injection_client.json")
     auth_server = _read_json("dvwa_auth_server.json")
+    modern_api = _read_json("modern_api.json")
     merged_modules = {
         **inj_client.get("modules", {}),
         **auth_server.get("modules", {}),
+        **modern_api.get("modules", {}),
     }
+    merged_cwes = [
+        *inj_client.get("cwe_options", []),
+        *modern_api.get("cwe_options", []),
+    ]
     return ModuleCollection.model_validate(
         {
             "modules": merged_modules,
-            "cwe_options": inj_client.get("cwe_options", []),
+            "cwe_options": merged_cwes,
         }
     )
 
@@ -49,11 +56,11 @@ def _build_legacy_exports():
     paths_cat = get_paths_catalog()
     mod_col = get_module_collection()
 
-    live_dvwa_courses = sorted(
+    live_courses = sorted(
         [
             c
             for c in paths_cat.courses
-            if c.path_id == "path_1_classic_web" and c.status == "live"
+            if c.status == "live" and c.target_engine != "client" and c.path_id != "path_4_capstones"
         ],
         key=lambda c: c.track_order,
     )
@@ -65,7 +72,7 @@ def _build_legacy_exports():
             "subtitle": c.subtitle,
             "modules": list(c.modules),
         }
-        for c in live_dvwa_courses
+        for c in live_courses
     ]
 
     module_to_track: Dict[str, dict] = {}
@@ -135,6 +142,7 @@ def get_roadmap_catalog() -> dict:
             "estimated_mins": guide["estimated_mins"],
             "language": guide["language"],
             "target_engine": guide["target_engine"],
+            "request_mode": guide.get("request_mode", "form_param"),
             "status": guide["status"],
         }
         for key, guide in LAB_GUIDES.items()
@@ -144,6 +152,7 @@ def get_roadmap_catalog() -> dict:
         "experience_lenses": paths_cat["experience_lenses"],
         "paths": paths_cat["paths"],
         "courses": paths_cat["courses"],
+        "upcoming_module_titles": paths_cat.get("upcoming_module_titles", {}),
         "foundations": {
             "course_id": found_cat["course_id"],
             "title": found_cat["title"],
@@ -190,14 +199,14 @@ def get_public_guide(
         incident_brief = {
             "title": "Unlabeled Target Handler",
             "role_context": "Redacted Production Service · Identify CWE via Source & Wire",
-            "symptom": "Inspect the live PHP source handler and HTTP wire responses without category hints to classify this vulnerability class.",
+            "symptom": "Inspect the live handler source and HTTP wire responses without category hints to classify this vulnerability class.",
             "ai_copilot_note": "",
         }
         visible_hints = [
             {
                 "tier": 1,
                 "label": "Blind Recon Methodology",
-                "text": "Trace tainted HTTP inputs into execution sinks inside low.php, run a low-noise Probe to observe response behavior, and classify the CWE above.",
+                "text": "Trace tainted HTTP inputs into execution sinks inside the low-tier handler, run a low-noise Probe to observe response behavior, and classify the CWE above.",
             }
         ]
         public_quiz = {"prompt": "", "options": []}
@@ -225,6 +234,12 @@ def get_public_guide(
         if allow_transfer
         else None
     )
+    starter_request = None
+    if not mystery_mode and isinstance(guide.get("starter_request"), dict):
+        starter_request = deepcopy(guide["starter_request"])
+        hdrs = starter_request.get("headers")
+        if isinstance(hdrs, dict) and hdrs.get("Authorization") == "Bearer __MINT_MEMBER_JWT__":
+            hdrs["Authorization"] = f"Bearer {mint_member_token('high')}"
 
     return {
         "owasp_category": owasp_cat,
@@ -234,10 +249,13 @@ def get_public_guide(
         "track_id": track_id,
         "track_title": track_title,
         "track_order": track_order,
-        "language": guide.get("language", "php"),
-        "target_engine": guide.get("target_engine", "dvwa"),
+        "language": "redacted" if mystery_mode else guide.get("language", "php"),
+        "target_engine": "redacted" if mystery_mode else guide.get("target_engine", "dvwa"),
+        "request_mode": "form_param" if mystery_mode else guide.get("request_mode", "form_param"),
+        "starter_request": starter_request,
+        "tier_labels": None if mystery_mode else deepcopy(guide.get("tier_labels")),
         "estimated_mins": int(guide.get("estimated_mins", 20)),
-        "stage_guides": STAGE_GUIDES.get(key, {}),
+        "stage_guides": {} if mystery_mode else STAGE_GUIDES.get(key, {}),
         "incident_brief": incident_brief,
         "hints": visible_hints,
         "unlocked_hint_tier": allowed_tier,
@@ -245,7 +263,7 @@ def get_public_guide(
         "taint_pipeline": taint_pipeline,
         "predict_check": predict_check,
         "ai_offense_note": ai_offense_note,
-        "debrief": guide.get("debrief", {}) if include_debrief else {},
+        "debrief": guide.get("debrief", {}) if allow_transfer else {},
         "cross_stack_fixes": cross_stack_fixes,
         "cross_role_debrief": cross_role_debrief,
         "patch_quiz": public_quiz,
@@ -287,7 +305,7 @@ def grade_mystery_cwe(module_key: Optional[str], chosen_cwe_id: Optional[str]) -
         return True, f"Classification confirmed: {expected} ({guide.get('cwe_label', '')})."
     return (
         False,
-        "Not quite — inspect the tainted PHP sink line and HTTP wire response in Darkroom view before locking your CWE classification.",
+        "Not quite — inspect the tainted sink line and HTTP wire response in Darkroom view before locking your CWE classification.",
     )
 
 
@@ -376,19 +394,3 @@ def evaluate_recall_drill(
         "cwe_label": drill["cwe_label"],
         "explanation": drill["explanation"],
     }
-
-
-def grade_recall_drill(
-    identifier: Optional[str],
-    answer_vulnerable: bool,
-    selected_cwe_id: Optional[str] = None,
-) -> Tuple[bool, Optional[bool], str, str, str]:
-    """Grade a learner's recall drill and return (correct, cwe_correct, cwe_id, cwe_label, explanation)."""
-    res = evaluate_recall_drill(identifier, answer_vulnerable, selected_cwe_id=selected_cwe_id)
-    return (
-        res["correct"],
-        res["cwe_correct"],
-        res["cwe_id"],
-        res["cwe_label"],
-        res["explanation"],
-    )

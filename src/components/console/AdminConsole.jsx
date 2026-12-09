@@ -58,6 +58,29 @@ const SORT_OPTIONS = [
 ];
 
 const DVWA_URL = 'http://localhost:8081';
+const MODERN_URL = 'http://localhost:8082';
+
+function deriveRangeStatus(health) {
+  if (!health || health.status === 'checking') return 'checking';
+  if (health.status === 'ok' || (health.reachable && health.initialized)) return 'ok';
+  if (health.status === 'setup_required' || (health.reachable && !health.initialized)) {
+    return 'setup_required';
+  }
+  return 'offline';
+}
+
+function getRangeColor(status) {
+  if (status === 'ok') return '#60A5FA';
+  if (status === 'setup_required' || status === 'checking') return '#F59E0B';
+  return '#EF4444';
+}
+
+function getRangeBadgeText(status) {
+  if (status === 'ok') return 'ONLINE';
+  if (status === 'setup_required') return 'SETUP';
+  if (status === 'checking') return 'CHECKING';
+  return 'OFFLINE';
+}
 
 function IdentityDistributionBar({ moderatorsCount, attackersCount, defendersCount }) {
   const [hoveredKey, setHoveredKey] = useState(null);
@@ -182,61 +205,64 @@ function IdentityDistributionBar({ moderatorsCount, attackersCount, defendersCou
   );
 }
 
-function InfrastructureTopologySvg({ dbConnected, dbChecking, dvwaStatus = 'checking' }) {
+function InfrastructureTopologySvg({
+  dbConnected,
+  dbChecking,
+  dvwaStatus = 'checking',
+  modernStatus = 'checking',
+}) {
   const opsPort =
     typeof window !== 'undefined' && window.location?.port ? window.location.port : '8443';
   const pgColor = dbConnected ? '#10B981' : dbChecking ? '#F59E0B' : '#EF4444';
   const pgLabel = dbConnected ? 'CONNECTED' : dbChecking ? 'CHECKING' : 'DEGRADED';
-  const dvwaColor =
-    dvwaStatus === 'ok'
-      ? '#60A5FA'
-      : dvwaStatus === 'setup_required' || dvwaStatus === 'checking'
-        ? '#F59E0B'
-        : '#EF4444';
-  const dvwaSvgLabel =
-    dvwaStatus === 'ok'
-      ? 'ONLINE'
-      : dvwaStatus === 'setup_required'
-        ? 'SETUP'
-        : dvwaStatus === 'checking'
-          ? 'CHECKING'
-          : 'OFFLINE';
+  const dvwaColor = getRangeColor(dvwaStatus);
+  const dvwaSvgLabel = getRangeBadgeText(dvwaStatus);
+  const modernColor = modernStatus === 'ok' ? '#34D399' : getRangeColor(modernStatus);
+  const modernSvgLabel = getRangeBadgeText(modernStatus);
 
   return (
     <div className="cf-darkroom rounded-lg bg-[#0E1014] border border-[#111317]/25 p-3">
       <svg
-        viewBox="0 0 420 198"
+        viewBox="0 0 420 220"
         className="w-full h-auto block"
         role="img"
-        aria-label={`CyberForge infrastructure topology linking Ops ${opsPort}, FastAPI 8000, Postgres 5433, and DVWA 8081`}
+        aria-label={`CyberForge infrastructure topology linking Ops ${opsPort}, FastAPI 8000, Postgres 5433, DVWA 8081, and Modern Range 8082`}
       >
         {/* Orthogonal Routing Bus */}
-        <path d="M 118 99 L 164 99" stroke="#F59E0B" strokeWidth="1.75" fill="none" />
+        <path d="M 118 110 L 164 110" stroke="#F59E0B" strokeWidth="1.75" fill="none" />
         <path
-          d="M 274 86 L 302 86 L 302 50 L 320 50"
+          d="M 274 88 L 298 88 L 298 40 L 320 40"
           stroke={pgColor}
           strokeWidth="1.75"
           strokeDasharray={dbConnected ? 'none' : '4 3'}
           fill="none"
         />
         <path
-          d="M 274 112 L 302 112 L 302 148 L 320 148"
+          d="M 274 110 L 320 110"
           stroke={dvwaColor}
           strokeWidth="1.75"
           strokeDasharray={dvwaStatus === 'ok' ? 'none' : '4 3'}
           fill="none"
         />
+        <path
+          d="M 274 132 L 298 132 L 298 180 L 320 180"
+          stroke={modernColor}
+          strokeWidth="1.75"
+          strokeDasharray={modernStatus === 'ok' ? 'none' : '4 3'}
+          fill="none"
+        />
 
         {/* Junction Nodes */}
-        <circle cx="141" cy="99" r="3" fill="#F59E0B" />
-        <circle cx="302" cy="50" r="3" fill={pgColor} />
-        <circle cx="302" cy="148" r="3" fill={dvwaColor} />
+        <circle cx="141" cy="110" r="3" fill="#F59E0B" />
+        <circle cx="298" cy="40" r="3" fill={pgColor} />
+        <circle cx="298" cy="110" r="3" fill={dvwaColor} />
+        <circle cx="298" cy="180" r="3" fill={modernColor} />
 
         {/* Node 1: Ops Portal */}
         <g>
           <rect
             x="8"
-            y="68"
+            y="79"
             width="110"
             height="62"
             rx="6"
@@ -244,11 +270,11 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking, dvwaStatus = 'chec
             stroke="rgba(245,158,11,0.55)"
             strokeWidth="1"
           />
-          <circle cx="22" cy="86" r="3.5" fill="#F59E0B" />
-          <text x="32" y="90" fill="#ECEFF4" fontSize="12" fontWeight="700">
+          <circle cx="22" cy="97" r="3.5" fill="#F59E0B" />
+          <text x="32" y="101" fill="#ECEFF4" fontSize="12" fontWeight="700">
             Ops Portal
           </text>
-          <text x="22" y="112" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="22" y="123" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             Ops :{opsPort}
           </text>
         </g>
@@ -257,7 +283,7 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking, dvwaStatus = 'chec
         <g>
           <rect
             x="164"
-            y="62"
+            y="73"
             width="110"
             height="74"
             rx="6"
@@ -265,14 +291,14 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking, dvwaStatus = 'chec
             stroke="rgba(236,239,244,0.28)"
             strokeWidth="1"
           />
-          <circle cx="178" cy="82" r="3.5" fill="#10B981" />
-          <text x="188" y="86" fill="#ECEFF4" fontSize="12" fontWeight="700">
+          <circle cx="178" cy="93" r="3.5" fill="#10B981" />
+          <text x="188" y="97" fill="#ECEFF4" fontSize="12" fontWeight="700">
             FastAPI
           </text>
-          <text x="178" y="106" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="178" y="117" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             API :8000
           </text>
-          <text x="178" y="124" fill="#94A3B8" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="178" y="135" fill="#94A3B8" fontSize="12" fontFamily="JetBrains Mono, monospace">
             7-ring auth
           </text>
         </g>
@@ -281,23 +307,23 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking, dvwaStatus = 'chec
         <g>
           <rect
             x="320"
-            y="16"
+            y="10"
             width="92"
-            height="68"
+            height="60"
             rx="6"
             fill="#151820"
             stroke={pgColor}
             strokeOpacity="0.65"
             strokeWidth="1"
           />
-          <circle cx="332" cy="34" r="3.5" fill={pgColor} />
-          <text x="341" y="38" fill="#ECEFF4" fontSize="12" fontWeight="700">
+          <circle cx="332" cy="26" r="3.5" fill={pgColor} />
+          <text x="341" y="30" fill="#ECEFF4" fontSize="12" fontWeight="700">
             Postgres
           </text>
-          <text x="332" y="56" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="46" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             db :5433
           </text>
-          <text x="332" y="74" fill={pgColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="62" fill={pgColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
             {pgLabel}
           </text>
         </g>
@@ -306,24 +332,49 @@ function InfrastructureTopologySvg({ dbConnected, dbChecking, dvwaStatus = 'chec
         <g>
           <rect
             x="320"
-            y="114"
+            y="80"
             width="92"
-            height="68"
+            height="60"
             rx="6"
             fill="#151820"
             stroke={dvwaColor}
             strokeOpacity="0.65"
             strokeWidth="1"
           />
-          <circle cx="332" cy="132" r="3.5" fill={dvwaColor} />
-          <text x="341" y="136" fill="#ECEFF4" fontSize="12" fontWeight="700">
+          <circle cx="332" cy="96" r="3.5" fill={dvwaColor} />
+          <text x="341" y="100" fill="#ECEFF4" fontSize="12" fontWeight="700">
             DVWA
           </text>
-          <text x="332" y="154" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="116" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             web :8081
           </text>
-          <text x="332" y="172" fill={dvwaColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="132" fill={dvwaColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
             {dvwaSvgLabel}
+          </text>
+        </g>
+
+        {/* Node 5: Modern Range :8082 */}
+        <g>
+          <rect
+            x="320"
+            y="150"
+            width="92"
+            height="60"
+            rx="6"
+            fill="#151820"
+            stroke={modernColor}
+            strokeOpacity="0.65"
+            strokeWidth="1"
+          />
+          <circle cx="332" cy="166" r="3.5" fill={modernColor} />
+          <text x="341" y="170" fill="#ECEFF4" fontSize="12" fontWeight="700">
+            Modern
+          </text>
+          <text x="332" y="186" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+            api :8082
+          </text>
+          <text x="332" y="202" fill={modernColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
+            {modernSvgLabel}
           </text>
         </g>
       </svg>
@@ -368,7 +419,11 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
   const [stats, setStats] = useState(null);
   const [moderators, setModerators] = useState([]);
   const [dbHealth, setDbHealth] = useState({ status: 'checking', database: 'checking' });
-  const [dvwaHealth, setDvwaHealth] = useState({ status: 'checking' });
+  const [rangesHealth, setRangesHealth] = useState({
+    dvwa: { status: 'checking' },
+    modern: { status: 'checking' },
+    overall_status: 'checking',
+  });
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -415,14 +470,18 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
   }, []);
 
   const fetchDashboardData = useCallback(async ({ forceDvwa = false } = {}) => {
-    const dvwaHealthPath = forceDvwa ? '/health/dvwa?force=1' : '/health/dvwa';
-    const [statsRes, modsRes, healthRes, dvwaRes] = await Promise.all([
+    const rangesHealthPath = forceDvwa ? '/health/ranges?force=1' : '/health/ranges';
+    const [statsRes, modsRes, healthRes, rangesRes] = await Promise.all([
       apiFetch('/api/admin/stats'),
       apiFetch('/api/moderators'),
       apiFetch('/health/db').catch(() => ({ status: 'error', database: 'offline' })),
-      apiFetch(dvwaHealthPath).catch(() => ({ status: 'offline', reachable: false, initialized: false })),
+      apiFetch(rangesHealthPath).catch(() => ({
+        dvwa: { status: 'offline', reachable: false, initialized: false },
+        modern: { status: 'offline', reachable: false, initialized: false },
+        overall_status: 'degraded',
+      })),
     ]);
-    return { statsRes, modsRes, healthRes, dvwaRes };
+    return { statsRes, modsRes, healthRes, rangesRes };
   }, []);
 
   const loadData = useCallback(
@@ -431,19 +490,25 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
       setError('');
 
       try {
-        const { statsRes, modsRes, healthRes, dvwaRes } = await fetchDashboardData({
+        const { statsRes, modsRes, healthRes, rangesRes } = await fetchDashboardData({
           forceDvwa: forceDvwa || notify,
         });
         setStats(statsRes);
         setModerators(Array.isArray(modsRes) ? modsRes : []);
         setDbHealth(healthRes || { status: 'error', database: 'offline' });
-        setDvwaHealth(dvwaRes || { status: 'offline', reachable: false, initialized: false });
+        setRangesHealth(
+          rangesRes || {
+            dvwa: { status: 'offline', reachable: false, initialized: false },
+            modern: { status: 'offline', reachable: false, initialized: false },
+            overall_status: 'degraded',
+          }
+        );
         setLastSyncedAt(new Date().toISOString());
         if (notify) {
           pushToast({
             variant: 'success',
             title: 'Telemetry Synced',
-            message: 'Platform metrics, moderator roster, Postgres, and DVWA health refreshed.',
+            message: 'Platform metrics, moderator roster, Postgres, and range health refreshed.',
           });
         }
       } catch (err) {
@@ -468,12 +533,18 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
     let cancelled = false;
     async function init() {
       try {
-        const { statsRes, modsRes, healthRes, dvwaRes } = await fetchDashboardData();
+        const { statsRes, modsRes, healthRes, rangesRes } = await fetchDashboardData();
         if (cancelled) return;
         setStats(statsRes);
         setModerators(Array.isArray(modsRes) ? modsRes : []);
         setDbHealth(healthRes || { status: 'error', database: 'offline' });
-        setDvwaHealth(dvwaRes || { status: 'offline', reachable: false, initialized: false });
+        setRangesHealth(
+          rangesRes || {
+            dvwa: { status: 'offline', reachable: false, initialized: false },
+            modern: { status: 'offline', reachable: false, initialized: false },
+            overall_status: 'degraded',
+          }
+        );
         setLastSyncedAt(new Date().toISOString());
         setError('');
       } catch (err) {
@@ -531,14 +602,10 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
     dbHealth?.status === 'ok' && dbHealth?.database === 'connected';
   const dbChecking =
     dbHealth?.status === 'checking' || dbHealth?.database === 'checking';
-  const dvwaStatus =
-    dvwaHealth?.status === 'checking'
-      ? 'checking'
-      : dvwaHealth?.status === 'ok' || (dvwaHealth?.reachable && dvwaHealth?.initialized)
-        ? 'ok'
-        : dvwaHealth?.status === 'setup_required' || (dvwaHealth?.reachable && !dvwaHealth?.initialized)
-          ? 'setup_required'
-          : 'offline';
+  const dvwaHealth = rangesHealth?.dvwa;
+  const modernHealth = rangesHealth?.modern;
+  const dvwaStatus = deriveRangeStatus(dvwaHealth);
+  const modernStatus = deriveRangeStatus(modernHealth);
 
   const maxWorkload = useMemo(() => {
     if (!moderators.length) return 1;
@@ -1202,6 +1269,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                 dbConnected={dbConnected}
                 dbChecking={dbChecking}
                 dvwaStatus={dvwaStatus}
+                modernStatus={modernStatus}
               />
 
               <div className="space-y-2 pt-1">
@@ -1214,7 +1282,20 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                   <CopyChip value="127.0.0.1:5433" label="127.0.0.1:5433" />
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[13px]">
-                  <span className="font-semibold text-[#4B5260] shrink-0">DVWA Target :8081</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold text-[#4B5260] truncate">DVWA :8081</span>
+                    <Badge
+                      variant={
+                        dvwaStatus === 'ok'
+                          ? 'green'
+                          : dvwaStatus === 'setup_required' || dvwaStatus === 'checking'
+                            ? 'amber'
+                            : 'red'
+                      }
+                    >
+                      {getRangeBadgeText(dvwaStatus)}
+                    </Badge>
+                  </div>
                   <div className="flex items-center gap-1.5 min-w-0">
                     <CopyChip value={DVWA_URL} label={DVWA_URL} />
                     <a
@@ -1227,6 +1308,23 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                       <ArrowSquareOut className="w-3.5 h-3.5" weight="regular" />
                     </a>
                   </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[13px]">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold text-[#4B5260] truncate">Modern :8082</span>
+                    <Badge
+                      variant={
+                        modernStatus === 'ok'
+                          ? 'green'
+                          : modernStatus === 'setup_required' || modernStatus === 'checking'
+                            ? 'amber'
+                            : 'red'
+                      }
+                    >
+                      {getRangeBadgeText(modernStatus)}
+                    </Badge>
+                  </div>
+                  <CopyChip value={MODERN_URL} label={MODERN_URL} />
                 </div>
               </div>
 
@@ -1442,7 +1540,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                 Infrastructure &amp; Schema Ledger
               </h1>
               <p className="text-[14px] text-[#4B5260] mt-0.5">
-                Live telemetry across PostgreSQL :5433, FastAPI :8000, DVWA :8081, and the 8 frozen relational tables.
+                Live telemetry across PostgreSQL :5433, FastAPI :8000, DVWA :8081, Modern Range :8082, and the 8 frozen relational tables.
               </p>
             </div>
 
@@ -1464,8 +1562,8 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
             </div>
           </div>
 
-          {/* 3 Service Telemetry Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 shrink-0">
+          {/* 4 Service Telemetry Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 shrink-0">
             <SpotlightSurface accent="emerald" padding="p-3.5" className="flex items-center justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <div className="text-xs font-bold text-[#4B5260]">PostgreSQL :5433 (/health/db)</div>
@@ -1493,7 +1591,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
             <SpotlightSurface accent="cobalt" padding="p-3.5" className="flex items-center justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <div className="text-xs font-bold text-[#4B5260] flex items-center gap-2">
-                  <span>DVWA :8081 (/health/dvwa)</span>
+                  <span>DVWA :8081 (/health/ranges)</span>
                   {dvwaHealth?.cached && (
                     <span className="font-mono text-[#92400E]">
                       · Cached {dvwaHealth.cache_age_seconds ?? 0}s ago
@@ -1501,7 +1599,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                   )}
                 </div>
                 <div className="text-[15px] font-bold font-mono text-[#111317] truncate">
-                  MariaDB 10.4 · range_isolated (internal)
+                  MariaDB 10.4 · range_isolated
                 </div>
                 <CopyChip value={DVWA_URL} label={DVWA_URL} />
               </div>
@@ -1533,6 +1631,40 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                   <span>Open</span>
                 </a>
               </div>
+            </SpotlightSurface>
+
+            <SpotlightSurface accent="emerald" padding="p-3.5" className="flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="text-xs font-bold text-[#4B5260] flex items-center gap-2">
+                  <span>Modern Range :8082 (/health/ranges)</span>
+                  {modernHealth?.cached && (
+                    <span className="font-mono text-[#92400E]">
+                      · Cached {modernHealth.cache_age_seconds ?? 0}s ago
+                    </span>
+                  )}
+                </div>
+                <div className="text-[15px] font-bold font-mono text-[#111317] truncate">
+                  Python FastAPI + GraphQL · isolated
+                </div>
+                <CopyChip value={MODERN_URL} label={MODERN_URL} />
+              </div>
+              <Badge
+                variant={
+                  modernStatus === 'ok'
+                    ? 'green'
+                    : modernStatus === 'setup_required' || modernStatus === 'checking'
+                      ? 'amber'
+                      : 'red'
+                }
+              >
+                {modernStatus === 'ok'
+                  ? 'ONLINE'
+                  : modernStatus === 'setup_required'
+                    ? 'SETUP NEEDED'
+                    : modernStatus === 'checking'
+                      ? 'CHECKING'
+                      : 'OFFLINE'}
+              </Badge>
             </SpotlightSurface>
           </div>
 
@@ -1617,6 +1749,10 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                     <span className="text-[#94A3B8]">DVWA Target</span>
                     <span className="text-[#60A5FA]">127.0.0.1:8081 (range_isolated)</span>
                   </div>
+                  <div className="p-2.5 rounded bg-[#161922] border border-white/10 flex items-center justify-between gap-2">
+                    <span className="text-[#94A3B8]">Modern Range</span>
+                    <span className="text-[#34D399]">127.0.0.1:8082 (modern_range_isolated)</span>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -1625,7 +1761,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                   </div>
                   <pre className="p-3 rounded bg-[#07080B] border border-white/10 font-mono text-xs text-[#CBD5E1] leading-relaxed overflow-x-auto">
 {`GET  ${resolvedApiEndpoint}/health/db
-GET  ${resolvedApiEndpoint}/health/dvwa
+GET  ${resolvedApiEndpoint}/health/ranges
 GET  ${resolvedApiEndpoint}/api/admin/stats
 GET  ${resolvedApiEndpoint}/api/moderators
 POST ${resolvedApiEndpoint}/api/auth/refresh`}

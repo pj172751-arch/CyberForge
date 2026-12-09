@@ -14,19 +14,15 @@ from urllib.parse import parse_qs, urljoin, urlparse
 import httpx
 from fastapi import HTTPException
 
+from .targets.slot_limiter import _USER_RANGE_SEMS, acquire_range_slot
+
 DVWA_BASE_URL = os.getenv("DVWA_BASE_URL", "http://127.0.0.1:8081").rstrip("/")
 DVWA_USERNAME = os.getenv("DVWA_USERNAME", "admin")
 DVWA_PASSWORD = os.getenv("DVWA_PASSWORD", "password")
 DVWA_TIMEOUT = float(os.getenv("DVWA_TIMEOUT", "6.0"))
 MAX_DVWA_RESPONSE_BYTES = 262_144
 
-_GLOBAL_DVWA_MAX = max(1, int(os.getenv("DVWA_MAX_GLOBAL_CONCURRENCY", "8")))
-_USER_DVWA_MAX = max(1, int(os.getenv("DVWA_MAX_USER_CONCURRENCY", "2")))
-_MAX_DVWA_SEM_ENTRIES = 10_000
-_GLOBAL_DVWA_SEM = threading.BoundedSemaphore(_GLOBAL_DVWA_MAX)
-_USER_DVWA_SEMS: Dict[str, threading.BoundedSemaphore] = {}
-_USER_DVWA_LAST_SEEN: Dict[str, float] = {}
-_USER_DVWA_LOCK = threading.Lock()
+_USER_DVWA_SEMS = _USER_RANGE_SEMS
 _XSS_S_LOCK = threading.Lock()
 
 _HEALTH_CACHE_TTL = 8.0
@@ -34,51 +30,7 @@ _HEALTH_CACHE_LOCK = threading.Lock()
 _HEALTH_FETCH_LOCK = threading.Lock()
 _HEALTH_CACHE: Optional[Tuple[float, Dict[str, object]]] = None
 
-
-@contextmanager
-def acquire_dvwa_slot(user_key: str) -> Iterator[None]:
-    """Acquire per-user and global DVWA execution semaphores with bounded user tracking and split 429 messages."""
-    key = (user_key or "anonymous").strip() or "anonymous"
-    now = time.time()
-    with _USER_DVWA_LOCK:
-        if len(_USER_DVWA_SEMS) >= _MAX_DVWA_SEM_ENTRIES and key not in _USER_DVWA_SEMS:
-            stale_keys = [
-                k for k, ts in _USER_DVWA_LAST_SEEN.items() if now - ts > 1800.0
-            ]
-            for sk in stale_keys:
-                _USER_DVWA_SEMS.pop(sk, None)
-                _USER_DVWA_LAST_SEEN.pop(sk, None)
-            while len(_USER_DVWA_SEMS) >= _MAX_DVWA_SEM_ENTRIES:
-                oldest = min(_USER_DVWA_LAST_SEEN, key=_USER_DVWA_LAST_SEEN.get, default=None)
-                if oldest is None:
-                    break
-                _USER_DVWA_SEMS.pop(oldest, None)
-                _USER_DVWA_LAST_SEEN.pop(oldest, None)
-        user_sem = _USER_DVWA_SEMS.get(key)
-        if user_sem is None:
-            user_sem = threading.BoundedSemaphore(_USER_DVWA_MAX)
-            _USER_DVWA_SEMS[key] = user_sem
-        _USER_DVWA_LAST_SEEN[key] = now
-
-    if not user_sem.acquire(timeout=2.0):
-        raise HTTPException(
-            status_code=429,
-            detail="Another lab run is still finishing on your account — wait a moment and retry.",
-            headers={"Retry-After": "3"},
-        )
-    try:
-        if not _GLOBAL_DVWA_SEM.acquire(timeout=2.0):
-            raise HTTPException(
-                status_code=429,
-                detail="Lab range is busy with other trainees — your run was not scored. Retry in ~3s.",
-                headers={"Retry-After": "3"},
-            )
-        try:
-            yield
-        finally:
-            _GLOBAL_DVWA_SEM.release()
-    finally:
-        user_sem.release()
+acquire_dvwa_slot = acquire_range_slot
 
 
 def _validate_no_crlf(value: str, field_name: str = "payload") -> str:

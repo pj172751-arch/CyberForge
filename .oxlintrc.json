@@ -13,11 +13,13 @@
         "src/public/**/*",
         "src/components/RoleLandingPage.jsx",
         "src/components/console/AttackerConsole.jsx",
+        "src/components/console/CrossStackTransferCard.jsx",
         "src/components/console/DefenderConsole.jsx",
         "src/components/console/HttpWorkbench.jsx",
         "src/components/console/LearningPathMap.jsx",
         "src/components/console/OnboardingDojoModal.jsx",
-        "src/components/console/RecallDrillModal.jsx"
+        "src/components/console/RecallDrillModal.jsx",
+        "src/components/console/StudioBriefPanel.jsx"
       ],
       "rules": {
         "no-restricted-imports": [

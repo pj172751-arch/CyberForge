@@ -1,8 +1,8 @@
-# CyberForge — Master Project Memory & Continuity Handoff (`HEAD: 549b912` -> Milestone 1 + Future Roadmap)
+# CyberForge — Master Project Memory & Continuity Handoff (`HEAD: 693b9bb` -> Milestone 3A Verified)
 
-> **Purpose of This File:** Complete, self-contained engineering memory created so the founder and future AI sessions can resume immediately after API credits reset and Docker Desktop is started — with zero lost architectural context, zero lost product ideas, exact verification telemetry, and detailed blueprints through **Milestone 4**.  
-> **Updated:** `2026-12-08 20:51 IST` | **Milestone 1 (`b8a410b`) & Milestone 2A (Local Verified) Status:** **100% Complete — All 7 Gates, Live Dual-Origin E2E & Unanimous Swarm Sign-Off (`#209`, `#210`, `#211`) Verified**  
-> **Working Tree State:** Clean verified **Milestone 2A** changes ready for explicit commit/push authorization (or direct transition into **Milestone 3A** `cf-modern-range :8082`).
+> **Purpose of This File:** Complete, self-contained engineering memory so the founder and future sessions can resume immediately with zero lost architectural context, zero lost product ideas, exact verification telemetry, and detailed blueprints through **Milestone 4**.  
+> **Updated:** `2026-12-08 21:57 IST` | **M1 (`b8a410b`) & M2A (`693b9bb`) Committed · M3A (`cf-modern-range :8082` + M2A P2 Follow-Ups) Status:** **100% Complete — All 7 Gates, Container Containment, Concurrency, Live Dual-Origin E2E & Unanimous Swarm Sign-Off (`#226`, `#227`, `#230`) Verified**  
+> **Working Tree State:** Verified **Milestone 3A** changes in the working tree awaiting explicit founder commit/push authorization before proceeding to **Milestone 3B** (`cf-ai-range :8083`) and **Milestone 2B** (Public `/` Landing Page).
 
 ---
 
@@ -382,3 +382,24 @@ Resolve these two strategic decisions with `@edtech-architect`, `@psych-question
 2. **Multi-Target Roadmap Commitment (Milestone 3 & Beyond):**
    - **(A) Deepened DVWA Only (Option 1):** Keep 100% within DVWA + 3-Act Mission Arcs (`42` missions) for Sem-5 Project-I alignment, **OR**
    - **(B) Phased `cf-modern-range` (Option 3 — Team Recommended):** Keep `models.py` frozen at 8 tables, add **Phase 2A (`idor_bola`, `jwt_auth`, `mass_assign`)** on `:8082` in M3 via `TargetAdapter`, then add Phase 2B (`ssti_jinja`, `ssrf_meta`, `llm_guard`) + optional V2 schema tables in M4 after Sem-5 Project-I grading completes?
+
+---
+
+## 10. Milestone 3A Completion Ledger (`cf-modern-range :8082` + M2A P2 Follow-Ups)
+
+- **Design Doc & Task Ledger:** [docs/plans/2026-12-08-milestone-3a-modern-range-design.md](file:///c:/Users/shahj/Dev/University/Sem-5/PROJECT-I/CyberForge/docs/plans/2026-12-08-milestone-3a-modern-range-design.md) & [docs/plans/task.md](file:///c:/Users/shahj/Dev/University/Sem-5/PROJECT-I/CyberForge/docs/plans/task.md).
+- **Founder Option A Decisions Locked:**
+  - **Q1 = Option A:** `HttpWorkbench.jsx` pre-loads benign `starter_request` with `Reset Benign Request`, plus an inline read-only 3-part JWT decoder on `jwt_auth` (suppressed in Mystery Mode).
+  - **Q2 = Option A:** Frozen Postgres retains `low | medium | high | impossible` while `modern/*` UI displays `v1 Unprotected`, `v2 Blocklist`, `v3 Partial Guard`, `v4 Root-Cause Patch`.
+- **Capabilities Verified (`3A-1..3A-4`):**
+  - Isolated `targets/modern_range/` (`cyberforge-modern_range`, `User=10001:10001`, `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `cyberforge_modern_range_isolated` `Internal=true`) + `cyberforge-modern_range_proxy` (`127.0.0.1:8082`) serving 5 4-tier Python labs (`idor_bola`, `jwt_auth`, `mass_assign`, `gql_introspect_idor`, `gql_batch_auth`), `NOTICE` MIT attribution, and AST safety checks (`test_target_sandbox_safety.py`).
+  - `ModernRangeAdapter` (`backend/targets/modern.py`), unified `acquire_range_slot` (`backend/targets/slot_limiter.py`), fail-closed `503`, `GET /health/ranges`, `backend/curriculum/modern_api.json` + Path 2 live (`19` total labs, `drill_01..drill_19`), idempotent seeding in `backend/seed.py`, M2A P2 fixes (extracted `StudioBriefPanel.jsx`, deleted `grade_recall_drill`, dynamic `upcoming_module_titles`, Ops Cohort Readiness adapter routing, `.oxlintrc.json` Gate 5 parity), plus Bar-Raiser P1 closures (neutral docstrings / zero `# SINK:` comments in all 20 handlers, `target_engine: "redacted"` in Mystery Mode, `_validate_modern_header_value` ASCII/length/CRLF enforcement, multi-line JSON/GraphQL body support).
+- **Verification Telemetry:**
+  - `.\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v`: **`36/36` OK** (`models.py` diff empty).
+  - `npm run verify`: `oxlint` `0` warnings/`0` errors (40 files), `dist/public` `1716.9 KB` (`max 344.3 KB`), `dist/ops` `619.5 KB` (`max 251.2 KB`), **`ZERO_LEAKS_OK`**.
+  - Concurrency (`:8082/modern/mass_assign/low`): `A_WINS=10/10 B_CLEAN=10/10 LEAKS=0`.
+  - Dual-origin E2E (`:8080` `1440x900` & `390x844` + `:8443`, `0` console/5xx errors, synthetic accounts purged) + unanimous swarm sign-off: `@cto-architect` `[cto-ship-approved]` (`#226`), `@psych-questioner` `[psych-pass]` (`#227`), `@bar-raiser` `[bar-raised-pass]` (`#230`).
+- **M3B Entry Notes (From `@cto-architect` `#226`, Zero Blockers for M3A):**
+  1. Reuse `ADAPTERS["dvwa"].health(...)` / `ADAPTERS["modern"].health(...)` singletons in `backend/routers/auth.py` when Engine 3 (`ADAPTERS["ai"]` `:8083`) joins `/health/ranges`.
+  2. Lift `TargetCheckResult`, `validate_no_crlf`, and the 8s singleflight health cache helper into `backend/targets/types.py` so `modern.py` and `ai.py` have zero direct import coupling to `dvwa.py`.
+- **Next Recommended Execution:** Commit & push verified Milestone 3A (upon explicit user approval), then launch **Milestone 3B (`cf-ai-range :8083` OWASP LLM/RAG/MCP)** and **Milestone 2B (`/` Editorial Landing Page)**.

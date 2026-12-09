@@ -294,7 +294,8 @@ export function MissionRibbon({
 export function SinkCodeViewer({
   code,
   sinkPattern,
-  title = 'Vulnerable Source (low.php)',
+  title = 'Vulnerable Source',
+  copyLabel = 'Copy Source',
   emptyMessage = 'Source preview unavailable for this target.',
   highlightTone = 'crimson',
   headerExtra = null,
@@ -343,7 +344,7 @@ export function SinkCodeViewer({
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {headerExtra}
-          {code && <DarkroomCopyButton value={code} label="Copy PHP" />}
+          {code && <DarkroomCopyButton value={code} label={copyLabel} />}
         </div>
       </div>
 
@@ -422,6 +423,11 @@ function resolveModuleKey(moduleKey, pageRef, vulnerabilityType) {
   if (ref.includes('csp')) return 'csp';
   if (ref.includes('captcha')) return 'captcha';
   if (ref.includes('javascript')) return 'javascript';
+  if (ref.includes('idor_bola')) return 'idor_bola';
+  if (ref.includes('jwt_auth')) return 'jwt_auth';
+  if (ref.includes('mass_assign')) return 'mass_assign';
+  if (ref.includes('gql_introspect_idor')) return 'gql_introspect_idor';
+  if (ref.includes('gql_batch_auth')) return 'gql_batch_auth';
   const vuln = String(vulnerabilityType || '').toLowerCase();
   if (vuln.includes('blind')) return 'sqli_blind';
   if (vuln.includes('sql')) return 'sqli';
@@ -437,6 +443,11 @@ function resolveModuleKey(moduleKey, pageRef, vulnerabilityType) {
   if (vuln.includes('csp')) return 'csp';
   if (vuln.includes('captcha') || vuln.includes('workflow')) return 'captcha';
   if (vuln.includes('javascript') || vuln.includes('client-side')) return 'javascript';
+  if (vuln.includes('bola') || vuln.includes('idor')) return 'idor_bola';
+  if (vuln.includes('jwt')) return 'jwt_auth';
+  if (vuln.includes('mass assignment')) return 'mass_assign';
+  if (vuln.includes('introspection')) return 'gql_introspect_idor';
+  if (vuln.includes('batch')) return 'gql_batch_auth';
   return 'default';
 }
 
@@ -504,6 +515,31 @@ function getBreakoutBadge(mod, payload) {
         return { label: 'Client Token Forge', tone: 'red' };
       }
       return { label: 'Phrase Probe', tone: 'neutral' };
+    case 'idor_bola':
+      if (/102|include_related_ids|aW52|globex/i.test(p)) {
+        return { label: 'Cross-Tenant Reference', tone: 'red' };
+      }
+      return { label: 'Own-Tenant Lookup', tone: 'neutral' };
+    case 'jwt_auth':
+      if (/eyj|alg|none|admin|kid/i.test(lower)) {
+        return { label: 'Token Claim / Header Probe', tone: 'red' };
+      }
+      return { label: 'Bearer Auth Probe', tone: 'neutral' };
+    case 'mass_assign':
+      if (/role|is_admin|plan|profile|admin/i.test(lower)) {
+        return { label: 'Privilege Field Binding', tone: 'red' };
+      }
+      return { label: 'Profile Update Payload', tone: 'neutral' };
+    case 'gql_introspect_idor':
+      if (/__schema|__type|auditlog|internal/i.test(lower)) {
+        return { label: 'Schema / Resolver Probe', tone: 'red' };
+      }
+      return { label: 'GraphQL Query', tone: 'neutral' };
+    case 'gql_batch_auth':
+      if (/\[|\b[a-z0-9_]+\s*:\s*verify|alias|depth/i.test(lower)) {
+        return { label: 'Batch / Alias Amplification', tone: 'red' };
+      }
+      return { label: 'Single GraphQL Call', tone: 'neutral' };
     default:
       return { label: 'Active Vector', tone: 'amber' };
   }
@@ -683,6 +719,61 @@ function renderAttackContext(mod, payloadText) {
           </>
         ),
       };
+    case 'idor_bola':
+      return {
+        sinkLabel: 'Python Invoice Store Lookup (invoices.get)',
+        line: (
+          <>
+            <span className="text-[#E5E9F0]">record = invoices.get(extract_id(</span>
+            {injected}
+            <span className="text-[#E5E9F0]">))</span>
+          </>
+        ),
+      };
+    case 'jwt_auth':
+      return {
+        sinkLabel: 'Python JWT Verifier (decode_token)',
+        line: (
+          <>
+            <span className="text-[#E5E9F0]">claims = verify_bearer_jwt(</span>
+            {injected}
+            <span className="text-[#E5E9F0]">)</span>
+          </>
+        ),
+      };
+    case 'mass_assign':
+      return {
+        sinkLabel: 'Python Model Attribute Merge (user.update)',
+        line: (
+          <>
+            <span className="text-[#E5E9F0]">account.update(</span>
+            {injected}
+            <span className="text-[#E5E9F0]">)</span>
+          </>
+        ),
+      };
+    case 'gql_introspect_idor':
+      return {
+        sinkLabel: 'GraphQL Resolver Dispatch (resolve_field)',
+        line: (
+          <>
+            <span className="text-[#E5E9F0]">execute_graphql(</span>
+            {injected}
+            <span className="text-[#E5E9F0]">)</span>
+          </>
+        ),
+      };
+    case 'gql_batch_auth':
+      return {
+        sinkLabel: 'GraphQL Batch / Alias Executor',
+        line: (
+          <>
+            <span className="text-[#E5E9F0]">dispatch_operations(</span>
+            {injected}
+            <span className="text-[#E5E9F0]">)</span>
+          </>
+        ),
+      };
     default:
       return {
         sinkLabel: 'Target Execution Sink',
@@ -848,8 +939,8 @@ export function HttpWireInspector({ wireTrace, role = 'attacker' }) {
           </div>
           <p className="text-[14px] text-[#C8CFD8] leading-relaxed">
             {isAttacker
-              ? 'Submit an exploit payload in Execute to inspect live DVWA request headers, cookies, HTTP status codes, and response body snippets.'
-              : 'Run a live replay in Remediate to inspect the HTTP wire request, DVWA security cookies, and blocked/breached response telemetry.'}
+              ? 'Submit a request in Execute to inspect live target headers, tokens, HTTP status codes, and response body snippets.'
+              : 'Run a live replay in Remediate to inspect the HTTP wire request, active posture headers, and blocked/breached response telemetry.'}
           </p>
         </div>
       </div>

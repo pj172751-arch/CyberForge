@@ -19,6 +19,14 @@ const FORBIDDEN_PUBLIC_TOKENS = [
   'DEFENSE_REPLAY_BATTERY',
   'XXsseccusXX',
   'ec7ef8687050b6fe803867ea696734c6',
+  'cyberforge-toy-lab-v1-key-not-prod-8841',
+  'GLOBEX-WIRE-9942',
+  'MODERN-JWT-ADMIN-OK',
+  'MASS-ASSIGN-PRIV-ESC',
+  'AUDIT-INTERNAL-GLOBEX-881',
+  'gk_live_globex_9942',
+  'GQL-BATCH-BYPASS-OK',
+  'GQL-DEPTH-EXHAUST-OK',
 ];
 
 const FORBIDDEN_OPS_TOKENS = [
@@ -32,6 +40,7 @@ const FORBIDDEN_OPS_TOKENS = [
   'CrossStackTransferCard',
   'OnboardingDojoModal',
   'Foundations',
+  'StudioBriefPanel',
 ];
 
 function fail(msg) {
@@ -112,6 +121,7 @@ function checkStaticPlaneImports() {
     path.join(ROOT, 'src', 'components', 'console', 'LearningPathMap.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'OnboardingDojoModal.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'RecallDrillModal.jsx'),
+    path.join(ROOT, 'src', 'components', 'console', 'StudioBriefPanel.jsx'),
   ];
   const publicDir = path.join(ROOT, 'src', 'public');
   if (fs.existsSync(publicDir)) {

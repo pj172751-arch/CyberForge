@@ -47,6 +47,46 @@ export function formatDvwaUrl(pageRef) {
   return `http://localhost:8081/${cleanRef}`;
 }
 
+export function formatTargetMeta(challenge, source = null, mysteryMode = false) {
+  const pageRef = String(challenge?.dvwa_page_ref || '');
+  const isModern =
+    source?.target_engine === 'modern' || pageRef.startsWith('modern/');
+
+  if (mysteryMode) {
+    return {
+      languageLabel: 'Handler',
+      tabLabel: 'Handler Source',
+      tierFilename: (tier) => `${tier} handler`,
+      copyLabel: 'Copy Source',
+      rangeBadge: 'Target Range',
+      isModern,
+      showDvwaLinks: false,
+    };
+  }
+
+  if (isModern) {
+    return {
+      languageLabel: 'Python',
+      tabLabel: 'Python Source',
+      tierFilename: (tier) => `${tier}.py`,
+      copyLabel: 'Copy Python',
+      rangeBadge: 'Modern Range :8082',
+      isModern: true,
+      showDvwaLinks: false,
+    };
+  }
+
+  return {
+    languageLabel: 'PHP',
+    tabLabel: 'PHP Source',
+    tierFilename: (tier) => `${tier}.php`,
+    copyLabel: 'Copy PHP',
+    rangeBadge: 'DVWA :8081',
+    isModern: false,
+    showDvwaLinks: true,
+  };
+}
+
 export function getDifficultyVariant(difficulty) {
   return DIFFICULTY_VARIANT[(difficulty || '').trim().toLowerCase()] || 'neutral';
 }

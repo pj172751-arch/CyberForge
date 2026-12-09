@@ -25,6 +25,26 @@ CANONICAL_DVWA_CHALLENGES = [
     ("Client-Side JS Token Forge", "Client-Side Trust", "Medium", "vulnerabilities/javascript/", "phrase=success&token=38581812b435834ebf84ebcc2c6424d6"),
 ]
 
+CANONICAL_MODERN_CHALLENGES = [
+    ("B2B Invoice Vault (BOLA/IDOR)", "BOLA / IDOR", "Medium", "modern/idor_bola/", '{"invoice_id": 102}'),
+    ("Federated Partner Gateway (JWT)", "JWT Auth Bypass", "Hard", "modern/jwt_auth/", "alg:none"),
+    ("Account Profile API (Mass Assign)", "Mass Assignment", "Medium", "modern/mass_assign/", '{"role": "admin"}'),
+    (
+        "GraphQL Introspection & Nested IDOR",
+        "GraphQL IDOR",
+        "Hard",
+        "modern/gql_introspect_idor/",
+        '{"query": "{ internalAuditNotes(orgId: \\"globex\\") { secretNote } }"}',
+    ),
+    (
+        "GraphQL Alias Batching & Depth Cost",
+        "GraphQL DoS / Batch",
+        "Hard",
+        "modern/gql_batch_auth/",
+        '{"query": "{ a1: verifyPin(pin: \\"0001\\") { ok } a2: verifyPin(pin: \\"0002\\") { ok } a3: verifyPin(pin: \\"0003\\") { ok } a4: verifyPin(pin: \\"0004\\") { ok } a5: verifyPin(pin: \\"0005\\") { ok } }"}',
+    ),
+]
+
 LEGACY_CHALLENGE_REMAP = {
     "vulnerabilities/unserialize/": ("Stored XSS", "Stored XSS", "Medium", "vulnerabilities/xss_s/", "<script>alert(1)</script>"),
     "vulnerabilities/api/v1/": ("DOM XSS", "DOM XSS", "Medium", "vulnerabilities/xss_d/", "<script>alert(1)</script>"),
@@ -86,7 +106,7 @@ def seed_initial_challenges() -> None:
     with session_factory() as session:
         if session.query(Challenge).count() > 0:
             return
-        for title, vuln_type, difficulty, page_ref, ref_payload in CANONICAL_DVWA_CHALLENGES:
+        for title, vuln_type, difficulty, page_ref, ref_payload in CANONICAL_DVWA_CHALLENGES + CANONICAL_MODERN_CHALLENGES:
             session.add(
                 Challenge(
                     moderator_id=None,
@@ -143,7 +163,7 @@ def align_legacy_challenge_refs() -> None:
                 ch.reference_payload = "Cookie: dvwaSession=1"
                 changed = True
 
-        for title, vuln_type, difficulty, page_ref, ref_payload in CANONICAL_DVWA_CHALLENGES:
+        for title, vuln_type, difficulty, page_ref, ref_payload in CANONICAL_DVWA_CHALLENGES + CANONICAL_MODERN_CHALLENGES:
             if page_ref not in existing_refs:
                 session.add(
                     Challenge(

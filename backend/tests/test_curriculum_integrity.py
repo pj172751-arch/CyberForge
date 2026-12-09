@@ -200,11 +200,26 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         )
 
         live_modules = [m for tr in LEARNING_TRACKS for m in tr["modules"]]
-        self.assertEqual(len(live_modules), 14)
-        self.assertEqual(len(ALL_CWE_OPTIONS), 11)
+        self.assertEqual(len(live_modules), 19)
+        self.assertEqual(len(ALL_CWE_OPTIONS), 16)
 
         seen_drill_ids = set()
-        vuln_spoilers = ("sql injection", "xss", "csrf", "lfi", "command injection", "captcha", "csp")
+        vuln_spoilers = (
+            "sql injection",
+            "xss",
+            "csrf",
+            "lfi",
+            "command injection",
+            "captcha",
+            "csp",
+            "idor",
+            "bola",
+            "jwt",
+            "mass assignment",
+            "introspection",
+            "batching",
+            "alg=none",
+        )
         for mod in live_modules:
             guide = LAB_GUIDES[mod]
             self.assertEqual(len(guide["taint_pipeline"]), 3)
@@ -218,7 +233,8 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             for term in vuln_spoilers:
                 self.assertNotIn(term, prompt_lower)
 
-        self.assertEqual(len(seen_drill_ids), 14)
+        self.assertEqual(len(seen_drill_ids), 19)
+        self.assertEqual(seen_drill_ids, {f"drill_{i:02d}" for i in range(1, 20)})
         self.assertIs(shim_mod.get_public_guide, main_mod.get_public_guide)
 
         # Verify bounded _PROBED_CHALLENGES purge & clear semantics
@@ -263,7 +279,11 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         roadmap_json = roadmap_res.json()
         self.assertEqual(len(roadmap_json["paths"]), 5)
         self.assertEqual(len(roadmap_json["foundations"]["labs"]), 4)
-        self.assertEqual(len(roadmap_json["module_cards"]), 14)
+        self.assertEqual(len(roadmap_json["module_cards"]), 19)
+        self.assertEqual(
+            set(roadmap_json["upcoming_module_titles"].keys()),
+            {"prompt_inject", "rag_poison", "mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion"},
+        )
         roadmap_dump = json.dumps(roadmap_json)
         for token in forbidden_keys:
             self.assertNotIn(token, roadmap_dump)
@@ -338,6 +358,34 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             self.assertEqual(mys_src["taint_pipeline"], [])
             self.assertIsNone(mys_src["predict_check"])
             self.assertIsNone(mys_src["ai_offense_note"])
+            self.assertEqual(mys_src["language"], "redacted")
+            self.assertEqual(mys_src["target_engine"], "redacted")
+            self.assertEqual(mys_src["stage_guides"], {})
+            self.assertEqual(mys_src["debrief"], {})
+            self.assertIsNone(mys_src["starter_request"])
+            self.assertIsNone(mys_src["tier_labels"])
+
+            with self.TestingSessionLocal() as db:
+                ch_modern = Challenge(
+                    moderator_id=None,
+                    title="Federated Partner Gateway (JWT)",
+                    vulnerability_type="JWT Auth Bypass",
+                    difficulty="Hard",
+                    dvwa_page_ref="modern/jwt_auth/",
+                    reference_payload="eyJhbGciOiJub25lIn0.eyJyb2xlIjoiYWRtaW4ifQ.",
+                )
+                db.add(ch_modern)
+                db.commit()
+                db.refresh(ch_modern)
+            mys_mod_src = att_client.get(
+                f"/api/challenges/{ch_modern.challenge_id}/source?mystery=true",
+                headers=self._plane_headers("public", client_ip="10.77.0.4"),
+            ).json()
+            self.assertEqual(mys_mod_src["language"], "redacted")
+            self.assertEqual(mys_mod_src["target_engine"], "redacted")
+            vuln_blob = mys_mod_src.get("vulnerable_code") or ""
+            for spoiler in ("# SINK:", "alg=none tokens", "IDOR / BOLA", "Low tier", "Medium tier", "High tier"):
+                self.assertNotIn(spoiler, vuln_blob)
 
     def test_curiosity_hint_tier2_unlock_and_non_punitive_trust_score(self):
         att_client, att_login = self._login("att_m2a", "public", client_ip="10.77.0.6")
@@ -408,7 +456,7 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         mastery_res = att_client.get("/api/mastery", headers=self._plane_headers("public", client_ip="10.77.0.7"))
         self.assertEqual(mastery_res.status_code, 200)
         mjson = mastery_res.json()
-        self.assertEqual(mjson["decay_counts"], {"fresh": 1, "fading": 1, "review_due": 1, "unattempted": 11})
+        self.assertEqual(mjson["decay_counts"], {"fresh": 1, "fading": 1, "review_due": 1, "unattempted": 16})
 
         due_did = get_public_recall_drill("xss_r")["drill_id"]
         fade_did = get_public_recall_drill("xss_s")["drill_id"]

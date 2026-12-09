@@ -91,6 +91,57 @@ services:
       - edge_dmz
       - range_isolated
 
+  modern_range:
+    build:
+      context: ./targets/modern_range
+    container_name: cyberforge-modern_range
+    restart: always
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,noexec,nosuid
+    user: "10001:10001"
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.5
+    environment: []
+    networks:
+      - modern_range_isolated
+
+  modern_range_proxy:
+    image: nginx:1.27-alpine
+    container_name: cyberforge-modern_range_proxy
+    restart: always
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:mode=0755,size=16m
+      - /var/run:mode=0755,size=4m
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    pids_limit: 32
+    mem_limit: 32m
+    cpus: 0.25
+    ports:
+      - "127.0.0.1:8082:8082"
+    environment: []
+    volumes:
+      - ./infra/nginx/modern-range-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - modern_range
+    networks:
+      - edge_dmz
+      - modern_range_isolated
+
   gateway:
     image: nginx:1.27-alpine
     container_name: cyberforge-gateway
@@ -130,6 +181,9 @@ networks:
   app_internal:
     driver: bridge
   range_isolated:
+    driver: bridge
+    internal: true
+  modern_range_isolated:
     driver: bridge
     internal: true
   edge_dmz:

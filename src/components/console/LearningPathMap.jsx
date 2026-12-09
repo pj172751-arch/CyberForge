@@ -15,19 +15,6 @@ import {
 import { Badge, Button } from '../ui/primitives';
 import { ArchivalShutterCard } from '../ui/kinetic';
 
-const UPCOMING_MODULE_TITLES = {
-  idor_bola: 'Broken Object Level Authorization (BOLA / IDOR)',
-  jwt_auth: 'JWT Signature & Algorithm Confusion',
-  mass_assign: 'Mass Assignment & Privilege Field Binding',
-  gql_introspect_idor: 'GraphQL Introspection & Resolver Authz',
-  gql_batch_auth: 'GraphQL Alias & Query Batching Abuse',
-  prompt_inject: 'Direct & Indirect Prompt Injection',
-  rag_poison: 'Vector Retrieval & RAG Context Poisoning',
-  mcp_tool_poison: 'MCP Tool Shadowing & Metadata Injection',
-  agent_excessive_agency: 'Excessive Agentic Tool Agency',
-  ai_triage_evasion: 'Adversarial Evasion in Automated Triage',
-};
-
 function resolveModuleKeyFromKnown(ch, sortedKnownKeys) {
   const segments = String(ch?.dvwa_page_ref || '')
     .toLowerCase()
@@ -46,8 +33,8 @@ function getCourseShortTag(course) {
   return match ? match[0].toUpperCase() : `COURSE ${course?.track_order ?? 1}`;
 }
 
-function formatModuleLabel(modKey) {
-  if (UPCOMING_MODULE_TITLES[modKey]) return UPCOMING_MODULE_TITLES[modKey];
+function formatModuleLabel(modKey, upcomingTitles = {}) {
+  if (upcomingTitles && upcomingTitles[modKey]) return upcomingTitles[modKey];
   return String(modKey || '')
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
@@ -145,7 +132,11 @@ export default function LearningPathMap({
 
     const assignedIds = new Set();
     for (const course of map.values()) {
-      if (course.path_id === 'path_1_classic_web') {
+      if (
+        course.status === 'live' &&
+        course.target_engine !== 'client' &&
+        course.path_id !== 'path_4_capstones'
+      ) {
         for (const ch of course.items || []) {
           assignedIds.add(ch.challenge_id);
         }
@@ -263,7 +254,13 @@ export default function LearningPathMap({
     const map = new Map();
     let idx = 1;
     for (const course of coursesById.values()) {
-      if (course.path_id !== 'path_1_classic_web') continue;
+      if (
+        course.status !== 'live' ||
+        course.target_engine === 'client' ||
+        course.path_id === 'path_4_capstones'
+      ) {
+        continue;
+      }
       for (const ch of course.items || []) {
         if (!map.has(ch.challenge_id)) {
           map.set(ch.challenge_id, String(idx).padStart(2, '0'));
@@ -553,7 +550,7 @@ export default function LearningPathMap({
                   className="w-full px-4 py-3 bg-[#F3EFE6] hover:bg-[#EAE4D7]/70 flex items-center justify-between gap-2 text-xs font-mono font-semibold text-[#4B5260] transition-colors"
                 >
                   <span>
-                    Upcoming &amp; Additional Paths ({otherPaths.length})
+                    Additional &amp; Upcoming Paths ({otherPaths.length})
                   </span>
                   {showOtherPaths ? (
                     <CaretDown className="w-4 h-4" weight="bold" />
@@ -723,7 +720,7 @@ export default function LearningPathMap({
                             </Badge>
                           </div>
                           <h3 className="text-[15.5px] font-bold text-[#111317] leading-snug">
-                            {formatModuleLabel(modKey)}
+                            {formatModuleLabel(modKey, roadmap?.upcoming_module_titles)}
                           </h3>
                           <div className="pt-2 border-t border-[#111317]/10 text-xs font-mono text-[#4B5260]">
                             {activeCourse.language} · {activeCourse.difficulty}
@@ -747,8 +744,8 @@ export default function LearningPathMap({
                       </div>
                       <p className="text-[14px] text-[#1C1F26] leading-relaxed">
                         Mystery Capstone strips vulnerability titles, OWASP categories, and taint
-                        primers. Trace raw PHP handlers, probe HTTP wire behavior, classify the CWE
-                        from source evidence, and unlock cross-stack remediation transfer.
+                        primers. Trace raw target handlers, probe HTTP wire behavior, classify the
+                        CWE from source evidence, and unlock cross-stack remediation transfer.
                       </p>
                       <div className="flex items-center gap-2.5 flex-wrap">
                         {activeCourse.items?.[0] && (
@@ -796,7 +793,7 @@ export default function LearningPathMap({
                             contextText={
                               isDone
                                 ? meta.summary || ch.vulnerability_type
-                                : 'Inspect blind PHP source and HTTP wire responses inside Lab Studio to diagnose this CWE.'
+                                : 'Inspect blind handler source and HTTP wire responses inside Lab Studio to diagnose this CWE.'
                             }
                             estimatedMins={meta.estimated_mins}
                             language={meta.language}
@@ -848,7 +845,7 @@ export default function LearningPathMap({
                             }
                             contextText={
                               mysteryMode && !isDone
-                                ? 'Inspect blind PHP source and probe responses inside Lab Studio to diagnose this vulnerability.'
+                                ? 'Inspect blind handler source and probe responses inside Lab Studio to diagnose this vulnerability.'
                                 : meta.summary ||
                                   `${ch.vulnerability_type} handler ready for live verification.`
                             }

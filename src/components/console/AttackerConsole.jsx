@@ -31,6 +31,7 @@ import {
 } from '../../public/api/learnerApi';
 import {
   formatDvwaUrl,
+  formatTargetMeta,
   formatUtcTimestamp,
   getDifficultyVariant,
 } from '../../shared/utils/formatters';
@@ -71,6 +72,7 @@ import {
 import LearningPathMap from './LearningPathMap';
 import OnboardingDojoModal from './OnboardingDojoModal';
 import RecallDrillModal from './RecallDrillModal';
+import StudioBriefPanel from './StudioBriefPanel';
 
 const DIFFICULTY_POINTS = {
   easy: 50,
@@ -270,16 +272,14 @@ export default function AttackerConsole({
   const [recallOpen, setRecallOpen] = useState(false);
   const [recallScopeModules, setRecallScopeModules] = useState(null);
   const [assessmentMode, setAssessmentMode] = useState(false);
-  const [predictAnswer, setPredictAnswer] = useState(null);
-  const [activeTaintStage, setActiveTaintStage] = useState('source');
   const [mysteryMode, setMysteryMode] = useState(false);
   const [classifyingCwe, setClassifyingCwe] = useState('');
   const [sourceFetchNonce, setSourceFetchNonce] = useState(0);
   const [locatingLine, setLocatingLine] = useState(false);
   const [locateFeedback, setLocateFeedback] = useState(null);
-  const [copilotOpen, setCopilotOpen] = useState(false);
 
   const [httpMethod, setHttpMethod] = useState('');
+  const [authorizationHeader, setAuthorizationHeader] = useState('');
   const [refererHeader, setRefererHeader] = useState('');
   const [userAgentHeader, setUserAgentHeader] = useState('');
   const [cookieId, setCookieId] = useState('');
@@ -291,7 +291,13 @@ export default function AttackerConsole({
   const [repeaterHistory, setRepeaterHistory] = useState([]);
 
   const payloadInputRef = useRef(null);
+  const payloadTextRef = useRef('');
+  const hydratedStarterIdRef = useRef(null);
   const [focusEditorNonce, setFocusEditorNonce] = useState(0);
+
+  useEffect(() => {
+    payloadTextRef.current = payloadText;
+  }, [payloadText]);
 
   useEffect(() => {
     if (!focusEditorNonce) return undefined;
@@ -313,6 +319,20 @@ export default function AttackerConsole({
       .then((data) => {
         if (!controller.signal.aborted) {
           setSourceState({ challengeId: selectedChallengeId, data: data || null });
+          if (
+            data?.starter_request &&
+            hydratedStarterIdRef.current !== selectedChallengeId &&
+            !payloadTextRef.current.trim()
+          ) {
+            hydratedStarterIdRef.current = selectedChallengeId;
+            setPayloadText(data.starter_request.body || '');
+            setHttpMethod(data.starter_request.method || '');
+            setAuthorizationHeader(
+              data.starter_request.headers?.Authorization ||
+                data.starter_request.headers?.authorization ||
+                ''
+            );
+          }
         }
       })
       .catch((err) => {
@@ -418,7 +438,7 @@ export default function AttackerConsole({
           return findInitialTargetId(nextChallenges, nextAttempts);
         });
         if (!silent) {
-          pushToast('info', 'Telemetry synced', 'Loaded latest DVWA challenges and attempt log.');
+          pushToast('info', 'Telemetry synced', 'Loaded latest range challenges and attempt log.');
         }
       } catch (err) {
         setLoadError(err.message || 'Unable to load challenges and attempt telemetry.');
@@ -466,10 +486,9 @@ export default function AttackerConsole({
       setSourceTier('low');
       setAuditedLine(null);
       setLocateFeedback(null);
-      setCopilotOpen(false);
-      setPredictAnswer(null);
-      setActiveTaintStage('source');
+      hydratedStarterIdRef.current = initialPayload ? challenge.challenge_id : null;
       setHttpMethod('');
+      setAuthorizationHeader('');
       setRefererHeader('');
       setUserAgentHeader('');
       setCookieId('');
@@ -543,8 +562,18 @@ export default function AttackerConsole({
       setTargetStage('low');
       setSourceTier('low');
       setAuditedLine(null);
-      setPredictAnswer(null);
-      setActiveTaintStage('source');
+      setLocateFeedback(null);
+      hydratedStarterIdRef.current = null;
+      setHttpMethod('');
+      setAuthorizationHeader('');
+      setRefererHeader('');
+      setUserAgentHeader('');
+      setCookieId('');
+      setUploadFilename('');
+      setUploadMime('');
+      setUploadHeaderBytes('');
+      setProbeResult(null);
+      setPayloadText('');
       setSubmitError('');
       setLastResult(null);
       setLastLatencyMs(null);
@@ -720,6 +749,7 @@ export default function AttackerConsole({
     const overrides = {};
     if (httpMethod) overrides.method = httpMethod;
     const headers = {};
+    if (authorizationHeader.trim()) headers.Authorization = authorizationHeader.trim();
     if (refererHeader.trim()) headers.Referer = refererHeader.trim();
     if (userAgentHeader.trim()) headers['User-Agent'] = userAgentHeader.trim();
     if (Object.keys(headers).length > 0) overrides.headers = headers;
@@ -728,6 +758,19 @@ export default function AttackerConsole({
     if (uploadMime.trim()) overrides.mime_type = uploadMime.trim();
     if (uploadHeaderBytes.trim()) overrides.file_header = uploadHeaderBytes.trim();
     return overrides;
+  }
+
+  function handleResetStarter() {
+    const starter = challengeSource?.starter_request;
+    if (!starter) return;
+    hydratedStarterIdRef.current = selectedChallengeId;
+    setPayloadText(starter.body || '');
+    setHttpMethod(starter.method || '');
+    setAuthorizationHeader(
+      starter.headers?.Authorization || starter.headers?.authorization || ''
+    );
+    setSubmitError('');
+    setFocusEditorNonce((n) => n + 1);
   }
 
   async function handleLocateSink(lineNum) {
@@ -800,6 +843,7 @@ export default function AttackerConsole({
           status: res?.dvwa_http_status ?? 200,
           bytes: wireBytes,
           method: httpMethod,
+          auth: authorizationHeader,
           referer: refererHeader,
           ua: userAgentHeader,
           cookieId,
@@ -868,6 +912,7 @@ export default function AttackerConsole({
           status: response?.dvwa_http_status ?? 200,
           bytes: wireBytes,
           method: httpMethod,
+          auth: authorizationHeader,
           referer: refererHeader,
           ua: userAgentHeader,
           cookieId,
@@ -1073,8 +1118,9 @@ export default function AttackerConsole({
 
     const nextEscalationStage =
       targetStage === 'low' ? 'medium' : targetStage === 'medium' ? 'high' : null;
+    const targetMeta = formatTargetMeta(selectedChallenge, challengeSource, isBlindMystery);
 
-    const activePhpCode = challengeSource?.source_available
+    const activeSourceCode = challengeSource?.source_available
       ? challengeSource?.sources_by_tier?.[sourceTier] ||
         (sourceTier === 'low' ? challengeSource?.vulnerable_code : '') ||
         (sourceTier === 'impossible' ? challengeSource?.hardened_code : '')
@@ -1111,8 +1157,8 @@ export default function AttackerConsole({
         ) : !selectedChallenge ? (
           <EmptyState
             icon={Crosshair}
-            title="Select a DVWA target"
-            description="Pick an offensive module from the target ribbon or All Labs drawer to inspect PHP source and craft an exploit."
+            title="Select a target module"
+            description="Pick an offensive module from the target ribbon or All Labs drawer to inspect handler source and craft an exploit."
           />
         ) : (
           <div className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
@@ -1184,16 +1230,21 @@ export default function AttackerConsole({
                       <Badge variant="amber">/target/handler/ · Redacted</Badge>
                     ) : (
                       <>
-                        <CopyChip value={activeUrl} label={selectedChallenge.dvwa_page_ref} />
-                        <a
-                          href={activeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded bg-[#EAE4D7]/80 hover:bg-[#EAE4D7] border border-[#111317]/20 text-xs font-semibold text-[#111317] transition-colors"
-                        >
-                          <span>DVWA</span>
-                          <ArrowSquareOut className="w-3.5 h-3.5 text-[#D92D20]" weight="bold" />
-                        </a>
+                        <CopyChip
+                          value={targetMeta.isModern ? selectedChallenge.dvwa_page_ref : activeUrl}
+                          label={selectedChallenge.dvwa_page_ref}
+                        />
+                        {targetMeta.showDvwaLinks && (
+                          <a
+                            href={activeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded bg-[#EAE4D7]/80 hover:bg-[#EAE4D7] border border-[#111317]/20 text-xs font-semibold text-[#111317] transition-colors"
+                          >
+                            <span>DVWA</span>
+                            <ArrowSquareOut className="w-3.5 h-3.5 text-[#D92D20]" weight="bold" />
+                          </a>
+                        )}
                       </>
                     )}
                   </div>
@@ -1204,7 +1255,7 @@ export default function AttackerConsole({
                   <div className="flex flex-wrap items-center gap-2">
                     <div
                       role="group"
-                      aria-label="Target DVWA security tier"
+                      aria-label={targetMeta.isModern ? 'Target handler tier' : 'Target DVWA security tier'}
                       className="inline-flex items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
                     >
                       {ATTACKER_STAGES.map((st) => {
@@ -1323,198 +1374,22 @@ export default function AttackerConsole({
 
               {/* Sub-Tab Content */}
               <div className="flex-1 lg:min-h-0 overflow-y-auto p-4 sm:p-5">
-                {leftSubTab === 'brief' && (() => {
-                  const cweOptions = Array.isArray(challengeSource?.cwe_options) ? challengeSource.cwe_options : [];
-                  const brief = challengeSource?.incident_brief;
-                  const taintPipeline = Array.isArray(challengeSource?.taint_pipeline)
-                    ? challengeSource.taint_pipeline
-                    : [];
-                  const predictCheck = !isBlindMystery ? challengeSource?.predict_check : null;
-                  const aiOffenseNote = !isBlindMystery ? challengeSource?.ai_offense_note : null;
-                  const activeNode =
-                    taintPipeline.find((n) => n.stage === activeTaintStage) || taintPipeline[0] || null;
-                  const predictCorrect =
-                    predictCheck && predictAnswer ? predictAnswer === predictCheck.correct_id : false;
-
-                  return (
-                    <div className="space-y-4">
-                      {isBlindMystery && cweOptions.length > 0 && (
-                        <div className="p-4 rounded-lg bg-[#B45309]/10 border border-[#B45309]/35 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span className="text-[14px] font-bold text-[#111317]">
-                              Mystery Triage: Inspect PHP source &amp; classify this CWE first
-                            </span>
-                            <Badge variant="amber">Unguided</Badge>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {cweOptions.map((opt) => (
-                              <Button
-                                key={opt.id}
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                loading={classifyingCwe === opt.id}
-                                disabled={Boolean(classifyingCwe)}
-                                onClick={() => handleClassifyMystery(opt.id)}
-                              >
-                                <span className="font-mono text-xs">{opt.id}</span>
-                                <span>{opt.label.replace(/^CWE-\d+\s*·?\s*/, '')}</span>
-                              </Button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {brief && (
-                        <div className="p-4 rounded-lg bg-[#EAE4D7]/50 border border-[#111317]/15 space-y-2">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span className="text-[14px] font-bold text-[#111317]">
-                              Incident Brief · {brief.title || challengeSource?.cwe_label || 'Target Handler'}
-                            </span>
-                            {!isBlindMystery && brief.ai_copilot_note && (
-                              <button
-                                type="button"
-                                onClick={() => setCopilotOpen((v) => !v)}
-                                className="text-xs font-semibold text-[#1E40AF] hover:underline"
-                              >
-                                {copilotOpen ? 'Hide Copilot Note' : 'Why AI Copilots Ship This Bug'}
-                              </button>
-                            )}
-                          </div>
-                          <p className="text-[13.5px] text-[#1C1F26] leading-relaxed">{brief.symptom}</p>
-                          {copilotOpen && !isBlindMystery && brief.ai_copilot_note && (
-                            <div className="p-3 rounded bg-[#1E40AF]/8 border border-[#1E40AF]/25 text-xs text-[#1E3A8A] leading-relaxed">
-                              {brief.ai_copilot_note}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {taintPipeline.length > 0 && !isBlindMystery && (
-                        <div className="p-4 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 space-y-3">
-                          <div className="text-xs font-mono uppercase tracking-wider font-semibold text-[#4B5260]">
-                            3-Node Taint Pipeline · Click Stage to Inspect
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            {taintPipeline.map((node) => {
-                              const selected = activeNode?.stage === node.stage;
-                              return (
-                                <button
-                                  key={node.stage}
-                                  type="button"
-                                  onClick={() => setActiveTaintStage(node.stage)}
-                                  className={[
-                                    'p-3 rounded-md border text-left transition-colors',
-                                    selected
-                                      ? 'bg-[#111317] border-[#111317] text-[#FAF8F3]'
-                                      : 'bg-[#F3EFE6]/70 border-[#111317]/15 text-[#111317] hover:bg-[#EAE4D7]',
-                                  ].join(' ')}
-                                >
-                                  <div
-                                    className={[
-                                      'text-xs font-mono uppercase font-bold',
-                                      selected ? 'text-[#FCA5A5]' : 'text-[#D92D20]',
-                                    ].join(' ')}
-                                  >
-                                    {node.stage}
-                                  </div>
-                                  <div className="text-[13px] font-bold mt-0.5">{node.label}</div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                          {activeNode && (
-                            <div className="p-3 rounded-md bg-[#EAE4D7]/45 border border-[#111317]/12 space-y-1.5">
-                              <p className="text-[13.5px] text-[#1C1F26]">{activeNode.detail}</p>
-                              <pre className="font-mono text-xs text-[#111317] bg-[#FAF8F3] px-2.5 py-1.5 rounded border border-[#111317]/10 overflow-x-auto">
-                                {activeNode.code_hint}
-                              </pre>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {predictCheck && !assessmentMode && (
-                        <div className="p-4 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-mono uppercase tracking-wider font-semibold text-[#4B5260]">
-                              Zero-Penalty Predict Check
-                            </span>
-                            <Badge variant="neutral">Unscored</Badge>
-                          </div>
-                          <p className="text-[14px] font-bold text-[#111317]">{predictCheck.prompt}</p>
-                          <div className="space-y-1.5">
-                            {(predictCheck.options || []).map((opt) => {
-                              const picked = predictAnswer === opt.id;
-                              return (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  onClick={() => setPredictAnswer(opt.id)}
-                                  className={[
-                                    'w-full text-left px-3 py-2 rounded-md border text-[13.5px] transition-colors flex items-center justify-between gap-2',
-                                    picked
-                                      ? predictCorrect
-                                        ? 'bg-[#047857]/10 border-[#047857] text-[#111317] font-semibold'
-                                        : 'bg-[#B45309]/10 border-[#B45309] text-[#111317] font-semibold'
-                                      : 'bg-[#F3EFE6]/60 border-[#111317]/15 text-[#1C1F26] hover:bg-[#EAE4D7]',
-                                  ].join(' ')}
-                                >
-                                  <span>{opt.label}</span>
-                                  {picked && (
-                                    <span className="text-xs font-mono shrink-0">
-                                      {predictCorrect ? 'Correct' : 'Retry'}
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          {predictAnswer && (
-                            <div
-                              className={[
-                                'p-2.5 rounded text-xs leading-relaxed border',
-                                predictCorrect
-                                  ? 'bg-[#047857]/8 border-[#047857]/30 text-[#047857]'
-                                  : 'bg-[#B45309]/8 border-[#B45309]/30 text-[#92400E]',
-                              ].join(' ')}
-                            >
-                              {predictCorrect
-                                ? predictCheck.explanation
-                                : 'Not quite — inspect the taint flow or medium.php diff and try another reason.'}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {aiOffenseNote && !assessmentMode && (
-                        <div className="p-4 rounded-lg bg-[#EAE4D7]/45 border border-[#111317]/15 space-y-1.5">
-                          <div className="text-xs font-mono uppercase tracking-wider font-semibold text-[#1E40AF]">
-                            AI-Era Attack Note
-                          </div>
-                          <p className="text-[13.5px] text-[#1C1F26] leading-relaxed">
-                            {aiOffenseNote}
-                          </p>
-                        </div>
-                      )}
-
-                      <div className="flex justify-end pt-1">
-                        <Button
-                          type="button"
-                          variant="attacker"
-                          size="md"
-                          onClick={() => {
-                            setLeftSubTab('execute');
-                            setFocusEditorNonce((n) => n + 1);
-                          }}
-                        >
-                          <span>Proceed to Execute</span>
-                          <ArrowRight className="w-4 h-4" weight="bold" />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })()}
+                {leftSubTab === 'brief' && (
+                  <StudioBriefPanel
+                    key={selectedChallenge.challenge_id}
+                    role="attacker"
+                    challenge={selectedChallenge}
+                    challengeSource={challengeSource}
+                    isBlindMystery={isBlindMystery}
+                    assessmentMode={assessmentMode}
+                    classifyingCwe={classifyingCwe}
+                    onClassifyMystery={handleClassifyMystery}
+                    onProceed={() => {
+                      setLeftSubTab('execute');
+                      setFocusEditorNonce((n) => n + 1);
+                    }}
+                  />
+                )}
 
                 {leftSubTab === 'execute' && (() => {
                   const anatomy = buildRequestAnatomy(selectedChallenge);
@@ -1526,7 +1401,7 @@ export default function AttackerConsole({
                       <div className="p-3 rounded-lg bg-[#B45309]/10 border border-[#B45309]/35 space-y-2">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-xs font-bold text-[#111317]">
-                            Mystery Triage: Inspect PHP source &amp; classify this CWE first
+                            Mystery Triage: Inspect {targetMeta.languageLabel} source &amp; classify this CWE first
                           </span>
                           <span className="text-xs font-mono text-[#B45309]">Unguided</span>
                         </div>
@@ -1554,12 +1429,17 @@ export default function AttackerConsole({
                       challenge={selectedChallenge}
                       moduleKey={challengeSource?.module_key}
                       targetStage={targetStage}
+                      tierFileLabel={targetMeta.tierFilename(targetStage)}
+                      requestMode={challengeSource?.request_mode || 'form_param'}
+                      starterRequest={challengeSource?.starter_request || null}
                       anatomy={anatomy}
                       payloadText={payloadText}
                       onPayloadChange={setPayloadText}
                       payloadInputRef={payloadInputRef}
                       httpMethod={httpMethod}
                       onHttpMethodChange={setHttpMethod}
+                      authorizationHeader={authorizationHeader}
+                      onAuthorizationChange={setAuthorizationHeader}
                       refererHeader={refererHeader}
                       onRefererChange={setRefererHeader}
                       userAgentHeader={userAgentHeader}
@@ -1585,6 +1465,7 @@ export default function AttackerConsole({
                       onClear={() => {
                         setPayloadText('');
                         setHttpMethod('');
+                        setAuthorizationHeader('');
                         setRefererHeader('');
                         setUserAgentHeader('');
                         setCookieId('');
@@ -1594,11 +1475,13 @@ export default function AttackerConsole({
                         setSubmitError('');
                         setFocusEditorNonce((n) => n + 1);
                       }}
+                      onResetStarter={handleResetStarter}
                       onOpenHints={() => setLeftSubTab('hints')}
                       repeaterHistory={repeaterHistory}
                       onLoadRepeaterEntry={(entry) => {
                         setPayloadText(entry.payload || '');
                         setHttpMethod(entry.method || '');
+                        setAuthorizationHeader(entry.auth || '');
                         setRefererHeader(entry.referer || '');
                         setUserAgentHeader(entry.ua || '');
                         setCookieId(entry.cookieId || '');
@@ -1614,7 +1497,7 @@ export default function AttackerConsole({
                       toLabel={
                         isBlindMystery
                           ? '/target/handler/'
-                          : selectedChallenge.dvwa_page_ref || 'DVWA :8081'
+                          : selectedChallenge.dvwa_page_ref || targetMeta.rangeBadge
                       }
                       statusText={
                         submitting
@@ -1681,12 +1564,17 @@ export default function AttackerConsole({
                           <div className="flex items-center gap-2 flex-wrap">
                             <Badge
                               variant={
-                                displayedResult.verification_mode === 'dvwa_live' ? 'cobalt' : 'amber'
+                                displayedResult.verification_mode === 'dvwa_live' ||
+                                displayedResult.verification_mode === 'modern_live'
+                                  ? 'cobalt'
+                                  : 'amber'
                               }
                             >
                               {displayedResult.verification_mode === 'dvwa_live'
                                 ? `Live DVWA · HTTP ${displayedResult.dvwa_http_status ?? 200}`
-                                : displayedResult.verification_mode}
+                                : displayedResult.verification_mode === 'modern_live'
+                                  ? `Live Modern · HTTP ${displayedResult.dvwa_http_status ?? 200}`
+                                  : displayedResult.verification_mode}
                             </Badge>
 
                             {displayedResult.status === 'success' && nextEscalationStage ? (
@@ -1762,7 +1650,7 @@ export default function AttackerConsole({
                               ? String(displayedResult.evidence)
                               : displayedResult.status === 'success'
                                 ? `Exploitation confirmed on ${selectedChallenge.title} at ${targetStage.toUpperCase()} tier.`
-                                : `Payload blocked at ${targetStage.toUpperCase()} tier. Inspect ${targetStage}.php and probe the filter.`}
+                                : `Payload blocked at ${targetStage.toUpperCase()} tier. Inspect ${targetMeta.tierFilename(targetStage)} and probe the filter.`}
                           </div>
                         </div>
 
@@ -1790,7 +1678,7 @@ export default function AttackerConsole({
                             : `Target Ready: ${selectedChallenge.title}`}
                         </div>
                         <p className="text-[13.5px] text-[#4B5260] leading-relaxed">
-                          <strong className="text-[#111317]">Step 1: Locate Sink</strong> — Click the tainted PHP line in <span className="font-mono text-[#111317]">low.php</span> on the right.{' '}
+                          <strong className="text-[#111317]">Step 1: Locate Sink</strong> — Click the tainted {targetMeta.languageLabel} line in <span className="font-mono text-[#111317]">{targetMeta.tierFilename('low')}</span> on the right.{' '}
                           <strong className="text-[#111317]">Step 2: Non-Scoring Probe (unlocks Tier 2 Hint)</strong> — Send a Probe above, then execute your exploit.
                         </p>
                       </div>
@@ -1986,6 +1874,7 @@ export default function AttackerConsole({
                         crossStackFixes={challengeSource?.cross_stack_fixes}
                         crossRoleDebrief={challengeSource?.cross_role_debrief}
                         role="attacker"
+                        language={challengeSource?.language || 'php'}
                       />
                     )}
 
@@ -2055,7 +1944,7 @@ export default function AttackerConsole({
                   className="inline-flex items-center gap-1"
                 >
                   {[
-                    { id: 'source', label: 'PHP Source', icon: Code },
+                    { id: 'source', label: targetMeta.tabLabel, icon: Code },
                     { id: 'wire', label: 'Live HTTP Wire', icon: Globe },
                     { id: 'sink', label: 'Sink Dataflow', icon: Lightning },
                   ].map((tab) => {
@@ -2088,7 +1977,7 @@ export default function AttackerConsole({
                     {sourceTier !== targetStage && sourceTier !== 'impossible' && (
                       <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#B45309]/25 border border-[#FBBF24]/40 text-xs font-mono text-[#FDE68A]">
                         <span>
-                          Viewing {sourceTier}.php · Target {targetStage}
+                          Viewing {targetMeta.tierFilename(sourceTier)} · Target {targetStage}
                         </span>
                         <button
                           type="button"
@@ -2104,7 +1993,7 @@ export default function AttackerConsole({
                     )}
                     <div
                       role="group"
-                      aria-label="PHP handler tier"
+                      aria-label={`${targetMeta.languageLabel} handler tier`}
                       className="inline-flex items-center p-0.5 rounded bg-[#0E1014] border border-white/[0.12]"
                     >
                     {SOURCE_TIERS.filter(
@@ -2142,12 +2031,13 @@ export default function AttackerConsole({
                 {rightSubTab === 'source' && (
                   sourceLoading ? (
                     <div className="p-5 text-[14px] text-[#C8CFD8]">
-                      Loading live DVWA PHP handler source...
+                      Loading live {targetMeta.rangeBadge} handler source...
                     </div>
                   ) : (
                     <div className="flex-1 min-h-0 flex flex-col">
                       <SinkCodeViewer
-                        code={activePhpCode}
+                        code={activeSourceCode}
+                        copyLabel={targetMeta.copyLabel}
                         sinkPattern={
                           sourceTier === 'impossible' || !challengeSource?.sink_located
                             ? null
@@ -2155,10 +2045,10 @@ export default function AttackerConsole({
                         }
                         title={
                           challengeSource?.module_key && !(mysteryMode && !challengeSource?.mystery_classified)
-                            ? `DVWA Handler (${sourceTier}.php · ${challengeSource.module_key})`
-                            : `DVWA Handler (${sourceTier}.php)`
+                            ? `${targetMeta.rangeBadge} (${targetMeta.tierFilename(sourceTier)} · ${challengeSource.module_key})`
+                            : `${targetMeta.rangeBadge} (${targetMeta.tierFilename(sourceTier)})`
                         }
-                        emptyMessage={`No DVWA ${sourceTier}.php source mapped for this target.`}
+                        emptyMessage={`No ${targetMeta.rangeBadge} ${targetMeta.tierFilename(sourceTier)} source mapped for this target.`}
                         highlightTone={sourceTier === 'impossible' ? 'amber' : 'crimson'}
                         selectedLine={auditedLine}
                         onSelectLine={handleLocateSink}

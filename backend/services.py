@@ -110,7 +110,24 @@ def compute_vulnerable_lines(source_code: Optional[str], sink_pattern: Optional[
             hits.append(idx)
     if hits:
         return hits[:8]
-    fallback_markers = ("$_get", "$_post", "$_request", "$_cookie", "mysqli_query", "shell_exec", "include", "eval(")
+    fallback_markers = (
+        "$_get",
+        "$_post",
+        "$_request",
+        "$_cookie",
+        "mysqli_query",
+        "shell_exec",
+        "include",
+        "eval(",
+        "request.json",
+        "jwt.decode",
+        "setattr(",
+        "update(",
+        "graphql",
+        "invoices.get",
+        "virtual_keystore",
+        "json_loads",
+    )
     for idx, line in enumerate(source_code.splitlines(), start=1):
         low_line = line.lower()
         if any(m in low_line for m in fallback_markers):

@@ -1,0 +1,24 @@
+CyberForge — Third-Party Open-Source Attribution Notice
+========================================================
+
+CyberForge's Modern REST API & GraphQL target range (`targets/modern_range/`)
+includes original, stateless 4-tier Python vulnerability and remediation labs
+whose scenario designs and pedagogy were inspired by the following open-source
+MIT-licensed educational projects:
+
+1. VAmPI (Vulnerable API) — https://github.com/erev0s/VAmPI
+   Copyright (c) erev0s
+   Licensed under the MIT License.
+   Inspired REST API security scenarios: Broken Object Level Authorization
+   (IDOR/BOLA), JWT authentication flaws, and JSON mass assignment.
+
+2. Damn Vulnerable GraphQL Application (DVGA) — https://github.com/dolevf/DVGA
+   Copyright (c) dolevf
+   Licensed under the MIT License.
+   Inspired GraphQL security scenarios: schema introspection exposure,
+   nested resolver object authorization bypass, alias/batch rate-limit bypass,
+   and unbounded query depth exhaustion.
+
+No upstream monolith code or credentials are mounted directly into CyberForge;
+all target handlers in `targets/modern_range/` are re-implemented cleanly as
+ephemeral, stateless 4-tier Python handlers.

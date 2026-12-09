@@ -79,24 +79,27 @@ router = APIRouter()
 
 
 def _fetch_sources(adapter, module_key: str) -> dict[str, str]:
-    fn = resolve_main_callable("fetch_all_dvwa_sources", _raw_fetch_all_dvwa_sources)
-    if fn is _raw_fetch_all_dvwa_sources:
-        return adapter.fetch_all_sources(module_key)
-    return fn(module_key)
+    if adapter.engine_id == "dvwa":
+        fn = resolve_main_callable("fetch_all_dvwa_sources", _raw_fetch_all_dvwa_sources)
+        if fn is not _raw_fetch_all_dvwa_sources:
+            return fn(module_key)
+    return adapter.fetch_all_sources(module_key)
 
 
 def _run_attack(adapter, challenge, payload: str, level: str, overrides: dict):
-    fn = resolve_main_callable("verify_attack", _raw_verify_attack)
-    if fn is _raw_verify_attack:
-        return adapter.verify_attack(challenge, payload, level=level, request_overrides=overrides)
-    return fn(challenge, payload, target_security_level=level, request_overrides=overrides)
+    if adapter.engine_id == "dvwa":
+        fn = resolve_main_callable("verify_attack", _raw_verify_attack)
+        if fn is not _raw_verify_attack:
+            return fn(challenge, payload, target_security_level=level, request_overrides=overrides)
+    return adapter.verify_attack(challenge, payload, level=level, request_overrides=overrides)
 
 
 def _run_defense(adapter, challenge, security_level_applied: str, cohort_payloads: list[str]):
-    fn = resolve_main_callable("verify_defense", _raw_verify_defense)
-    if fn is _raw_verify_defense:
-        return adapter.verify_defense(challenge, security_level_applied, cohort_payloads=cohort_payloads)
-    return fn(challenge, security_level_applied, cohort_payloads=cohort_payloads)
+    if adapter.engine_id == "dvwa":
+        fn = resolve_main_callable("verify_defense", _raw_verify_defense)
+        if fn is not _raw_verify_defense:
+            return fn(challenge, security_level_applied, cohort_payloads=cohort_payloads)
+    return adapter.verify_defense(challenge, security_level_applied, cohort_payloads=cohort_payloads)
 
 
 def _get_user_decay_state(
@@ -178,6 +181,7 @@ def list_learning_tracks(
                     "estimated_mins": guide["estimated_mins"],
                     "language": guide["language"],
                     "target_engine": guide["target_engine"],
+                    "request_mode": guide.get("request_mode", "form_param"),
                     "status": guide["status"],
                     "decay_status": decay_map.get(mod, "unattempted"),
                 }
@@ -389,6 +393,9 @@ def get_challenge_source(
         mystery_classified=mystery_classified,
         solved_tiers=solved_tiers,
         verified=verified_flag,
+        request_mode=guide.get("request_mode", "form_param"),
+        starter_request=guide.get("starter_request"),
+        tier_labels=guide.get("tier_labels"),
     )
 
 
@@ -466,7 +473,7 @@ def probe_challenge(
     if dvwa_res is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Live DVWA target container is unreachable — cannot execute HTTP probe.",
+            detail=f"Live {adapter.engine_id.upper()} target container is unreachable — cannot execute HTTP probe.",
         )
 
     mark_challenge_probed(current_user.role, current_user.id, challenge_id)
@@ -615,7 +622,7 @@ def submit_attempt(
     elif module_key is not None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Live DVWA target container is unreachable — exploit verification requires a live target.",
+            detail=f"Live {adapter.engine_id.upper()} target container is unreachable — exploit verification requires a live target.",
         )
     else:
         is_success = evaluate_attempt_payload(challenge, attempt_in.payload_used)
@@ -841,7 +848,7 @@ def submit_defense(
     elif module_key is not None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Live DVWA target container is unreachable — defense verification requires a live target.",
+            detail=f"Live {adapter.engine_id.upper()} target container is unreachable — defense verification requires a live target.",
         )
     else:
         replay_blocked = defense_in.security_level_applied in {"high", "impossible"}

@@ -151,6 +151,7 @@ class PathsCatalog(_StrictModel):
     experience_lenses: List[ExperienceLensSpec] = Field(min_length=3)
     paths: List[PathSpec] = Field(min_length=5, max_length=5)
     courses: List[CourseSpec] = Field(min_length=1)
+    upcoming_module_titles: Dict[str, str] = Field(default_factory=dict)
 
 
 class CweOptionSpec(_StrictModel):
@@ -260,6 +261,9 @@ class ModuleSpec(_StrictModel):
     estimated_mins: int = Field(ge=1)
     language: str = Field(min_length=1)
     target_engine: str = Field(min_length=1)
+    request_mode: Literal["form_param", "rest_json", "graphql"] = "form_param"
+    starter_request: Optional[dict] = None
+    tier_labels: Optional[Dict[str, str]] = None
     status: Literal["live", "upcoming_m3a", "upcoming_m3b", "capstone"] = "live"
     owasp_category: str = Field(min_length=1)
     cwe_id: str = Field(min_length=1)

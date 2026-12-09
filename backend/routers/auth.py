@@ -18,8 +18,10 @@ from ..schemas import (
     DvwaHealthResponse,
     LoginRequest,
     PasswordChangeRequest,
+    RangesHealthResponse,
     RegisterRequest,
 )
+from ..targets import DvwaAdapter, ModernRangeAdapter
 from ..security import (
     COOKIE_SECURE,
     REFRESH_TOKEN_TTL,
@@ -89,6 +91,21 @@ def health_dvwa_check(request: Request, force: bool = Query(default=False)):
     _enforce_health_rate_limit(request)
     bypass_cache = bool(force) and is_ops_admin_request(request)
     return check_dvwa_health(force=bypass_cache)
+
+
+@router.get("/health/ranges", response_model=RangesHealthResponse, tags=["Health"])
+def health_ranges_check(request: Request, force: bool = Query(default=False)):
+    """Combined DVWA + Modern Range reachability probe with 8s singleflight cache (admin-only ?force=1)."""
+    _enforce_health_rate_limit(request)
+    bypass_cache = bool(force) and is_ops_admin_request(request)
+    dvwa_health = DvwaAdapter().health(force=bypass_cache)
+    modern_health = ModernRangeAdapter().health(force=bypass_cache)
+    overall = "ok" if (dvwa_health.get("reachable") and modern_health.get("reachable")) else "degraded"
+    return {
+        "dvwa": dvwa_health,
+        "modern": modern_health,
+        "overall_status": overall,
+    }
 
 
 @router.post("/api/auth/login", response_model=BffLoginResponse, tags=["Authentication"])

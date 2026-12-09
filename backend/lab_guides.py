@@ -12,7 +12,6 @@ from .curriculum.loader import (
     get_roadmap_catalog,
     grade_mystery_cwe,
     grade_patch_choice,
-    grade_recall_drill,
     is_ai_copilot_trap,
     resolve_drill_module_key,
 )
@@ -29,7 +28,6 @@ __all__ = [
     "get_roadmap_catalog",
     "grade_mystery_cwe",
     "grade_patch_choice",
-    "grade_recall_drill",
     "is_ai_copilot_trap",
     "resolve_drill_module_key",
 ]

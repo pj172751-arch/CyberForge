@@ -53,8 +53,11 @@ export default function CrossStackTransferCard({
   crossStackFixes = null,
   crossRoleDebrief = null,
   role = 'attacker',
+  language = 'php',
 }) {
-  const [activeLang, setActiveLang] = useState('php');
+  const defaultLang = language === 'python' ? 'python_fastapi' : 'php';
+  const [selection, setSelection] = useState({ forLanguage: language, lang: defaultLang });
+  const activeLang = selection.forLanguage === language ? selection.lang : defaultLang;
 
   if (!crossStackFixes && !crossRoleDebrief) {
     return null;
@@ -109,7 +112,7 @@ export default function CrossStackTransferCard({
                     type="button"
                     role="tab"
                     aria-selected={selected}
-                    onClick={() => setActiveLang(tab.id)}
+                    onClick={() => setSelection({ forLanguage: language, lang: tab.id })}
                     className={[
                       'px-2.5 py-1 rounded text-xs font-mono font-semibold transition-colors',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ECEFF4]',

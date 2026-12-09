@@ -339,10 +339,45 @@ def diagnose_attempt(
             "next_question": "Inspect the companion JS algorithm in this tier cleanly: what exact transformation pipeline turns phrase='success' into the expected token?",
         }
 
+    if mod == "idor_bola":
+        return {
+            "headline": "Object-Level Authorization Held or Missing Reference",
+            "observation": evidence or "The response returned only caller-owned or error data.",
+            "next_question": "Inspect how the handler resolves primary and nested/related object IDs — does it check principal ownership on every accessed record?",
+        }
+
+    if mod == "jwt_auth":
+        return {
+            "headline": "Token Signature or Claim Verification Rejected",
+            "observation": evidence or "The partner gateway did not grant admin report access.",
+            "next_question": "Compare how this tier checks the JWT header's 'alg' and 'kid' fields against its signing key lookup.",
+        }
+
+    if mod == "mass_assign":
+        return {
+            "headline": "Profile Updated Without Privilege Escalation",
+            "observation": evidence or "Only benign profile fields changed.",
+            "next_question": "Inspect which JSON keys or nested objects are merged directly into the persistent profile record.",
+        }
+
+    if mod == "gql_introspect_idor":
+        return {
+            "headline": "GraphQL Query Returned Safe Scope or Error",
+            "observation": evidence or "No cross-tenant secret fields were disclosed.",
+            "next_question": "Trace both root query resolvers and nested object edges — are authorization checks applied uniformly on child edges too?",
+        }
+
+    if mod == "gql_batch_auth":
+        return {
+            "headline": "Single Operation Within Cost Limits",
+            "observation": evidence or "The GraphQL endpoint processed a standard single operation.",
+            "next_question": "Inspect whether this tier counts HTTP requests, field aliases, JSON array batch items, or selection nesting depth.",
+        }
+
     return {
         "headline": "Exploit Did Not Trigger Target Sink",
         "observation": evidence or "Target response remained in normal safe state.",
-        "next_question": "Compare the PHP source sink against your payload inside the HTTP Wire Inspector.",
+        "next_question": "Compare the handler source sink against your payload inside the HTTP Wire Inspector.",
     }
 
 
@@ -358,8 +393,8 @@ def diagnose_defense(
     if not sink_located:
         return {
             "headline": "Blind Sink Location Required First",
-            "observation": "Defenders must identify the vulnerable line directly in PHP source before verification awards mastery.",
-            "next_question": "Click the exact tainted source-to-sink line inside low.php in the Darkroom Source terminal.",
+            "observation": "Defenders must identify the vulnerable line directly in the handler source before verification awards mastery.",
+            "next_question": "Click the exact tainted source-to-sink line inside the low-tier handler in the Darkroom Source terminal.",
         }
 
     breached = [item for item in replay_matrix if item.get("exploited")]
@@ -374,7 +409,7 @@ def diagnose_defense(
     if patch_correct is False:
         return {
             "headline": "Regression Blocked Traffic, But Selected Patch Pattern Is Flawed",
-            "observation": "While the DVWA target level blocked test probes, your chosen remediation diff relies on a fragile heuristic instead of fixing the root cause.",
+            "observation": "While the target tier blocked test probes, your chosen remediation diff relies on a fragile heuristic instead of fixing the root cause.",
             "next_question": "Review why the chosen snippet fails under edge-case inputs and select a structural fix (prepared SQL, contextual encoding, CSPRNG, or strict allowlist).",
         }
 

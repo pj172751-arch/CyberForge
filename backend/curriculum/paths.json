@@ -58,7 +58,7 @@
       "subtitle": "Object-level authorization, JWT verification traps, mass assignment, and GraphQL schema/batch abuse.",
       "experience_level": "Intermediate",
       "difficulty": "Medium -> Hard",
-      "status": "upcoming_m3a",
+      "status": "live",
       "courses": ["track_5_modern_rest", "track_6_graphql"]
     },
     {
@@ -201,12 +201,20 @@
       "title": "Track V · Modern REST API Authorization",
       "subtitle": "Break and harden object-level access control (BOLA/IDOR), JWT verification, and mass assignment.",
       "difficulty": "Medium -> Hard",
-      "estimated_mins": 60,
+      "estimated_mins": 65,
       "prerequisites": ["track_3_auth"],
       "target_engine": "modern",
-      "language": "python/typescript",
-      "status": "upcoming_m3a",
-      "modules": ["idor_bola", "jwt_auth", "mass_assign"]
+      "language": "python",
+      "status": "live",
+      "modules": ["idor_bola", "jwt_auth", "mass_assign"],
+      "rewind_recap": {
+        "summary_points": [
+          "Opaque Base64 object references and primary-only ownership checks fail against decoded IDs and bulk expansion arrays.",
+          "JWT verifiers must pin accepted algorithms and fail closed on unknown or empty key-ID lookups.",
+          "Strict allowlist DTO schemas (extra='forbid') stop mass assignment across both top-level and nested JSON attributes."
+        ],
+        "drill_modules": ["idor_bola", "jwt_auth", "mass_assign"]
+      }
     },
     {
       "track_id": "track_6_graphql",
@@ -215,12 +223,19 @@
       "title": "Track VI · GraphQL Surface & Batching",
       "subtitle": "Audit introspection exposure, resolver-level authorization gaps, and batched auth brute-forcing.",
       "difficulty": "Hard",
-      "estimated_mins": 45,
+      "estimated_mins": 50,
       "prerequisites": ["track_5_modern_rest"],
       "target_engine": "modern",
-      "language": "typescript/graphql",
-      "status": "upcoming_m3a",
-      "modules": ["gql_introspect_idor", "gql_batch_auth"]
+      "language": "python/graphql",
+      "status": "live",
+      "modules": ["gql_introspect_idor", "gql_batch_auth"],
+      "rewind_recap": {
+        "summary_points": [
+          "Disabling __schema introspection never replaces per-resolver and per-edge authorization checks.",
+          "GraphQL endpoints require AST-level alias, JSON batch array, depth, and complexity limits rather than HTTP IP rate limits alone."
+        ],
+        "drill_modules": ["gql_introspect_idor", "gql_batch_auth"]
+      }
     },
     {
       "track_id": "track_7_llm_rag",
@@ -260,16 +275,23 @@
       "estimated_mins": 60,
       "prerequisites": ["track_1_injection", "track_2_client", "track_3_auth", "track_4_server"],
       "target_engine": "mixed",
-      "language": "php/javascript",
+      "language": "php/python/javascript",
       "status": "live",
-      "modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp"],
+      "modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth"],
       "rewind_recap": {
         "summary_points": [
           "Blind source auditing prioritizes tracing untrusted channels to sinks before guessing vulnerability classes.",
           "Cross-stack transfer ensures fixes translate from legacy PHP directly into FastAPI and Express codebases."
         ],
-        "drill_modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp"]
+        "drill_modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth"]
       }
     }
-  ]
+  ],
+  "upcoming_module_titles": {
+    "prompt_inject": "Direct & Indirect Prompt Injection",
+    "rag_poison": "Vector Retrieval & RAG Context Poisoning",
+    "mcp_tool_poison": "MCP Tool Shadowing & Metadata Injection",
+    "agent_excessive_agency": "Excessive Agentic Tool Agency",
+    "ai_triage_evasion": "Adversarial Evasion in Automated Triage"
+  }
 }

@@ -371,6 +371,9 @@ class ChallengeSourceResponse(BaseModel):
     mystery_classified: bool = False
     solved_tiers: list[str] = []
     verified: bool = False
+    request_mode: Literal["form_param", "rest_json", "graphql"] = "form_param"
+    starter_request: Optional[dict] = None
+    tier_labels: Optional[dict[str, str]] = None
 
 
 class DvwaHealthResponse(BaseModel):
@@ -384,18 +387,29 @@ class DvwaHealthResponse(BaseModel):
     cache_age_seconds: int = 0
 
 
+class RangesHealthResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    dvwa: DvwaHealthResponse
+    modern: DvwaHealthResponse
+    overall_status: Literal["ok", "degraded"]
+
+
 def _validate_kv_map(mapping: Optional[dict[str, str]], label: str) -> Optional[dict[str, str]]:
     if mapping is None:
         return None
     if len(mapping) > 8:
         raise ValueError(f"Too many {label} entries")
+    max_val_len = 512 if label == "headers" else 256
     cleaned: dict[str, str] = {}
     for k, v in mapping.items():
         ks = str(k).strip()
         vs = str(v).strip()
         if any(ch in ks for ch in ("\r", "\n", "\x00")) or any(ch in vs for ch in ("\r", "\n", "\x00")):
             raise ValueError(f"CR/LF/NUL characters are forbidden in {label}")
-        if not ks or len(ks) > 64 or len(vs) > 256:
+        if label == "headers" and not all(32 <= ord(ch) <= 126 for ch in vs):
+            raise ValueError(f"Non-ASCII or control characters are forbidden in {label}")
+        if not ks or len(ks) > 64 or len(vs) > max_val_len:
             raise ValueError(f"Invalid key or value length in {label}")
         cleaned[ks] = vs
     return cleaned
@@ -445,7 +459,7 @@ class AttemptCreate(BaseModel):
     challenge_id: int
     payload_used: str = Field(min_length=1, max_length=4000)
     target_security_level: Optional[str] = "low"
-    method: Optional[Literal["GET", "POST"]] = None
+    method: Optional[Literal["GET", "POST", "PUT", "PATCH"]] = None
     headers: Optional[dict[str, str]] = None
     cookies: Optional[dict[str, str]] = None
     filename: Optional[str] = Field(default=None, max_length=64)
@@ -500,7 +514,7 @@ class AttemptResponse(BaseModel):
     timestamp: datetime.datetime
     score_earned: int
     target_security_level: str = "low"
-    verification_mode: Optional[Literal["dvwa_live", "simulated_workflow", "heuristic_fallback"]] = None
+    verification_mode: Optional[Literal["dvwa_live", "modern_live", "simulated_workflow", "heuristic_fallback"]] = None
     dvwa_http_status: Optional[int] = None
     dvwa_security_level: Optional[str] = None
     evidence: Optional[str] = None
@@ -538,7 +552,7 @@ class DefenseResponse(BaseModel):
     verified: bool
     timestamp: datetime.datetime
     score_earned: int
-    verification_mode: Optional[Literal["dvwa_live", "simulated_workflow", "heuristic_fallback"]] = None
+    verification_mode: Optional[Literal["dvwa_live", "modern_live", "simulated_workflow", "heuristic_fallback"]] = None
     dvwa_http_status: Optional[int] = None
     dvwa_security_level: Optional[str] = None
     evidence: Optional[str] = None
@@ -574,7 +588,7 @@ class ProbeRequest(BaseModel):
 
     payload_used: str = Field(min_length=1, max_length=4000)
     target_security_level: Optional[str] = "low"
-    method: Optional[Literal["GET", "POST"]] = None
+    method: Optional[Literal["GET", "POST", "PUT", "PATCH"]] = None
     headers: Optional[dict[str, str]] = None
     cookies: Optional[dict[str, str]] = None
     filename: Optional[str] = Field(default=None, max_length=64)
@@ -623,7 +637,7 @@ class ProbeResponse(BaseModel):
     challenge_id: int
     target_security_level: str
     dvwa_http_status: Optional[int] = None
-    verification_mode: Literal["dvwa_live", "simulated_workflow", "heuristic_fallback"] = "dvwa_live"
+    verification_mode: Literal["dvwa_live", "modern_live", "simulated_workflow", "heuristic_fallback"] = "dvwa_live"
     evidence: str
     wire_trace: Optional[dict] = None
     diagnostic: Optional[dict] = None

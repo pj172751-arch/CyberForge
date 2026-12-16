@@ -10,6 +10,9 @@ from ..curriculum import (
     LEARNING_TRACKS,
     evaluate_recall_drill,
     get_paths_catalog,
+    get_role_course_detail,
+    get_role_courses_for_role,
+    grade_role_course_exam,
     get_public_guide,
     get_public_recall_drill,
     get_roadmap_catalog,
@@ -41,6 +44,7 @@ from ..schemas import (
     ProbeResponse,
     RecallCheckRequest,
     RecallCheckResponse,
+    RoleCourseExamSubmitRequest,
 )
 from ..security import AuthenticatedUser, check_rate_limit, get_current_user
 from ..services import (
@@ -65,6 +69,8 @@ from ..tutor_engine import (
     compute_mastery_profile,
     compute_tier_diffs,
     diagnose_attempt,
+    get_user_course_exam_map,
+    record_course_exam_result,
     diagnose_defense,
     has_located_sink,
     has_mystery_classified,
@@ -204,6 +210,248 @@ def list_learning_tracks(
             }
         )
     return result
+
+
+_LAB_ROUTE_PREFIX = {"attacker": "/studio", "defender": "/remediate"}
+_DECAY_DUE = frozenset({"fading", "review_due"})
+
+
+def _build_role_course_context(db: Session, current_user: AuthenticatedUser) -> dict:
+    """Collect cohort-scoped challenges, learner solve/tier state, decay map, and exam results (Postgres-verified)."""
+    challenges = (
+        scope_challenges_for_actor(db.query(Challenge), db, current_user)
+        .order_by(Challenge.challenge_id.asc())
+        .all()
+    )
+    ch_by_module: dict[str, Challenge] = {}
+    for ch in challenges:
+        adapter = resolve_target_adapter(ch.dvwa_page_ref)
+        mod = adapter.resolve_module(ch.dvwa_page_ref)
+        if mod and mod not in ch_by_module:
+            ch_by_module[mod] = ch
+
+    tiers_by_cid: dict[int, set[str]] = {}
+    if current_user.role == "attacker":
+        for cid, payload in (
+            db.query(Attempt.challenge_id, Attempt.payload_used)
+            .filter(Attempt.attacker_id == current_user.id, Attempt.status == "success")
+            .all()
+        ):
+            tiers_by_cid.setdefault(cid, set()).add(decode_tier_payload(payload)[0])
+    elif current_user.role == "defender":
+        for (cid,) in (
+            db.query(Defense.challenge_id)
+            .filter(Defense.defender_id == current_user.id, Defense.verified.is_(True))
+            .distinct()
+            .all()
+        ):
+            tiers_by_cid[cid] = {"verified"}
+
+    decay_map, _ = _get_user_decay_state(
+        db, current_user, {m: ch.challenge_id for m, ch in ch_by_module.items()}
+    )
+    return {
+        "ch_by_module": ch_by_module,
+        "tiers_by_cid": tiers_by_cid,
+        "decay_map": decay_map,
+        "exam_map": get_user_course_exam_map(current_user.role, current_user.id),
+        "track_by_module": {m: tr["track_id"] for tr in LEARNING_TRACKS for m in tr["modules"]},
+    }
+
+
+def _course_linked_labs(course: dict, role: str, ctx: dict) -> list[dict]:
+    """Build spoiler-safe lab summaries; Mystery capstones never reveal title/module/track."""
+    mystery = bool(course["mystery_mode"])
+    seen: set[int] = set()
+    labs: list[dict] = []
+    for mod in course["modules"]:
+        ch = ctx["ch_by_module"].get(mod)
+        if ch is None or ch.challenge_id in seen:
+            continue
+        seen.add(ch.challenge_id)
+        cid = ch.challenge_id
+        tiers = ctx["tiers_by_cid"].get(cid, set())
+        done = bool(tiers)
+        route = f"{_LAB_ROUTE_PREFIX[role]}/{cid}?course={course['course_id']}"
+        if mystery:
+            route += "&mystery=1"
+        labs.append(
+            {
+                "challenge_id": cid,
+                "module_key": "classified" if mystery else mod,
+                "title": f"Mystery Target #{cid}" if mystery else (LAB_GUIDES.get(mod) or {}).get("title") or ch.title,
+                "track_id": "classified" if mystery else ctx["track_by_module"].get(mod, ""),
+                "tier_solved_count": len(tiers),
+                "completed": done,
+                "solved": done,
+                "verified": done if role == "defender" else False,
+                "mystery_mode": mystery,
+                "mystery_classified": done or has_mystery_classified(role, ctx["user_id"], cid),
+                "decay_status": ctx["decay_map"].get(mod, "unattempted"),
+                "route_path": route,
+            }
+        )
+    if mystery:
+        labs.sort(key=lambda lab: lab["challenge_id"])
+    return labs
+
+
+def _enrich_role_course(course: dict, role: str, ctx: dict) -> dict:
+    """Overlay Postgres-derived progress, decay, and exam state onto a loader course dict."""
+    exam = ctx["exam_map"].get(course["course_id"]) or {}
+    exam_passed = bool(exam.get("passed"))
+    labs = _course_linked_labs(course, role, ctx)
+    if course["status"] == "foundation":
+        # ponytail: foundation micro-labs are client-side; the server-graded exam is the only verifiable signal.
+        total_labs = len(course["foundation_ids"])
+        completed_labs = total_labs if exam_passed else 0
+    else:
+        total_labs = len(labs)
+        completed_labs = sum(1 for lab in labs if lab["completed"])
+    live = course["status"] != "upcoming"
+    needs_exam = bool(course.get("has_mini_exam", course.get("mini_exam") is not None))
+    completed = bool(
+        live
+        and total_labs > 0
+        and completed_labs >= total_labs
+        and (exam_passed or not needs_exam)
+    )
+    decays = [ctx["decay_map"].get(m, "unattempted") for m in course["modules"]]
+    fading_due = any(d in _DECAY_DUE for d in decays)
+    worst = "review_due" if "review_due" in decays else "fading" if "fading" in decays else (
+        "fresh" if "fresh" in decays else "unattempted"
+    )
+    enriched = dict(course)
+    if course["mystery_mode"]:
+        enriched["modules"] = []
+    enriched.update(
+        {
+            "course_code": course["code"],
+            "linked_labs": labs,
+            "completed_labs": completed_labs,
+            "total_labs": total_labs,
+            "solved_labs": completed_labs,
+            "exam_passed": exam_passed,
+            "last_score": exam.get("score"),
+            "completed": completed,
+            "fading_due": fading_due,
+            "decay_status": worst,
+        }
+    )
+    return enriched
+
+
+def _adjacent_courses(course_id: str, role: str) -> tuple[Optional[dict], Optional[dict]]:
+    """Return (previous, next) non-upcoming courses in curriculum order for this role."""
+    ordered = [c for c in get_role_courses_for_role(role) if c["status"] != "upcoming"]
+    for idx, c in enumerate(ordered):
+        if c["course_id"] == course_id:
+            return (ordered[idx - 1] if idx > 0 else None, ordered[idx + 1] if idx + 1 < len(ordered) else None)
+    return None, None
+
+
+@router.get("/api/curriculum/courses", tags=["Challenges"])
+def list_role_courses(
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return role-scoped topic courses with Postgres-derived lab progress, decay, and exam state (spoiler-free)."""
+    authorize(current_user, Action.TRACKS_READ, request)
+    try:
+        base_courses = get_role_courses_for_role(current_user.role)
+    except PermissionError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Courses are not available for this role")
+    ctx = _build_role_course_context(db, current_user)
+    ctx["user_id"] = current_user.id
+    courses = [_enrich_role_course(c, current_user.role, ctx) for c in base_courses]
+
+    by_id = {c["course_id"]: c for c in courses}
+    next_course_id = None
+    for c in courses:
+        if c["status"] == "upcoming" or c["completed"]:
+            continue
+        if all(by_id.get(p, {}).get("completed") for p in c["prerequisites"]):
+            next_course_id = c["course_id"]
+            break
+    live = [c for c in courses if c["status"] != "upcoming"]
+    fading = [c for c in courses if c["fading_due"]]
+    summary = {
+        "total_courses": len(courses),
+        "live_courses": len(live),
+        "completed_courses": sum(1 for c in courses if c["completed"]),
+        "completed_labs": sum(c["completed_labs"] for c in live if c["status"] != "foundation"),
+        "total_labs": sum(c["total_labs"] for c in live if c["status"] != "foundation"),
+        "passed_exams": sum(1 for c in courses if c["exam_passed"]),
+        "fading_courses": len(fading),
+        "next_course_id": next_course_id,
+        "due_course_id": fading[0]["course_id"] if fading else None,
+    }
+    summary["labs_cleared"] = summary["completed_labs"]
+    summary["fading_count"] = summary["fading_courses"]
+    return {"courses": courses, "summary": summary}
+
+
+@router.get("/api/curriculum/courses/{course_id}", tags=["Challenges"])
+def get_role_course(
+    course_id: str,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return one role-scoped course syllabus with linked labs; exam answer keys never leave the server."""
+    authorize(current_user, Action.TRACKS_READ, request)
+    try:
+        detail = get_role_course_detail(course_id, current_user.role)
+    except PermissionError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Course is not available for this role")
+    except KeyError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    ctx = _build_role_course_context(db, current_user)
+    ctx["user_id"] = current_user.id
+    detail["has_mini_exam"] = detail["mini_exam"] is not None
+    enriched = _enrich_role_course(detail, current_user.role, ctx)
+    enriched.pop("has_mini_exam", None)
+    if enriched["mini_exam"] is not None:
+        enriched["mini_exam"]["passed"] = enriched["exam_passed"]
+    prev_c, next_c = _adjacent_courses(course_id, current_user.role)
+    enriched.update(
+        {
+            "prev_course_id": prev_c["course_id"] if prev_c else None,
+            "next_course_id": next_c["course_id"] if next_c else None,
+            "next_course_title": next_c["title"] if next_c else None,
+        }
+    )
+    return enriched
+
+
+@router.post("/api/curriculum/courses/{course_id}/exam", tags=["Challenges"])
+def submit_role_course_exam(
+    course_id: str,
+    body: RoleCourseExamSubmitRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Server-grade a topic mini-exam; reveals diagnostics only for correct answers, never unchosen keys."""
+    authorize(current_user, Action.TRACKS_READ, request)
+    check_rate_limit("course_exam_user", f"{current_user.role}:{current_user.id}", limit=15, window_seconds=60)
+    try:
+        result = grade_role_course_exam(course_id, current_user.role, body.answers)
+    except PermissionError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Course is not available for this role")
+    except KeyError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    record_course_exam_result(
+        current_user.role, current_user.id, result["course_id"], result["passed"], result["score"], result["total"]
+    )
+    best = get_user_course_exam_map(current_user.role, current_user.id).get(result["course_id"]) or {}
+    _, next_c = _adjacent_courses(result["course_id"], current_user.role)
+    return {
+        **result,
+        "exam_passed": bool(best.get("passed")),
+        "next_course_id": next_c["course_id"] if next_c else None,
+        "next_course_title": next_c["title"] if next_c else None,
+    }
 
 
 @router.get("/api/curriculum/roadmap", tags=["Challenges"])

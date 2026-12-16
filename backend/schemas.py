@@ -1,7 +1,7 @@
 import datetime
 import os
 import re
-from typing import Literal, Optional
+from typing import Dict, Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from .security import validate_strong_password
@@ -675,6 +675,22 @@ class RecallCheckRequest(BaseModel):
         if not (self.drill_id or self.module_key):
             raise ValueError("Either drill_id or module_key must be provided")
         return self
+
+
+class RoleCourseExamSubmitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answers: Dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("answers")
+    @classmethod
+    def bound_answers(cls, value: Dict[str, str]) -> Dict[str, str]:
+        if len(value) > 32:
+            raise ValueError("Too many answers submitted")
+        for key, val in value.items():
+            if not key or len(key) > 64 or len(val) > 64:
+                raise ValueError("Answer keys and values must be 1-64 characters (value may be empty)")
+        return value
 
 
 class RecallCheckResponse(BaseModel):

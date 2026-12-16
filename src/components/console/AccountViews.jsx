@@ -8,12 +8,13 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { apiFetch, CSRF_COOKIE_NAME, setCsrfToken } from '../../shared/api/client';
+import { getRoleMeta } from '../../shared/api/accountActions';
 import {
   broadcastAuthEvent,
   getUserPrefs,
   saveUserPrefs,
 } from '../../shared/api/sessionSync';
-import { getInitials, formatUtcTimestamp, utf8ByteLength } from '../../shared/utils/formatters';
+import { formatUtcTimestamp, getInitials, utf8ByteLength } from '../../shared/utils/formatters';
 import { clearCurrentUser } from '../../utils/authStorage';
 import {
   AlertBanner,
@@ -25,16 +26,9 @@ import {
   StatTile,
 } from '../ui/primitives';
 
-const ROLE_BADGE_VARIANT = {
-  admin: 'amber',
-  moderator: 'amber',
-  attacker: 'red',
-  defender: 'blue',
-};
-
 const LANDING_OPTIONS = [
-  { id: 'tracks', label: 'Curriculum Tracks (/tracks)' },
-  { id: 'home', label: '3D Mission Hub (/home)' },
+  { id: 'dashboard', label: 'Role Dashboard (/dashboard)' },
+  { id: 'home', label: '3D Range Hub (/home)' },
 ];
 
 export function ProfileView({ user, stats = [], onUserUpdated }) {
@@ -45,9 +39,7 @@ export function ProfileView({ user, stats = [], onUserUpdated }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const roleKey = (user?.role || '').toLowerCase();
-  const roleVariant = ROLE_BADGE_VARIANT[roleKey] || 'neutral';
-  const roleLabel = roleKey ? roleKey.charAt(0).toUpperCase() + roleKey.slice(1) : 'Operator';
+  const { roleVariant, roleLabel } = getRoleMeta(user);
 
   async function handlePasswordSubmit(event) {
     event.preventDefault();
@@ -393,7 +385,7 @@ export function SettingsView({ user, onAccountDeleted }) {
                     Default Post-Login Landing
                   </div>
                   <div className="text-[14px] text-[#4B5260] mt-0.5 text-pretty">
-                    Choose whether signing in opens the Curriculum Tracks atlas or the 3D Mission Hub.
+                    Choose whether signing in opens your Role Dashboard or the 3D Range Hub.
                   </div>
                 </div>
                 <div

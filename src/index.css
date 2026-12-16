@@ -132,6 +132,56 @@ code, pre, kbd, .font-mono {
   }
 }
 
+@keyframes cf-shimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes cf-origin-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--cf-origin-x, 0px), var(--cf-origin-y, 4px), 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cf-toggle-squash {
+  0% {
+    transform: scaleX(1) scaleY(1);
+  }
+  45% {
+    transform: scaleX(1.18) scaleY(0.88);
+  }
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes cf-progress-sweep {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0);
+  }
+}
+
+@keyframes cf-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .cf-slide-in-right {
   animation: cf-slide-in-right 190ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -148,13 +198,94 @@ code, pre, kbd, .font-mono {
   animation: cf-packet-sweep 900ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+.cf-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #EAE4D7;
+}
+
+.cf-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, #F3EFE6 50%, transparent 100%);
+  transform: translate3d(-100%, 0, 0);
+  animation: cf-shimmer 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.cf-origin-in {
+  animation: cf-origin-in 170ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.cf-toggle-squash-carrier {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.cf-toggle-squash-thumb {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.cf-toggle-squash-thumb[data-squashing='true'],
+button:active .cf-toggle-squash-thumb {
+  animation: cf-toggle-squash 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cf-progress-sweep {
+  animation: cf-progress-sweep 1.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.cf-fade-in {
+  animation: cf-fade-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cf-slide-in-right,
   .cf-toast-in,
   .cf-stamp-snap,
-  .cf-packet-sweep {
+  .cf-packet-sweep,
+  .cf-origin-in,
+  .cf-progress-sweep,
+  .cf-fade-in,
+  .cf-toggle-squash-thumb,
+  .cf-toggle-squash-thumb[data-squashing='true'],
+  button:active .cf-toggle-squash-thumb,
+  .cf-shimmer::after {
     animation: none !important;
   }
+
+  .cf-toggle-squash-carrier,
+  .cf-toggle-squash-thumb {
+    transition: none !important;
+  }
+}
+
+[data-calm-motion='true'] .cf-slide-in-right,
+[data-calm-motion='true'] .cf-toast-in,
+[data-calm-motion='true'] .cf-stamp-snap,
+[data-calm-motion='true'] .cf-packet-sweep,
+[data-calm-motion='true'] .cf-origin-in,
+[data-calm-motion='true'] .cf-progress-sweep,
+[data-calm-motion='true'] .cf-fade-in,
+[data-calm-motion='true'] .cf-toggle-squash-thumb,
+[data-calm-motion='true'] .cf-toggle-squash-thumb[data-squashing='true'],
+[data-calm-motion='true'] button:active .cf-toggle-squash-thumb,
+[data-calm-motion='true'] .cf-shimmer::after {
+  animation: none !important;
+}
+
+[data-calm-motion='true'] .cf-toggle-squash-carrier,
+[data-calm-motion='true'] .cf-toggle-squash-thumb {
+  transition: none !important;
+}
+
+[data-calm-motion='true'] * {
+  scroll-behavior: auto !important;
 }
 
 /* Physics item styling strictly matching FallingPhysics.jsx */

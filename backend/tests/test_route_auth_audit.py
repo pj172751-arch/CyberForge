@@ -128,6 +128,24 @@ class RouteAuthAuditTestCase(unittest.TestCase):
         self.assertEqual(missing_auth, [], f"API routes missing get_current_user dependency: {missing_auth}")
         self.assertEqual(missing_policy, [], f"API routes missing policy.authorize() call: {missing_policy}")
 
+    def test_role_course_routes_are_registered_and_guarded(self):
+        expected = {
+            ("GET", "/api/curriculum/courses"),
+            ("GET", "/api/curriculum/courses/{course_id}"),
+            ("POST", "/api/curriculum/courses/{course_id}/exam"),
+        }
+        found = set()
+        for route in main_mod.app.routes:
+            path = getattr(route, "path", "")
+            for method in getattr(route, "methods", set()) or set():
+                if (method, path) in expected:
+                    found.add((method, path))
+                    deps = [getattr(d.call, "__name__", "") for d in route.dependant.dependencies]
+                    self.assertIn("get_current_user", deps)
+                    source = inspect.getsource(route.endpoint)
+                    self.assertIn("authorize(current_user, Action.TRACKS_READ, request)", source)
+        self.assertEqual(found, expected)
+
     def test_edge_gateways_block_all_ops_api_prefixes_consistently(self):
         nginx_conf = (REPO_ROOT / "infra" / "nginx" / "gateway.conf.template").read_text(encoding="utf-8")
         vite_conf = (REPO_ROOT / "vite.config.js").read_text(encoding="utf-8")

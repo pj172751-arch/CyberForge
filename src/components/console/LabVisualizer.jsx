@@ -1,56 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
-  ArrowsClockwise,
   Check,
   Code,
-  Compass,
   Copy,
-  Crosshair,
   Globe,
   Lightning,
   ShieldCheck,
   TerminalWindow,
-  Trophy,
 } from '@phosphor-icons/react';
-import { Button } from '../ui/primitives';
-import { AnimatedTicker } from '../ui/spells';
-
-const RANK_TIERS = [
-  { name: 'Apprentice', min: 0 },
-  { name: 'Analyst', min: 200 },
-  { name: 'Operator', min: 500 },
-  { name: 'Specialist', min: 1000 },
-  { name: 'Architect', min: 1500 },
-];
-
-function getOperatorRank(score) {
-  const safeScore = Math.max(0, Number(score) || 0);
-  let currentIdx = 0;
-  for (let i = 0; i < RANK_TIERS.length; i += 1) {
-    if (safeScore >= RANK_TIERS[i].min) {
-      currentIdx = i;
-    }
-  }
-  const current = RANK_TIERS[currentIdx];
-  const next = RANK_TIERS[currentIdx + 1] || null;
-  if (!next) {
-    return {
-      rank: current.name,
-      nextRank: null,
-      pct: 100,
-      remaining: 0,
-    };
-  }
-  const span = Math.max(1, next.min - current.min);
-  const pct = Math.min(100, Math.max(0, Math.round(((safeScore - current.min) / span) * 100)));
-  return {
-    rank: current.name,
-    nextRank: next.name,
-    pct,
-    remaining: Math.max(0, next.min - safeScore),
-  };
-}
 
 function matchesSinkPattern(line, sinkPattern) {
   if (!sinkPattern || !line) return false;
@@ -104,193 +62,6 @@ function DarkroomCopyButton({ value, label = 'Copy source' }) {
   );
 }
 
-export function MissionRibbon({
-  role = 'attacker',
-  challenges = [],
-  selectedId,
-  onSelect,
-  summaryMap,
-  stats,
-  onOpenCatalog,
-  onOpenTour,
-  onNextTarget,
-  onRefresh,
-  refreshing = false,
-  mysteryMode = false,
-  extraActions = null,
-}) {
-  const [hoveredId, setHoveredId] = useState(null);
-  const isAttacker = role === 'attacker';
-  const rankInfo = getOperatorRank(stats?.totalScore || 0);
-  const completedCount = isAttacker ? stats?.solved || 0 : stats?.verified || 0;
-  const displayId = hoveredId ?? selectedId;
-  const displayIndex = challenges.findIndex((c) => c.challenge_id === displayId);
-  const displayChallenge = displayIndex >= 0 ? challenges[displayIndex] : null;
-
-  return (
-    <section
-      aria-label="Target selector and operator rank"
-      className="min-h-[52px] shrink-0 rounded-lg bg-[#FAF8F3] border border-[#111317]/15 px-3 sm:px-3.5 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 w-full max-w-full min-w-0 overflow-hidden"
-    >
-      {/* 01..14 Compact Target Selector Nodes + Active/Hovered Module Readout */}
-      <div className="flex items-center gap-1.5 min-w-0 w-full lg:w-auto lg:flex-1">
-        <div className="flex items-center gap-0.5 overflow-x-auto cf-no-scrollbar min-w-0 py-0.5">
-          {challenges.length === 0 ? (
-            <span className="text-xs font-mono text-[#4B5260]">Syncing targets...</span>
-          ) : (
-            challenges.map((ch, idx) => {
-              const summary = summaryMap?.get(ch.challenge_id);
-              const isDone = isAttacker ? Boolean(summary?.solved) : Boolean(summary?.verified);
-              const isTried = isAttacker
-                ? !isDone && (summary?.count || 0) > 0
-                : !isDone && Boolean(summary?.latest?.security_level_applied);
-              const isSelected = selectedId === ch.challenge_id;
-              const nodeNum = String(idx + 1).padStart(2, '0');
-
-              const nodeClass = isSelected
-                ? isAttacker
-                  ? 'bg-[#D92D20] border-[#D92D20] text-[#FAF8F3] ring-2 ring-[#D92D20]/30'
-                  : 'bg-[#1E40AF] border-[#1E40AF] text-[#FAF8F3] ring-2 ring-[#1E40AF]/30'
-                : isDone
-                  ? 'bg-[#047857]/12 border-[#047857]/45 text-[#047857] hover:bg-[#047857]/20'
-                  : isTried
-                    ? 'bg-[#B45309]/12 border-[#B45309]/45 text-[#92400E] hover:bg-[#B45309]/20'
-                    : 'bg-[#EAE4D7]/70 border-[#111317]/20 text-[#111317] hover:bg-[#EAE4D7]';
-
-              return (
-                <button
-                  key={ch.challenge_id}
-                  type="button"
-                  onClick={() => onSelect?.(ch)}
-                  onMouseEnter={() => setHoveredId(ch.challenge_id)}
-                  onMouseLeave={() => setHoveredId(null)}
-                  onFocus={() => setHoveredId(ch.challenge_id)}
-                  onBlur={() => setHoveredId(null)}
-                  aria-current={isSelected ? 'true' : undefined}
-                  aria-label={
-                    mysteryMode
-                      ? `Target ${nodeNum} (${ch.difficulty})`
-                      : `Target ${nodeNum}: ${ch.title} (${ch.difficulty})`
-                  }
-                  title={
-                    mysteryMode
-                      ? `${nodeNum}. Mystery Target · ${ch.difficulty}`
-                      : `${nodeNum}. ${ch.title} · ${ch.difficulty}${
-                          isDone ? (isAttacker ? ' · Solved' : ' · Verified') : ''
-                        }`
-                  }
-                  className={[
-                    'h-8 min-w-[26px] px-1 rounded border font-mono text-xs font-bold tabular-nums flex items-center justify-center transition-colors shrink-0 active:scale-[0.97]',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
-                    nodeClass,
-                  ].join(' ')}
-                >
-                  {isDone && !isSelected ? <Check className="w-3.5 h-3.5" weight="bold" /> : nodeNum}
-                </button>
-              );
-            })
-          )}
-        </div>
-
-        {displayChallenge && (
-          <span
-            className="hidden xl:inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#EAE4D7]/75 border border-[#111317]/15 text-xs font-mono font-semibold text-[#111317] truncate max-w-[155px] shrink-0"
-            title={mysteryMode ? `Mystery Target #${displayChallenge.challenge_id}` : displayChallenge.title}
-          >
-            <span className={isAttacker ? 'text-[#B42318]' : 'text-[#1E40AF]'}>
-              {String(displayIndex + 1).padStart(2, '0')}
-            </span>
-            <span className="text-[#4B5260]" aria-hidden="true">·</span>
-            <span className="truncate">
-              {mysteryMode ? `Mystery #${displayChallenge.challenge_id}` : displayChallenge.title}
-            </span>
-          </span>
-        )}
-      </div>
-
-      {/* Rank XP Meter + Navigation Actions */}
-      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 max-w-full">
-        <div
-          title={
-            rankInfo.nextRank
-              ? `${rankInfo.remaining} pts to ${rankInfo.nextRank} (${rankInfo.pct}%)`
-              : 'Highest operator rank reached'
-          }
-          className="inline-flex items-center gap-2.5 px-3 py-1 rounded bg-[#EAE4D7]/65 border border-[#111317]/15"
-        >
-          <Trophy
-            className={['w-4 h-4 shrink-0', isAttacker ? 'text-[#D92D20]' : 'text-[#1E40AF]'].join(
-              ' '
-            )}
-            weight="bold"
-          />
-          <span className="text-[13px] font-bold text-[#111317]">{rankInfo.rank}</span>
-          <span
-            className={[
-              'font-display text-2xl font-extrabold leading-none tabular-nums',
-              isAttacker ? 'text-[#B42318]' : 'text-[#1E40AF]',
-            ].join(' ')}
-          >
-            <AnimatedTicker value={stats?.totalScore || 0} suffix=" XP" />
-          </span>
-          <div className="hidden xl:flex items-center gap-1.5">
-            <div className="w-14 h-2 rounded-full bg-[#111317]/12 overflow-hidden">
-              <div
-                className={[
-                  'h-full transition-all duration-300',
-                  isAttacker ? 'bg-[#D92D20]' : 'bg-[#1E40AF]',
-                ].join(' ')}
-                style={{ width: `${rankInfo.pct}%` }}
-              />
-            </div>
-            <span className="text-xs font-mono font-semibold tabular-nums text-[#4B5260]">
-              {completedCount}/{challenges.length}
-            </span>
-          </div>
-        </div>
-
-        <Button variant="secondary" size="sm" onClick={onOpenCatalog}>
-          <span>All Labs</span>
-        </Button>
-
-        {typeof onOpenTour === 'function' && (
-          <Button variant="secondary" size="sm" onClick={onOpenTour} className="hidden sm:inline-flex">
-            <Compass className="w-3.5 h-3.5 text-[#4B5260]" weight="regular" />
-            <span>3D Hub</span>
-          </Button>
-        )}
-
-        {extraActions}
-
-        <Button
-          variant={isAttacker ? 'attacker' : 'defender'}
-          size="sm"
-          onClick={onNextTarget}
-          disabled={challenges.length === 0}
-        >
-          {isAttacker ? (
-            <Crosshair className="w-3.5 h-3.5" weight="bold" />
-          ) : (
-            <ShieldCheck className="w-3.5 h-3.5" weight="bold" />
-          )}
-          <span>Next Target</span>
-          <ArrowRight className="w-3.5 h-3.5" weight="bold" />
-        </Button>
-
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onRefresh}
-          loading={refreshing}
-          aria-label="Refresh telemetry"
-        >
-          <ArrowsClockwise className="w-3.5 h-3.5" weight="regular" />
-        </Button>
-      </div>
-    </section>
-  );
-}
-
 export function SinkCodeViewer({
   code,
   sinkPattern,
@@ -304,9 +75,12 @@ export function SinkCodeViewer({
   vulnerableLines = [],
   diffLines = [],
   blindMode = false,
+  codeFontSize = 13,
+  codeLineWrap = false,
   className = '',
 }) {
   const isInteractive = typeof onSelectLine === 'function';
+  const safeFontSize = [13, 14, 15].includes(Number(codeFontSize)) ? Number(codeFontSize) : 13;
   const sinkHighlight =
     highlightTone === 'amber'
       ? 'bg-[#B45309]/25 text-[#FEF3C7]'
@@ -351,7 +125,13 @@ export function SinkCodeViewer({
       {!code ? (
         <div className="flex-1 p-5 text-[14px] text-[#C8CFD8]">{emptyMessage}</div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto font-mono text-[13.5px] leading-[1.6] py-1.5">
+        <div
+          className={[
+            'flex-1 min-h-0 overflow-y-auto font-mono leading-[1.6] py-1.5',
+            codeLineWrap ? 'overflow-x-hidden' : 'overflow-x-auto',
+          ].join(' ')}
+          style={{ fontSize: `${safeFontSize}px` }}
+        >
           {String(code)
             .split('\n')
             .map((line, idx) => {
@@ -367,6 +147,10 @@ export function SinkCodeViewer({
                   : isDiffLine
                     ? 'bg-[#047857]/20 text-[#ECFDF5]'
                     : 'text-[#E5E9F0]';
+              const rowWidthClass = codeLineWrap ? 'w-full' : 'min-w-full w-max';
+              const textWrapClass = codeLineWrap
+                ? 'flex-1 min-w-0 whitespace-pre-wrap break-words'
+                : 'flex-1 min-w-0 whitespace-pre';
 
               if (isInteractive) {
                 return (
@@ -376,14 +160,15 @@ export function SinkCodeViewer({
                     onClick={() => onSelectLine(lineNum)}
                     aria-pressed={isSelected}
                     className={[
-                      'w-full text-left flex items-start px-3.5 py-0.5 hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#60A5FA]',
+                      rowWidthClass,
+                      'text-left flex items-start px-3.5 py-0.5 hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#60A5FA]',
                       rowClass,
                     ].join(' ')}
                   >
                     <span className="w-10 shrink-0 pr-3 text-right select-none tabular-nums text-xs leading-6 text-[#8E96A4]">
                       {isDiffLine ? `+${lineNum}` : lineNum}
                     </span>
-                    <span className="whitespace-pre">{line || ' '}</span>
+                    <span className={textWrapClass}>{line || ' '}</span>
                   </button>
                 );
               }
@@ -391,12 +176,12 @@ export function SinkCodeViewer({
               return (
                 <div
                   key={`${lineNum}-${line.slice(0, 12)}`}
-                  className={['flex items-start px-3.5 py-0.5', rowClass].join(' ')}
+                  className={[rowWidthClass, 'flex items-start px-3.5 py-0.5', rowClass].join(' ')}
                 >
                   <span className="w-10 shrink-0 pr-3 text-right select-none tabular-nums text-xs leading-6 text-[#8E96A4]">
                     {isDiffLine ? `+${lineNum}` : lineNum}
                   </span>
-                  <span className="whitespace-pre">{line || ' '}</span>
+                  <span className={textWrapClass}>{line || ' '}</span>
                 </div>
               );
             })}

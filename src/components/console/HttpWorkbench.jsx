@@ -9,6 +9,7 @@ import {
   Lightbulb,
   PaperPlaneTilt,
 } from '@phosphor-icons/react';
+import { ButtonToProgress } from '../ui/microSpells';
 import { AlertBanner, Button, Input, Select, Textarea } from '../ui/primitives';
 import { utf8ByteLength } from '../../shared/utils/formatters';
 
@@ -121,6 +122,8 @@ export default function HttpWorkbench({
   onUploadHeaderBytesChange,
   probing = false,
   submitting = false,
+  submitSuccess = false,
+  rememberDrafts = true,
   submitError = '',
   submitErrorVariant = 'error',
   onDismissError,
@@ -157,6 +160,7 @@ export default function HttpWorkbench({
       uploadHeaderBytes.trim()
   );
   const isBusy = probing || submitting;
+  const draftsEnabled = rememberDrafts !== false;
 
   const jwtInspection = useMemo(() => {
     if (moduleKey !== 'jwt_auth' || mysteryMode) return null;
@@ -206,6 +210,7 @@ export default function HttpWorkbench({
         <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-[#4B5260]">
           <span>
             {(payloadText || '').length} chars · {utf8ByteLength(payloadText)} B
+            {!draftsEnabled ? ' · Ephemeral' : ''}
           </span>
           <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-mono text-[#111317] bg-[#EAE4D7] border border-[#111317]/20 rounded">
             Ctrl+Enter
@@ -548,16 +553,17 @@ export default function HttpWorkbench({
             <span>{probing ? 'Probing...' : 'Probe'}</span>
           </Button>
 
-          <Button
+          <ButtonToProgress
             type="submit"
             variant="attacker"
-            size="md"
             loading={submitting}
+            success={submitSuccess}
             disabled={probing || !payloadText.trim()}
-          >
-            <PaperPlaneTilt className="w-4 h-4" weight="bold" />
-            <span>{submitting ? 'Executing...' : 'Submit Exploit'}</span>
-          </Button>
+            icon={PaperPlaneTilt}
+            idleLabel="Submit Exploit"
+            loadingLabel="Executing..."
+            successLabel="Exploit Verified"
+          />
         </div>
       </div>
 

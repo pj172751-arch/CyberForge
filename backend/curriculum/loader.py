@@ -8,7 +8,13 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from ..targets.modern import mint_member_token
-from .schema import FoundationsCatalog, ModuleCollection, PathsCatalog
+from .schema import (
+    FoundationsCatalog,
+    ModuleCollection,
+    PathsCatalog,
+    RoleCourseSpec,
+    RoleCoursesCatalog,
+)
 
 _CURRICULUM_DIR = Path(__file__).resolve().parent
 
@@ -27,6 +33,12 @@ def get_paths_catalog() -> PathsCatalog:
 def get_foundations_catalog() -> FoundationsCatalog:
     """Load and strictly validate Course 0.1 interactive micro-labs and placement check."""
     return FoundationsCatalog.model_validate(_read_json("foundations.json"))
+
+
+@lru_cache(maxsize=1)
+def get_role_courses_catalog() -> RoleCoursesCatalog:
+    """Load and strictly validate role-native Attacker and Defender topic courses."""
+    return RoleCoursesCatalog.model_validate(_read_json("role_courses.json"))
 
 
 @lru_cache(maxsize=1)
@@ -393,4 +405,142 @@ def evaluate_recall_drill(
         "cwe_id": expected_cwe,
         "cwe_label": drill["cwe_label"],
         "explanation": drill["explanation"],
+    }
+
+
+def _normalize_role_scope(role: Optional[str]) -> str:
+    norm = (role or "").strip().lower()
+    if norm not in ("attacker", "defender"):
+        raise PermissionError(f"Role '{role}' is not scoped to learner role courses.")
+    return norm
+
+
+def _resolve_role_course(course_id: str, role: str) -> RoleCourseSpec:
+    norm_role = _normalize_role_scope(role)
+    target_id = (course_id or "").strip()
+    catalog = get_role_courses_catalog()
+    course = next((c for c in catalog.courses if c.course_id == target_id), None)
+    if course is None:
+        raise KeyError(f"Unknown role course: {course_id}")
+    if course.role_scope != norm_role:
+        raise PermissionError(
+            f"Course '{target_id}' belongs to '{course.role_scope}', forbidden for '{norm_role}'."
+        )
+    return course
+
+
+def get_role_courses_for_role(role: str) -> List[dict]:
+    """Return spoiler-free role-scoped course catalog summaries ordered by curriculum sequence."""
+    norm_role = _normalize_role_scope(role)
+    courses = sorted(
+        [c for c in get_role_courses_catalog().courses if c.role_scope == norm_role],
+        key=lambda c: c.order,
+    )
+    return [
+        {
+            "course_id": c.course_id,
+            "code": c.code,
+            "order": c.order,
+            "role_scope": c.role_scope,
+            "title": c.title,
+            "subtitle": c.subtitle,
+            "level": c.level,
+            "status": c.status,
+            "estimated_mins": c.estimated_mins,
+            "target_engine": c.target_engine,
+            "language": c.language,
+            "engine_label": c.engine_label,
+            "prerequisites": list(c.prerequisites),
+            "foundation_ids": list(c.foundation_ids),
+            "modules": list(c.modules),
+            "mystery_mode": c.mystery_mode,
+            "lesson_count": len(c.lesson_sections),
+            "has_mini_exam": c.mini_exam is not None,
+            "mini_exam_question_count": len(c.mini_exam.questions) if c.mini_exam else 0,
+            "pass_threshold": c.mini_exam.pass_threshold if c.mini_exam else None,
+        }
+        for c in courses
+    ]
+
+
+def get_role_course_detail(course_id: str, role: str) -> dict:
+    """Return full role-scoped course syllabus with correct_id and explanation stripped from mini_exam."""
+    course = _resolve_role_course(course_id, role)
+    stripped_exam = None
+    if course.mini_exam is not None:
+        stripped_exam = {
+            "pass_threshold": course.mini_exam.pass_threshold,
+            "total_questions": len(course.mini_exam.questions),
+            "questions": [
+                {
+                    "id": q.id,
+                    "prompt": q.prompt,
+                    "code_snippet": q.code_snippet,
+                    "language": q.language,
+                    "options": [{"id": o.id, "label": o.label} for o in q.options],
+                }
+                for q in course.mini_exam.questions
+            ],
+        }
+
+    return {
+        "course_id": course.course_id,
+        "code": course.code,
+        "order": course.order,
+        "role_scope": course.role_scope,
+        "title": course.title,
+        "subtitle": course.subtitle,
+        "level": course.level,
+        "status": course.status,
+        "estimated_mins": course.estimated_mins,
+        "target_engine": course.target_engine,
+        "language": course.language,
+        "engine_label": course.engine_label,
+        "prerequisites": list(course.prerequisites),
+        "foundation_ids": list(course.foundation_ids),
+        "modules": list(course.modules),
+        "mystery_mode": course.mystery_mode,
+        "lesson_sections": [s.model_dump(exclude_none=True) for s in course.lesson_sections],
+        "mini_exam": stripped_exam,
+    }
+
+
+def grade_role_course_exam(course_id: str, role: str, answers: dict[str, str]) -> dict:
+    """Server-grade a role-scoped mini-exam without revealing unchosen correct_id on wrong answers."""
+    course = _resolve_role_course(course_id, role)
+    if course.mini_exam is None:
+        raise KeyError(f"Course '{course.course_id}' has no mini-exam.")
+
+    submitted = answers if isinstance(answers, dict) else {}
+    score = 0
+    per_question = []
+    for q in course.mini_exam.questions:
+        selected_id = str(submitted.get(q.id) or "").strip()
+        is_correct = bool(selected_id and selected_id == q.correct_id)
+        if is_correct:
+            score += 1
+            diagnostic = q.explanation
+        elif not selected_id:
+            diagnostic = "No option selected — review the snippet and choose an answer."
+        else:
+            diagnostic = (
+                "Not quite — re-examine how untrusted input interacts with the guard and sink in this snippet."
+            )
+        per_question.append(
+            {
+                "id": q.id,
+                "selected_id": selected_id,
+                "correct": is_correct,
+                "diagnostic": diagnostic,
+            }
+        )
+
+    total = len(course.mini_exam.questions)
+    return {
+        "course_id": course.course_id,
+        "passed": score >= course.mini_exam.pass_threshold,
+        "score": score,
+        "total": total,
+        "pass_threshold": course.mini_exam.pass_threshold,
+        "per_question": per_question,
     }

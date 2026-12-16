@@ -9,6 +9,9 @@ _MAX_PEDAGOGY_ENTRIES = 10_000
 _LOCATED_SINKS: Dict[Tuple[str, int, int], int] = {}
 _MYSTERY_CLASSIFIED: Dict[Tuple[str, int, int], bool] = {}
 _PROBED_CHALLENGES: Dict[Tuple[str, int, int], bool] = {}
+# (role, user_id) -> course_id -> {"passed": bool, "score": int, "total": int}; cosmetic, never mastery.
+_COURSE_EXAM_PASSES: Dict[Tuple[str, int], Dict[str, dict]] = {}
+_MAX_COURSE_EXAMS_PER_USER = 64
 
 
 def clear_pedagogy_state() -> None:
@@ -17,6 +20,7 @@ def clear_pedagogy_state() -> None:
         _LOCATED_SINKS.clear()
         _MYSTERY_CLASSIFIED.clear()
         _PROBED_CHALLENGES.clear()
+        _COURSE_EXAM_PASSES.clear()
 
 
 def _trim_pedagogy_cap_locked() -> None:
@@ -26,6 +30,8 @@ def _trim_pedagogy_cap_locked() -> None:
         del _MYSTERY_CLASSIFIED[next(iter(_MYSTERY_CLASSIFIED))]
     while len(_PROBED_CHALLENGES) >= _MAX_PEDAGOGY_ENTRIES:
         del _PROBED_CHALLENGES[next(iter(_PROBED_CHALLENGES))]
+    while len(_COURSE_EXAM_PASSES) >= _MAX_PEDAGOGY_ENTRIES:
+        del _COURSE_EXAM_PASSES[next(iter(_COURSE_EXAM_PASSES))]
 
 
 def purge_challenge_pedagogy(challenge_id: int) -> None:
@@ -51,6 +57,32 @@ def purge_user_pedagogy(role: str, user_id: int) -> None:
             del _MYSTERY_CLASSIFIED[key]
         for key in [k for k in _PROBED_CHALLENGES if k[0] == norm_role and k[1] == uid]:
             del _PROBED_CHALLENGES[key]
+        _COURSE_EXAM_PASSES.pop((norm_role, uid), None)
+
+
+def record_course_exam_result(role: str, user_id: int, course_id: str, passed: bool, score: int, total: int) -> None:
+    """Remember the best mini-exam outcome per course (a pass is never downgraded by a later miss)."""
+    key = ((role or "").lower(), int(user_id))
+    cid = str(course_id)[:64]
+    with _PEDAGOGY_LOCK:
+        if key not in _COURSE_EXAM_PASSES and len(_COURSE_EXAM_PASSES) >= _MAX_PEDAGOGY_ENTRIES:
+            _trim_pedagogy_cap_locked()
+        per_user = _COURSE_EXAM_PASSES.setdefault(key, {})
+        prev = per_user.get(cid)
+        if prev is None and len(per_user) >= _MAX_COURSE_EXAMS_PER_USER:
+            return
+        if prev is not None and prev["passed"] and not passed:
+            return
+        if prev is not None and prev["passed"] == bool(passed) and prev["score"] > int(score):
+            return
+        per_user[cid] = {"passed": bool(passed), "score": int(score), "total": int(total)}
+
+
+def get_user_course_exam_map(role: str, user_id: int) -> Dict[str, dict]:
+    """Return a copy of a user's recorded course mini-exam results keyed by course_id."""
+    key = ((role or "").lower(), int(user_id))
+    with _PEDAGOGY_LOCK:
+        return {cid: dict(v) for cid, v in _COURSE_EXAM_PASSES.get(key, {}).items()}
 
 
 def mark_sink_located(role: str, user_id: int, challenge_id: int, line_number: int) -> None:

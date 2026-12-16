@@ -21,7 +21,12 @@ from backend.curriculum import (
     get_foundations_catalog,
     get_paths_catalog,
     get_public_recall_drill,
+    get_role_course_detail,
+    get_role_courses_catalog,
+    get_role_courses_for_role,
+    grade_role_course_exam,
 )
+from backend.seed import CANONICAL_DVWA_CHALLENGES, CANONICAL_MODERN_CHALLENGES
 from backend.database import Base, get_db
 from backend.dvwa import DvwaCheckResult
 from backend.models import Admin, Attempt, Attacker, Challenge, Defense, Defender, Moderator
@@ -492,6 +497,157 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         self.assertTrue(right_both.json()["boundary_correct"])
         self.assertTrue(right_both.json()["cwe_correct"])
         self.assertEqual(right_both.json()["cwe_id"], "CWE-79")
+
+    def test_role_courses_catalog_coverage_and_module_parity(self):
+        catalog = get_role_courses_catalog()
+        found_ids = [lab.id for lab in get_foundations_catalog().labs]
+        expected_live = {m for tr in LEARNING_TRACKS for m in tr["modules"]}
+        self.assertEqual(len(expected_live), 19)
+
+        att_courses = get_role_courses_for_role("attacker")
+        def_courses = get_role_courses_for_role("defender")
+        self.assertEqual(
+            [c["course_id"] for c in att_courses],
+            [
+                "a00_foundations",
+                "a01_sqli",
+                "a02_exec",
+                "a03_auth_tokens",
+                "a04_xss",
+                "a05_csp_js",
+                "a06_csrf_captcha",
+                "a07_files_upload",
+                "a08_rest_bola_mass",
+                "a09_jwt_auth",
+                "a10_graphql",
+                "a11_ai_mcp_upcoming",
+                "a12_blind_capstone",
+            ],
+        )
+        self.assertEqual(
+            [c["course_id"] for c in def_courses],
+            [
+                "d00_threat_triage",
+                "d01_soc_injection",
+                "d02_session_entropy",
+                "d03_xss_encoding",
+                "d04_csp_integrity",
+                "d05_csrf_workflow",
+                "d06_upload_paths",
+                "d07_api_rebac_dto",
+                "d08_jwt_pinning",
+                "d09_graphql_ast",
+                "d10_ai_guardrails_upcoming",
+                "d11_blind_soc_capstone",
+            ],
+        )
+
+        for role, summary_list in (("attacker", att_courses), ("defender", def_courses)):
+            covered_live: list[str] = []
+            for summary in summary_list:
+                for hidden_key in ("lesson_sections", "mini_exam", "correct_id", "explanation", "highlight_reason"):
+                    self.assertNotIn(hidden_key, summary)
+                if summary["status"] == "foundation":
+                    self.assertEqual(summary["foundation_ids"], found_ids)
+                    self.assertEqual(summary["modules"], [])
+                elif summary["status"] == "live":
+                    covered_live.extend(summary["modules"])
+                elif summary["status"] == "upcoming":
+                    self.assertEqual(summary["target_engine"], "ai")
+                    self.assertEqual(summary["modules"], [])
+                    self.assertFalse(summary["has_mini_exam"])
+                elif summary["status"] == "capstone":
+                    self.assertTrue(summary["mystery_mode"])
+                    engines = {LAB_GUIDES[m]["target_engine"] for m in summary["modules"]}
+                    self.assertEqual(engines, {"dvwa", "modern"})
+
+            self.assertEqual(len(covered_live), 19, f"Expected 19 unique live labs for {role}")
+            self.assertEqual(set(covered_live), expected_live)
+
+        # Verify highlight_line bounds on every code_walkthrough across all 25 courses
+        for course in catalog.courses:
+            for sec in course.lesson_sections:
+                if sec.kind == "code_walkthrough":
+                    lines = sec.code_snippet.splitlines()
+                    self.assertIsNotNone(sec.highlight_line)
+                    self.assertGreaterEqual(sec.highlight_line, 1)
+                    self.assertLessEqual(sec.highlight_line, len(lines))
+
+    def test_role_courses_anti_spoiler_and_secret_redaction(self):
+        catalog = get_role_courses_catalog()
+        raw_blob = catalog.model_dump_json()
+
+        forbidden_secrets = {
+            "GLOBEX-WIRE-9942",
+            "MODERN-JWT-ADMIN-OK",
+            "hidd3n_valu3",
+            "XXsseccusXX",
+            "38581812b435834ebf84ebcc2c6424d6",
+            "R570EE00",
+            "reference_payload",
+        }
+        for _, _, _, _, ref_payload in CANONICAL_DVWA_CHALLENGES + CANONICAL_MODERN_CHALLENGES:
+            if len(ref_payload) >= 6:
+                forbidden_secrets.add(ref_payload)
+
+        for secret in forbidden_secrets:
+            self.assertNotIn(secret, raw_blob, f"Leaked range secret/payload '{secret}' in role_courses.json")
+
+        for course in catalog.courses:
+            detail = get_role_course_detail(course.course_id, course.role_scope)
+            detail_blob = json.dumps(detail)
+            for secret in forbidden_secrets:
+                self.assertNotIn(secret, detail_blob)
+            self.assertNotIn("correct_id", detail_blob)
+            if detail["mini_exam"] is not None:
+                for q in detail["mini_exam"]["questions"]:
+                    self.assertNotIn("correct_id", q)
+                    self.assertNotIn("explanation", q)
+
+    def test_role_courses_cross_role_isolation_and_server_grading(self):
+        with self.assertRaises(PermissionError):
+            get_role_course_detail("a01_sqli", "defender")
+        with self.assertRaises(PermissionError):
+            get_role_course_detail("d01_soc_injection", "attacker")
+        with self.assertRaises(PermissionError):
+            get_role_courses_for_role("admin")
+        with self.assertRaises(PermissionError):
+            get_role_course_detail("a01_sqli", "moderator")
+        with self.assertRaises(KeyError):
+            get_role_course_detail("unknown_course_99", "attacker")
+        with self.assertRaises(PermissionError):
+            grade_role_course_exam("a01_sqli", "defender", {})
+        with self.assertRaises(KeyError):
+            grade_role_course_exam("a11_ai_mcp_upcoming", "attacker", {})
+        with self.assertRaises(KeyError):
+            grade_role_course_exam("unknown_course_99", "defender", {})
+
+        catalog = get_role_courses_catalog()
+        for course in catalog.courses:
+            if course.mini_exam is None:
+                continue
+
+            perfect_answers = {q.id: q.correct_id for q in course.mini_exam.questions}
+            pass_res = grade_role_course_exam(course.course_id, course.role_scope, perfect_answers)
+            self.assertTrue(pass_res["passed"])
+            self.assertEqual(pass_res["score"], len(course.mini_exam.questions))
+            for q, item in zip(course.mini_exam.questions, pass_res["per_question"]):
+                self.assertTrue(item["correct"])
+                self.assertEqual(item["diagnostic"], q.explanation)
+
+            wrong_answers = {}
+            for q in course.mini_exam.questions:
+                wrong_opt = next(o.id for o in q.options if o.id != q.correct_id)
+                wrong_answers[q.id] = wrong_opt
+            fail_res = grade_role_course_exam(course.course_id, course.role_scope, wrong_answers)
+            self.assertFalse(fail_res["passed"])
+            self.assertEqual(fail_res["score"], 0)
+            for q, item in zip(course.mini_exam.questions, fail_res["per_question"]):
+                self.assertFalse(item["correct"])
+                self.assertNotEqual(item["diagnostic"], q.explanation)
+                correct_label = next(o.label for o in q.options if o.id == q.correct_id)
+                self.assertNotIn(correct_label, item["diagnostic"])
+                self.assertNotIn(f"'{q.correct_id}'", item["diagnostic"])
 
 
 if __name__ == "__main__":

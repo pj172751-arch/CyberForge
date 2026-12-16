@@ -41,6 +41,14 @@ const FORBIDDEN_OPS_TOKENS = [
   'OnboardingDojoModal',
   'Foundations',
   'StudioBriefPanel',
+  'RoleDashboardView',
+  'CourseCatalogView',
+  'TopicCourseRoom',
+  'CourseMiniExam',
+  'CourseFocusSidebar',
+  'LearnerSidebarShell',
+  'ResizableSplitPane',
+  'AccountHubView',
 ];
 
 function fail(msg) {
@@ -118,10 +126,21 @@ function checkStaticPlaneImports() {
     path.join(ROOT, 'src', 'components', 'console', 'CrossStackTransferCard.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'DefenderConsole.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'HttpWorkbench.jsx'),
-    path.join(ROOT, 'src', 'components', 'console', 'LearningPathMap.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'OnboardingDojoModal.jsx'),
-    path.join(ROOT, 'src', 'components', 'console', 'RecallDrillModal.jsx'),
     path.join(ROOT, 'src', 'components', 'console', 'StudioBriefPanel.jsx'),
+    path.join(ROOT, 'src', 'public', 'account', 'AccountHubView.jsx'),
+    path.join(ROOT, 'src', 'public', 'layout', 'LearnerSidebarShell.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'CourseCatalogView.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'CourseFocusSidebar.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'CourseHub.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'CourseMiniExam.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'FocusBreadcrumbBar.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'ResizableSplitPane.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'RoleDashboardView.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'StudioDarkroomPane.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'TopicCourseRoom.jsx'),
+    path.join(ROOT, 'src', 'public', 'learning', 'learningUtils.js'),
+    path.join(ROOT, 'src', 'public', 'learning', 'useCourseData.js'),
   ];
   const publicDir = path.join(ROOT, 'src', 'public');
   if (fs.existsSync(publicDir)) {

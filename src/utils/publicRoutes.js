@@ -5,52 +5,102 @@ function normalizePath(pathname) {
   return clean || '/';
 }
 
+const COURSE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+
+const SHARED_PUBLIC_TABS = {
+  learn: '/dashboard',
+  courses: '/courses',
+  profile: '/profile',
+  settings: '/settings',
+};
+
 const PUBLIC_ROLE_MANIFEST = {
   attacker: {
     homePath: '/home',
-    consolePath: '/tracks',
+    defaultPath: '/dashboard',
+    consolePath: '/courses',
     tabs: {
-      paths: '/tracks',
-      labs: '/studio',
+      ...SHARED_PUBLIC_TABS,
+      studio: '/studio',
       attempts: '/attempts',
-      profile: '/profile',
-      settings: '/settings',
     },
   },
   defender: {
     homePath: '/home',
-    consolePath: '/tracks',
+    defaultPath: '/dashboard',
+    consolePath: '/courses',
     tabs: {
-      paths: '/tracks',
+      ...SHARED_PUBLIC_TABS,
       remediate: '/remediate',
       defenses: '/defenses',
       alerts: '/alerts',
-      profile: '/profile',
-      settings: '/settings',
     },
   },
 };
 
 export function defaultRouteForPublicRole(role) {
-  return PUBLIC_ROLE_MANIFEST[role]?.homePath || '/home';
+  return PUBLIC_ROLE_MANIFEST[role]?.defaultPath || '/dashboard';
+}
+
+function isValidCourseId(courseId) {
+  return typeof courseId === 'string' && COURSE_ID_RE.test(courseId);
+}
+
+function getCourseIdFromPath(pathname) {
+  const match = matchPath('/courses/:courseId', normalizePath(pathname));
+  const courseId = match?.params?.courseId;
+  return isValidCourseId(courseId) ? courseId : null;
+}
+
+/** Validated `?course=<id>` carried from a Course Room into `/studio/:id` or `/remediate/:id`. */
+export function getLabCourseQuery(search) {
+  const raw = new URLSearchParams(search || '').get('course');
+  return isValidCourseId(raw) ? raw : null;
+}
+
+export function buildLabSearch({ tier = null, mystery = false, courseId = null, tiers = null } = {}) {
+  const params = new URLSearchParams();
+  if (tier && (!tiers || tiers.has(tier))) params.set('tier', tier);
+  if (isValidCourseId(courseId)) params.set('course', courseId);
+  if (mystery) params.set('mystery', '1');
+  const str = params.toString();
+  return str ? `?${str}` : '';
+}
+
+export function coursePath(courseId, unitId = null) {
+  if (!isValidCourseId(courseId)) return '/courses';
+  const base = `/courses/${courseId}`;
+  return unitId ? `${base}?unit=${encodeURIComponent(unitId)}` : base;
+}
+
+function sharedTabFromPath(path) {
+  if (path === '/dashboard') return { tab: 'learn', challengeId: null, courseId: null, valid: true };
+  if (path === '/courses' || path === '/tracks') {
+    return { tab: 'courses', challengeId: null, courseId: null, valid: true };
+  }
+  const courseId = getCourseIdFromPath(path);
+  if (courseId) return { tab: 'course_room', challengeId: null, courseId, valid: true };
+  if (path === '/profile') return { tab: 'profile', challengeId: null, courseId: null, valid: true };
+  if (path === '/settings') return { tab: 'settings', challengeId: null, courseId: null, valid: true };
+  return null;
 }
 
 function attackerTabFromPath(pathname) {
   const path = normalizePath(pathname);
-  if (path === '/tracks') return { tab: 'paths', challengeId: null, valid: true };
-  if (path === '/studio') return { tab: 'labs', challengeId: null, valid: true };
+  const shared = sharedTabFromPath(path);
+  if (shared) return shared;
+  if (path === '/studio') return { tab: 'studio', challengeId: null, courseId: null, valid: true };
   const studioMatch = matchPath('/studio/:challengeId', path);
   if (studioMatch?.params?.challengeId) {
-    return { tab: 'labs', challengeId: studioMatch.params.challengeId, valid: true };
+    return { tab: 'studio', challengeId: studioMatch.params.challengeId, courseId: null, valid: true };
   }
-  if (path === '/attempts') return { tab: 'attempts', challengeId: null, valid: true };
-  if (path === '/profile') return { tab: 'profile', challengeId: null, valid: true };
-  if (path === '/settings') return { tab: 'settings', challengeId: null, valid: true };
-  return { tab: 'paths', challengeId: null, valid: false };
+  if (path === '/attempts') return { tab: 'attempts', challengeId: null, courseId: null, valid: true };
+  return { tab: 'courses', challengeId: null, courseId: null, valid: false };
 }
 
 export function attackerPathForTab(tab, challengeId = null) {
   switch (tab) {
+    case 'studio':
     case 'labs':
       return challengeId !== null && challengeId !== undefined ? `/studio/${challengeId}` : '/studio';
     case 'attempts':
@@ -59,25 +109,32 @@ export function attackerPathForTab(tab, challengeId = null) {
       return '/profile';
     case 'settings':
       return '/settings';
+    case 'learn':
+      return '/dashboard';
+    case 'courses':
     case 'paths':
     default:
-      return '/tracks';
+      return '/courses';
   }
 }
 
 function defenderTabFromPath(pathname) {
   const path = normalizePath(pathname);
-  if (path === '/tracks') return { tab: 'paths', challengeId: null, valid: true };
-  if (path === '/remediate') return { tab: 'remediate', challengeId: null, valid: true };
+  const shared = sharedTabFromPath(path);
+  if (shared) return shared;
+  if (path === '/remediate') return { tab: 'remediate', challengeId: null, courseId: null, valid: true };
   const remediateMatch = matchPath('/remediate/:challengeId', path);
   if (remediateMatch?.params?.challengeId) {
-    return { tab: 'remediate', challengeId: remediateMatch.params.challengeId, valid: true };
+    return {
+      tab: 'remediate',
+      challengeId: remediateMatch.params.challengeId,
+      courseId: null,
+      valid: true,
+    };
   }
-  if (path === '/defenses') return { tab: 'defenses', challengeId: null, valid: true };
-  if (path === '/alerts') return { tab: 'alerts', challengeId: null, valid: true };
-  if (path === '/profile') return { tab: 'profile', challengeId: null, valid: true };
-  if (path === '/settings') return { tab: 'settings', challengeId: null, valid: true };
-  return { tab: 'paths', challengeId: null, valid: false };
+  if (path === '/defenses') return { tab: 'defenses', challengeId: null, courseId: null, valid: true };
+  if (path === '/alerts') return { tab: 'alerts', challengeId: null, courseId: null, valid: true };
+  return { tab: 'courses', challengeId: null, courseId: null, valid: false };
 }
 
 export function defenderPathForTab(tab, challengeId = null) {
@@ -94,43 +151,46 @@ export function defenderPathForTab(tab, challengeId = null) {
       return '/profile';
     case 'settings':
       return '/settings';
+    case 'learn':
+      return '/dashboard';
+    case 'courses':
     case 'paths':
     default:
-      return '/tracks';
+      return '/courses';
   }
 }
 
 export function classifyPublicPath(pathname, role) {
   const path = normalizePath(pathname);
   if (path === '/home') {
-    return { status: 'ok', tab: 'home', challengeId: null };
+    return { status: 'ok', tab: 'home', challengeId: null, courseId: null };
   }
 
   if (role === 'attacker') {
     const res = attackerTabFromPath(path);
     if (res.valid) {
-      return { status: 'ok', tab: res.tab, challengeId: res.challengeId };
+      return { status: 'ok', tab: res.tab, challengeId: res.challengeId, courseId: res.courseId };
     }
     const defenderCheck = defenderTabFromPath(path);
     if (defenderCheck.valid) {
-      return { status: 'forbidden', tab: 'paths', challengeId: null };
+      return { status: 'forbidden', tab: 'courses', challengeId: null, courseId: null };
     }
-    return { status: 'not_found', tab: 'paths', challengeId: null };
+    return { status: 'not_found', tab: 'courses', challengeId: null, courseId: null };
   }
 
   if (role === 'defender') {
     const res = defenderTabFromPath(path);
     if (res.valid) {
-      return { status: 'ok', tab: res.tab, challengeId: res.challengeId };
+      return { status: 'ok', tab: res.tab, challengeId: res.challengeId, courseId: res.courseId };
     }
     const attackerCheck = attackerTabFromPath(path);
     if (attackerCheck.valid) {
-      return { status: 'forbidden', tab: 'paths', challengeId: null };
+      return { status: 'forbidden', tab: 'courses', challengeId: null, courseId: null };
     }
-    return { status: 'not_found', tab: 'paths', challengeId: null };
+    return { status: 'not_found', tab: 'courses', challengeId: null, courseId: null };
   }
 
-  return { status: 'forbidden', tab: 'paths', challengeId: null };
+  return { status: 'forbidden', tab: 'courses', challengeId: null, courseId: null };
 }
 
 const SAFE_RELATIVE_PATH_RE = /^\/[a-z0-9/_-]+$/i;
@@ -222,9 +282,13 @@ export function getPublicDocumentTitle(pathname, role, challengeTitle = '') {
   if (info.status === 'not_found') return 'Route Not Found — CyberForge';
 
   switch (info.tab) {
-    case 'paths':
-      return 'Track Atlas — CyberForge';
-    case 'labs':
+    case 'learn':
+      return 'Learning Dashboard — CyberForge';
+    case 'courses':
+      return 'Course Catalog — CyberForge';
+    case 'course_room':
+      return 'Course Room — CyberForge';
+    case 'studio':
       return challengeTitle ? `${challengeTitle} · Studio — CyberForge` : 'Lab Studio — CyberForge';
     case 'remediate':
       return challengeTitle

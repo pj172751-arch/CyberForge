@@ -11,11 +11,9 @@ import {
   Compass,
   Crosshair,
   Cube,
-  Detective,
   Gear,
   Globe,
   Lightbulb,
-  Lightning,
   Target,
   TerminalWindow,
   Trophy,
@@ -23,19 +21,19 @@ import {
 } from '@phosphor-icons/react';
 import { apiFetch } from '../../shared/api/client';
 import {
+  applyCalmMotionPreference,
   clearWorkbenchDraft,
   getLastCourse,
   getUserPrefs,
-  getUserScopedKey,
   getWorkbenchDraft,
   PREFS_UPDATED_EVENT,
+  saveUserPrefs,
   saveWorkbenchDraft,
   setLastLab,
 } from '../../shared/api/sessionSync';
 import {
   classifyMysteryChallenge,
   fetchCurriculumRoadmap,
-  fetchMasteryProfile,
   locateChallengeSink,
   probeChallenge,
 } from '../../public/api/learnerApi';
@@ -47,7 +45,10 @@ import {
 } from '../../shared/utils/formatters';
 import {
   attackerPathForTab,
+  buildLabSearch,
   classifyPublicPath,
+  coursePath,
+  getLabCourseQuery,
   getPublicDocumentTitle,
   resolveCrossRoleBridgePath,
 } from '../../utils/publicRoutes';
@@ -69,21 +70,20 @@ import {
   TactileToast,
   VerdictStamp,
 } from '../ui/spells';
+import { TabPillGlide } from '../ui/microSpells';
 import { KineticTitleRoll } from '../ui/kinetic';
-import CommandDeckShell from './CommandDeckShell';
+import LearnerSidebarShell from '../../public/layout/LearnerSidebarShell';
 import CrossStackTransferCard from './CrossStackTransferCard';
-import { ProfileView, SettingsView } from './AccountViews';
+import { AccountHubView } from '../../public/account/AccountHubView';
 import HttpWorkbench from './HttpWorkbench';
-import {
-  HttpWireInspector,
-  LiveSinkVisualizer,
-  MissionRibbon,
-  SinkCodeViewer,
-} from './LabVisualizer';
-import LearningPathMap from './LearningPathMap';
 import OnboardingDojoModal from './OnboardingDojoModal';
-import RecallDrillModal from './RecallDrillModal';
 import StudioBriefPanel from './StudioBriefPanel';
+import CourseFocusSidebar from '../../public/learning/CourseFocusSidebar';
+import CourseHub from '../../public/learning/CourseHub';
+import FocusBreadcrumbBar from '../../public/learning/FocusBreadcrumbBar';
+import ResizableSplitPane from '../../public/learning/ResizableSplitPane';
+import StudioDarkroomPane from '../../public/learning/StudioDarkroomPane';
+import { useCourseDetail, useFocusSidebarOpen } from '../../public/learning/useCourseData';
 
 const DIFFICULTY_POINTS = { easy: 50, medium: 100, hard: 250 };
 const TARGET_STATUS_FILTERS = [
@@ -101,12 +101,6 @@ const ATTACKER_STAGES = [
   { id: 'low', label: 'Low' },
   { id: 'medium', label: 'Medium' },
   { id: 'high', label: 'High' },
-];
-const SOURCE_TIERS = [
-  { id: 'low', label: 'Low' },
-  { id: 'medium', label: 'Med' },
-  { id: 'high', label: 'High' },
-  { id: 'impossible', label: 'Impossible' },
 ];
 const PAGE_SIZE = 8;
 
@@ -140,12 +134,13 @@ function readInitialMystery(search) {
   return raw === '1' || raw === 'true';
 }
 
-function buildAttackerLabSearch(tier, mystery) {
-  const params = new URLSearchParams();
-  if (tier && ATTACKER_TIER_SET.has(tier)) params.set('tier', tier);
-  if (mystery) params.set('mystery', '1');
-  const str = params.toString();
-  return str ? `?${str}` : '';
+function buildAttackerLabSearch(tier, mystery, courseId = null) {
+  return buildLabSearch({
+    tier,
+    mystery,
+    courseId,
+    tiers: ATTACKER_TIER_SET,
+  });
 }
 
 const ANATOMY_RULES = [
@@ -197,6 +192,8 @@ export default function AttackerConsole({
   user,
   onSignOut,
   onOpenOverview,
+  onUserUpdated,
+  onAccountDeleted,
 }) {
   const attackerId = user?.id;
   const location = useLocation();
@@ -208,6 +205,7 @@ export default function AttackerConsole({
   );
   const activeTab = routeInfo.tab;
   const urlChallengeId = routeInfo.challengeId;
+  const activeCourseId = useMemo(() => getLabCourseQuery(location.search), [location.search]);
   const initialUrlChallengeIdRef = useRef(urlChallengeId);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -236,7 +234,10 @@ export default function AttackerConsole({
   const [sourceState, setSourceState] = useState({ challengeId: null, data: null });
   const [payloadText, setPayloadText] = useState('');
   const [draftRestored, setDraftRestored] = useState(false);
-  const [compactTables, setCompactTables] = useState(() => getUserPrefs(user).compactTables);
+  const [userPrefs, setUserPrefs] = useState(() => getUserPrefs(user));
+  const [dragSplitRatio, setDragSplitRatio] = useState(null);
+  const compactTables = Boolean(userPrefs?.compactTables);
+  const rememberDrafts = userPrefs?.rememberDrafts !== false;
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitErrorVariant, setSubmitErrorVariant] = useState('error');
@@ -245,20 +246,8 @@ export default function AttackerConsole({
   const [unlockedHintTier, setUnlockedHintTier] = useState(0);
   const [inspectedAttempt, setInspectedAttempt] = useState(null);
   const [toasts, setToasts] = useState([]);
-  const [masteryProfile, setMasteryProfile] = useState(null);
-  const lensStorageKey = getUserScopedKey('cf_experience_lens', user) || 'cf_experience_lens';
-  const [experienceLens, setExperienceLens] = useState(() => {
-    try {
-      return window.localStorage.getItem(lensStorageKey) || 'scratch';
-    } catch {
-      return 'scratch';
-    }
-  });
+  const [sidebarOpen, setSidebarOpen] = useFocusSidebarOpen(user);
   const [dojoOpen, setDojoOpen] = useState(false);
-  const [dojoMode, setDojoMode] = useState('labs');
-  const [dojoLabId, setDojoLabId] = useState(null);
-  const [recallOpen, setRecallOpen] = useState(false);
-  const [recallScopeModules, setRecallScopeModules] = useState(null);
   const [assessmentMode, setAssessmentMode] = useState(false);
   const [mysteryMode, setMysteryMode] = useState(() => readInitialMystery(location.search));
   const [classifyingCwe, setClassifyingCwe] = useState('');
@@ -296,7 +285,14 @@ export default function AttackerConsole({
   }, [focusEditorNonce]);
 
   useEffect(() => {
-    const syncPrefs = () => setCompactTables(getUserPrefs(user).compactTables);
+    const syncPrefs = () => {
+      const next = getUserPrefs(user);
+      setUserPrefs(next);
+      applyCalmMotionPreference(Boolean(next?.calmMotion));
+      if (next?.rememberDrafts === false) {
+        setDraftRestored(false);
+      }
+    };
     syncPrefs();
     window.addEventListener(PREFS_UPDATED_EVENT, syncPrefs);
     return () => window.removeEventListener(PREFS_UPDATED_EVENT, syncPrefs);
@@ -315,7 +311,8 @@ export default function AttackerConsole({
         if (!controller.signal.aborted) {
           setSourceState({ challengeId: selectedChallengeId, data: data || null });
           if (hydratedStarterIdRef.current !== selectedChallengeId) {
-            const draft = getWorkbenchDraft(user, selectedChallengeId);
+            const canUseDrafts = getUserPrefs(user).rememberDrafts !== false;
+            const draft = canUseDrafts ? getWorkbenchDraft(user, selectedChallengeId) : null;
             if (draft && (draft.payload || draft.method)) {
               hydratedStarterIdRef.current = selectedChallengeId;
               setPayloadText(draft.payload || '');
@@ -347,6 +344,10 @@ export default function AttackerConsole({
 
   useEffect(() => {
     if (!user?.id || !selectedChallengeId) return undefined;
+    if (!rememberDrafts) {
+      clearWorkbenchDraft(user, selectedChallengeId);
+      return undefined;
+    }
     if (hydratedStarterIdRef.current !== selectedChallengeId && !payloadText && !httpMethod) {
       return undefined;
     }
@@ -367,7 +368,11 @@ export default function AttackerConsole({
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [user, selectedChallengeId, payloadText, httpMethod, sourceState]);
+  }, [user, selectedChallengeId, payloadText, httpMethod, sourceState, rememberDrafts]);
+
+  const { course: focusCourseDetail, loading: focusCourseLoading } = useCourseDetail(
+    activeTab === 'studio' ? activeCourseId : null
+  );
 
   const sourceLoading =
     Boolean(selectedChallengeId) && sourceState.challengeId !== selectedChallengeId;
@@ -396,19 +401,17 @@ export default function AttackerConsole({
 
     async function fetchInitial() {
       try {
-        const [challengeList, attemptList, trackList, roadmapData, masteryData] = await Promise.all([
+        const [challengeList, attemptList, trackList, roadmapData] = await Promise.all([
           apiFetch('/api/challenges'),
           apiFetch(`/api/attempts?attacker_id=${encodeURIComponent(attackerId)}`),
           apiFetch('/api/tracks').catch(() => []),
           fetchCurriculumRoadmap().catch(() => null),
-          fetchMasteryProfile().catch(() => null),
         ]);
         if (!cancelled) {
           const nextChallenges = Array.isArray(challengeList) ? challengeList : [];
           const nextAttempts = Array.isArray(attemptList) ? attemptList : [];
           setTracks(Array.isArray(trackList) ? trackList : []);
           if (roadmapData) setRoadmap(roadmapData);
-          if (masteryData) setMasteryProfile(masteryData);
           setChallenges(nextChallenges);
           setAttempts(nextAttempts);
           const deepLinkId = initialUrlChallengeIdRef.current;
@@ -421,7 +424,11 @@ export default function AttackerConsole({
               ? findInitialTargetId(nextChallenges, nextAttempts)
               : null;
           if (targetId) {
-            const draft = getWorkbenchDraft({ id: attackerId, role: 'attacker' }, targetId);
+            const canUseDrafts =
+              getUserPrefs({ id: attackerId, role: 'attacker' }).rememberDrafts !== false;
+            const draft = canUseDrafts
+              ? getWorkbenchDraft({ id: attackerId, role: 'attacker' }, targetId)
+              : null;
             if (draft && (draft.payload || draft.method)) {
               hydratedStarterIdRef.current = targetId;
               setLeftSubTab('execute');
@@ -456,18 +463,16 @@ export default function AttackerConsole({
       setRefreshing(true);
       setLoadError('');
       try {
-        const [challengeList, attemptList, trackList, roadmapData, masteryData] = await Promise.all([
+        const [challengeList, attemptList, trackList, roadmapData] = await Promise.all([
           apiFetch('/api/challenges'),
           apiFetch(`/api/attempts?attacker_id=${encodeURIComponent(attackerId)}`),
           apiFetch('/api/tracks').catch(() => []),
           fetchCurriculumRoadmap().catch(() => null),
-          fetchMasteryProfile().catch(() => null),
         ]);
         const nextChallenges = Array.isArray(challengeList) ? challengeList : [];
         const nextAttempts = Array.isArray(attemptList) ? attemptList : [];
         setTracks(Array.isArray(trackList) ? trackList : []);
         if (roadmapData) setRoadmap(roadmapData);
-        if (masteryData) setMasteryProfile(masteryData);
         setChallenges(nextChallenges);
         setAttempts(nextAttempts);
         setSelectedChallengeId((prev) => {
@@ -488,36 +493,19 @@ export default function AttackerConsole({
 
   const setActiveTab = useCallback(
     (nextTab) => {
-      const targetPath = attackerPathForTab(
-        nextTab,
-        nextTab === 'labs' ? selectedChallengeId : null
-      );
-      const search =
-        nextTab === 'labs'
-          ? buildAttackerLabSearch(targetStage, mysteryMode)
-          : nextTab === 'paths' && mysteryMode
-            ? '?mystery=1'
-            : '';
+      const isStudio = nextTab === 'studio' || nextTab === 'labs';
+      const targetPath = attackerPathForTab(nextTab, isStudio ? selectedChallengeId : null);
+      const search = isStudio
+        ? buildAttackerLabSearch(targetStage, mysteryMode, activeCourseId)
+        : nextTab === 'courses' && mysteryMode
+          ? '?mystery=1'
+          : '';
       const nextFull = `${targetPath}${search}`;
       if (`${location.pathname}${location.search}` !== nextFull) {
         navigate(nextFull);
       }
     },
-    [navigate, location.pathname, location.search, selectedChallengeId, targetStage, mysteryMode]
-  );
-
-  const handleSelectLens = useCallback(
-    (nextLens) => {
-      const normalized = String(nextLens || 'scratch');
-      setExperienceLens(normalized);
-      try {
-        window.localStorage.setItem(lensStorageKey, normalized);
-      } catch {
-        // Ignore storage failures
-      }
-      pushToast('info', 'Experience Lens Updated', `Curriculum spotlight switched to ${normalized}.`);
-    },
-    [pushToast, lensStorageKey]
+    [navigate, location.pathname, location.search, selectedChallengeId, targetStage, mysteryMode, activeCourseId]
   );
 
   const resetWorkbenchFields = useCallback((nextPayload = '', nextMethod = '', restored = false) => {
@@ -535,13 +523,25 @@ export default function AttackerConsole({
   }, []);
 
   const selectChallenge = useCallback(
-    (challenge, { initialPayload = '', focusEditor = false, forceMystery = false } = {}) => {
+    (challenge, { initialPayload = '', focusEditor = false, forceMystery = false, courseId } = {}) => {
       if (!challenge) return;
       const nextMystery = forceMystery ? true : mysteryMode;
       if (forceMystery && !mysteryMode) {
         setMysteryMode(true);
       }
-      const draft = !initialPayload ? getWorkbenchDraft(user, challenge.challenge_id) : null;
+      const resolvedCourseId =
+        courseId !== undefined
+          ? courseId
+          : activeCourseId &&
+              focusCourseDetail?.linked_labs?.some(
+                (l) => String(l.challenge_id) === String(challenge.challenge_id)
+              )
+            ? activeCourseId
+            : null;
+      const draft =
+        !initialPayload && rememberDrafts
+          ? getWorkbenchDraft(user, challenge.challenge_id)
+          : null;
       const hasDraft = Boolean(draft && (draft.payload || draft.method));
       setLeftSubTab(initialPayload || hasDraft || focusEditor || assessmentMode ? 'execute' : 'brief');
       setRightSubTab('source');
@@ -557,10 +557,10 @@ export default function AttackerConsole({
       setUnlockedHintTier(0);
       resetWorkbenchFields(initialPayload || (hasDraft ? draft.payload || '' : ''), hasDraft ? draft.method || '' : '', hasDraft);
       if (focusEditor) setFocusEditorNonce((n) => n + 1);
-      const targetPath = `/studio/${challenge.challenge_id}${buildAttackerLabSearch('low', nextMystery)}`;
+      const targetPath = `/studio/${challenge.challenge_id}${buildAttackerLabSearch('low', nextMystery, resolvedCourseId)}`;
       if (`${location.pathname}${location.search}` !== targetPath) navigate(targetPath);
     },
-    [navigate, location.pathname, location.search, assessmentMode, mysteryMode, user, resetWorkbenchFields]
+    [navigate, location.pathname, location.search, assessmentMode, mysteryMode, activeCourseId, focusCourseDetail, user, rememberDrafts, resetWorkbenchFields]
   );
 
   const isInvalidChallengeRoute = useMemo(
@@ -568,20 +568,20 @@ export default function AttackerConsole({
       !loading &&
       challenges.length > 0 &&
       routeInfo.status === 'ok' &&
-      activeTab === 'labs' &&
+      activeTab === 'studio' &&
       Boolean(urlChallengeId) &&
       !challenges.some((ch) => String(ch.challenge_id) === String(urlChallengeId)),
     [loading, challenges, routeInfo.status, activeTab, urlChallengeId]
   );
 
   useEffect(() => {
-    if (loading || routeInfo.status !== 'ok' || activeTab !== 'labs' || challenges.length === 0) {
+    if (loading || routeInfo.status !== 'ok' || activeTab !== 'studio' || challenges.length === 0) {
       return undefined;
     }
     if (!urlChallengeId) {
       if (selectedChallengeId) {
         navigate(
-          `${attackerPathForTab('labs', selectedChallengeId)}${buildAttackerLabSearch(targetStage, mysteryMode)}`,
+          `${attackerPathForTab('studio', selectedChallengeId)}${buildAttackerLabSearch(targetStage, mysteryMode, activeCourseId)}`,
           { replace: true }
         );
         return undefined;
@@ -594,7 +594,7 @@ export default function AttackerConsole({
           setSelectedChallengeId(fallbackId);
         });
         navigate(
-          `${attackerPathForTab('labs', fallbackId)}${buildAttackerLabSearch(targetStage, mysteryMode)}`,
+          `${attackerPathForTab('studio', fallbackId)}${buildAttackerLabSearch(targetStage, mysteryMode, activeCourseId)}`,
           { replace: true }
         );
         return () => {
@@ -615,7 +615,7 @@ export default function AttackerConsole({
       if (cancelled) return;
       const urlTier = readInitialAttackerTier(location.search);
       const urlMystery = readInitialMystery(location.search);
-      const draft = getWorkbenchDraft(user, matched.challenge_id);
+      const draft = rememberDrafts ? getWorkbenchDraft(user, matched.challenge_id) : null;
       const hasDraft = Boolean(draft && (draft.payload || draft.method));
       setLeftSubTab(hasDraft || assessmentMode ? 'execute' : 'brief');
       setRightSubTab('source');
@@ -635,7 +635,7 @@ export default function AttackerConsole({
     return () => {
       cancelled = true;
     };
-  }, [loading, routeInfo.status, activeTab, urlChallengeId, selectedChallengeId, challenges, attempts, navigate, assessmentMode, location.search, targetStage, mysteryMode, user, resetWorkbenchFields]);
+  }, [loading, routeInfo.status, activeTab, urlChallengeId, selectedChallengeId, challenges, attempts, navigate, assessmentMode, location.search, targetStage, mysteryMode, activeCourseId, user, rememberDrafts, resetWorkbenchFields]);
 
   const attemptSummaryByChallenge = useMemo(() => {
     const map = new Map();
@@ -778,7 +778,7 @@ export default function AttackerConsole({
     if (
       !user?.id ||
       routeInfo.status !== 'ok' ||
-      activeTab !== 'labs' ||
+      activeTab !== 'studio' ||
       !selectedChallenge ||
       isInvalidChallengeRoute
     ) {
@@ -793,7 +793,7 @@ export default function AttackerConsole({
         ? `Mystery Target #${selectedChallenge.challenge_id}`
         : selectedChallenge.title,
       moduleKey: isBlindMystery ? '' : modKey,
-      path: `${attackerPathForTab('labs', selectedChallenge.challenge_id)}${buildAttackerLabSearch(targetStage, mysteryMode)}`,
+      path: `${attackerPathForTab('studio', selectedChallenge.challenge_id)}${buildAttackerLabSearch(targetStage, mysteryMode, activeCourseId)}`,
     });
   }, [
     user,
@@ -805,6 +805,7 @@ export default function AttackerConsole({
     isInvalidChallengeRoute,
     targetStage,
     mysteryMode,
+    activeCourseId,
   ]);
 
   const selectedChallengeAttempts = useMemo(() => {
@@ -1022,11 +1023,6 @@ export default function AttackerConsole({
       setLastResult(response);
       setAttempts((prev) => [response, ...prev]);
       setSourceFetchNonce((n) => n + 1);
-      fetchMasteryProfile()
-        .then((m) => {
-          if (m) setMasteryProfile(m);
-        })
-        .catch(() => {});
       const wireBytes =
         response?.wire_trace?.body_bytes ?? response?.wire_trace?.response_snippet?.length ?? null;
       setRepeaterHistory((prev) => [
@@ -1078,13 +1074,18 @@ export default function AttackerConsole({
 
   const navItems = useMemo(
     () => [
-      { id: 'paths', label: 'Tracks', icon: Compass, badge: `${stats.solved}/${stats.available}` },
-      { id: 'labs', label: 'Lab Studio', icon: Crosshair, badge: `${stats.solved}/${stats.available}` },
-      { id: 'attempts', label: 'Attempts', icon: ClockCounterClockwise, badge: attempts.length },
-      { id: 'settings', label: 'Settings', icon: Gear },
+      { id: 'learn', label: 'Learn', icon: Compass },
+      { id: 'courses', label: 'Courses', icon: BookOpen },
+      { id: 'attempts', label: 'Progress', icon: ClockCounterClockwise, badge: attempts.length },
     ],
-    [stats.solved, stats.available, attempts.length]
+    [attempts.length]
   );
+
+  const maskPaletteTargets =
+    isBlindMystery ||
+    mysteryMode ||
+    Boolean(focusCourseDetail?.mystery_mode) ||
+    String(routeInfo.courseId || '').includes('blind');
 
   const commandGroups = useMemo(() => {
     const viewItems = [
@@ -1102,6 +1103,13 @@ export default function AttackerConsole({
         hint: 'Inspect operator identity and rotate password',
         icon: User,
         onSelect: () => setActiveTab('profile'),
+      },
+      {
+        id: 'nav-settings',
+        label: 'Settings',
+        hint: 'Configure darkroom typography, split pane, and calm motion',
+        icon: Gear,
+        onSelect: () => setActiveTab('settings'),
       },
     ];
 
@@ -1135,8 +1143,10 @@ export default function AttackerConsole({
 
     const targetItems = challenges.map((ch) => ({
       id: `target-${ch.challenge_id}`,
-      label: ch.title,
-      hint: `${ch.vulnerability_type} · ${ch.difficulty} · ${getPointsForDifficulty(ch.difficulty)} pts`,
+      label: maskPaletteTargets ? `Mystery Target #${ch.challenge_id}` : ch.title,
+      hint: maskPaletteTargets
+        ? `Unknown Vulnerability Class · ${ch.difficulty} · ${getPointsForDifficulty(ch.difficulty)} pts`
+        : `${ch.vulnerability_type} · ${ch.difficulty} · ${getPointsForDifficulty(ch.difficulty)} pts`,
       icon: TerminalWindow,
       onSelect: () => selectChallenge(ch, { focusEditor: true }),
     }));
@@ -1144,11 +1154,12 @@ export default function AttackerConsole({
     return [
       { heading: 'Console Views', items: viewItems },
       { heading: 'Quick Actions', items: actionItems },
-      { heading: 'DVWA Targets', items: targetItems },
+      { heading: 'Range Targets', items: targetItems },
     ];
   }, [
     navItems,
     challenges,
+    maskPaletteTargets,
     handleSelectNextUnsolved,
     loadData,
     onOpenOverview,
@@ -1180,9 +1191,9 @@ export default function AttackerConsole({
       setSourceTier(nextTier);
       setAuditedLine(null);
     }
-    if (activeTab === 'labs' && selectedChallengeId) {
+    if (activeTab === 'studio' && selectedChallengeId) {
       navigate(
-        `${attackerPathForTab('labs', selectedChallengeId)}${buildAttackerLabSearch(nextTier, mysteryMode)}`,
+        `${attackerPathForTab('studio', selectedChallengeId)}${buildAttackerLabSearch(nextTier, mysteryMode, activeCourseId)}`,
         { replace: true }
       );
     }
@@ -1191,13 +1202,13 @@ export default function AttackerConsole({
   function handleToggleMystery() {
     const nextMystery = !mysteryMode;
     setMysteryMode(nextMystery);
-    if (activeTab === 'labs' && selectedChallengeId) {
+    if (activeTab === 'studio' && selectedChallengeId) {
       navigate(
-        `${attackerPathForTab('labs', selectedChallengeId)}${buildAttackerLabSearch(targetStage, nextMystery)}`,
+        `${attackerPathForTab('studio', selectedChallengeId)}${buildAttackerLabSearch(targetStage, nextMystery, activeCourseId)}`,
         { replace: true }
       );
-    } else if (activeTab === 'paths') {
-      navigate(`/tracks${nextMystery ? '?mystery=1' : ''}`, { replace: true });
+    } else if (activeTab === 'courses') {
+      navigate(`/courses${nextMystery ? '?mystery=1' : ''}`, { replace: true });
     }
   }
 
@@ -1245,19 +1256,59 @@ export default function AttackerConsole({
           />
         )}
 
-        <MissionRibbon
+        <FocusBreadcrumbBar
           role="attacker"
-          challenges={challenges}
-          selectedId={selectedChallengeId}
-          onSelect={(ch) => selectChallenge(ch, { focusEditor: false })}
-          summaryMap={attemptSummaryByChallenge}
-          stats={stats}
-          onOpenCatalog={() => setCatalogOpen(true)}
-          onOpenTour={onOpenOverview}
-          onNextTarget={handleSelectNextUnsolved}
-          onRefresh={() => loadData()}
-          refreshing={refreshing}
-          mysteryMode={isBlindMystery}
+          courseDetail={focusCourseDetail}
+          courseId={activeCourseId}
+          isBlindMystery={isBlindMystery}
+          moduleLabel={
+            isBlindMystery
+              ? 'Blind CWE Lab'
+              : challengeSource?.owasp_category ||
+                selectedChallenge?.vulnerability_type ||
+                ''
+          }
+          tiers={ATTACKER_STAGES.map((st) => ({
+            id: st.id,
+            label: st.label,
+            done: Boolean(activeSummary?.solvedTiers?.has(st.id)),
+          }))}
+          activeTier={targetStage}
+          onTierChange={handleTierChange}
+          mysteryMode={mysteryMode}
+          onToggleMystery={handleToggleMystery}
+          showSidebarToggle={Boolean(activeCourseId)}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+          hintsOpen={leftSubTab === 'hints'}
+          onToggleHints={() => setLeftSubTab((prev) => (prev === 'hints' ? 'execute' : 'hints'))}
+          hintsSummary={
+            isBlindMystery
+              ? {
+                  title: 'Blind CWE Lab',
+                  badge: 'Unguided',
+                  body: 'Inspect handler source on the right, locate the tainted sink line, and send a non-scoring Probe before classifying.',
+                  actionLabel: 'Open Hints Panel',
+                }
+              : assessmentMode
+                ? {
+                    title: 'Assessment Focus',
+                    badge: 'Paused',
+                    body: 'Progressive hints and stage primers are paused while Assessment mode is active.',
+                    actionLabel: 'Open Hints Panel',
+                  }
+                : {
+                    title: `Stage ${targetStage.toUpperCase()} Intel`,
+                    badge: challengeSource?.stage_guides?.[targetStage]?.label || null,
+                    body:
+                      progressiveHints[0]?.text ||
+                      'Trace how untrusted input reaches the execution sink in the active handler.',
+                    actionLabel: 'Open Hints Panel',
+                  }
+          }
+          onBack={() =>
+            navigate(activeCourseId ? coursePath(activeCourseId) : '/courses')
+          }
         />
 
         {loading ? (
@@ -1266,12 +1317,46 @@ export default function AttackerConsole({
           <EmptyState
             icon={Crosshair}
             title="Select a target module"
-            description="Pick an offensive module from the target ribbon or All Labs drawer to inspect handler source and craft an exploit."
+            description="Pick an offensive module from your topic course or Command Palette (Ctrl+K) to inspect handler source and craft an exploit."
           />
         ) : (
-          <div className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
-            {/* Left 50%: Warm Archival Drafting Deck */}
-            <section className="lg:col-span-6 min-w-0 max-w-full bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden">
+          <div className="flex-1 lg:min-h-0 flex flex-col lg:flex-row gap-4 min-w-0">
+            {activeCourseId && sidebarOpen && (
+              <CourseFocusSidebar
+                user={user}
+                courseDetail={focusCourseDetail}
+                loading={focusCourseLoading}
+                activeChallengeId={selectedChallengeId}
+                maskLabs={isBlindMystery}
+                onOpenUnit={(unitId) => navigate(coursePath(activeCourseId, unitId))}
+                onSelectLab={(lab) => {
+                  const matched = challenges.find((c) => c.challenge_id === lab.challenge_id);
+                  const keepMystery = Boolean(focusCourseDetail?.mystery_mode || mysteryMode);
+                  if (matched) {
+                    selectChallenge(matched, {
+                      focusEditor: false,
+                      forceMystery: keepMystery,
+                      courseId: activeCourseId,
+                    });
+                  } else if (lab?.challenge_id) {
+                    navigate(
+                      `/studio/${lab.challenge_id}${buildAttackerLabSearch('low', keepMystery, activeCourseId)}`
+                    );
+                  }
+                }}
+              />
+            )}
+            <ResizableSplitPane
+              className="flex-1 min-w-0 lg:min-h-0"
+              ratio={dragSplitRatio ?? userPrefs?.splitRatio ?? 50}
+              onRatioChange={(r) => setDragSplitRatio(r)}
+              onCommitRatio={(r) => {
+                setDragSplitRatio(null);
+                setUserPrefs(saveUserPrefs(user, { splitRatio: r }));
+              }}
+              left={
+                /* Left: Warm Archival Drafting Deck */
+                <section className="flex-1 min-w-0 max-w-full bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden">
               {/* Target Header + Tier Switcher */}
               <div className="px-5 py-2.5 border-b border-[#111317]/15 shrink-0 space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
@@ -1324,16 +1409,6 @@ export default function AttackerConsole({
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
-                    <Button
-                      type="button"
-                      variant={mysteryMode ? 'primary' : 'secondary'}
-                      size="sm"
-                      onClick={handleToggleMystery}
-                      title="Toggle blind CWE classification challenge"
-                    >
-                      <Detective className="w-3.5 h-3.5" weight={mysteryMode ? 'fill' : 'regular'} />
-                      <span>{mysteryMode ? 'Mystery ON' : 'Mystery'}</span>
-                    </Button>
                     {isBlindMystery ? (
                       <Badge variant="amber">/target/handler/ · Redacted</Badge>
                     ) : (
@@ -1358,74 +1433,36 @@ export default function AttackerConsole({
                   </div>
                 </div>
 
-                {/* Tier Switcher + Guided/Assessment Focus Pill */}
+                {/* Guided/Assessment Focus Pill + Telemetry */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div
-                      role="group"
-                      aria-label={targetMeta.isModern ? 'Target handler tier' : 'Target DVWA security tier'}
-                      className="inline-flex items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
-                    >
-                      {ATTACKER_STAGES.map((st) => {
-                        const active = targetStage === st.id;
-                        const tierDone = activeSummary?.solvedTiers?.has(st.id);
-                        return (
-                          <button
-                            key={st.id}
-                            type="button"
-                            onClick={() => handleTierChange(st.id)}
-                            className={[
-                              'px-3 py-1 rounded text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors',
-                              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
-                              active
-                                ? 'bg-[#D92D20] text-[#FAF8F3]'
-                                : 'text-[#1C1F26] hover:bg-[#FAF8F3]/70',
-                            ].join(' ')}
-                          >
-                            {tierDone && (
-                              <CheckCircle
-                                className={[
-                                  'w-3.5 h-3.5',
-                                  active ? 'text-[#FAF8F3]' : 'text-[#047857]',
-                                ].join(' ')}
-                                weight="fill"
-                              />
-                            )}
-                            <span>{st.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div
-                      role="radiogroup"
-                      aria-label="Studio guidance mode"
-                      className="inline-flex items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
-                    >
-                      {[
-                        { id: false, label: 'Guided' },
-                        { id: true, label: 'Assessment' },
-                      ].map((opt) => {
-                        const active = assessmentMode === opt.id;
-                        return (
-                          <button
-                            key={opt.label}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => setAssessmentMode(opt.id)}
-                            className={[
-                              'px-2.5 py-1 rounded text-xs font-semibold transition-colors',
-                              active
-                                ? 'bg-[#111317] text-[#FAF8F3]'
-                                : 'text-[#4B5260] hover:text-[#111317]',
-                            ].join(' ')}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="Studio guidance mode"
+                    className="inline-flex items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
+                  >
+                    {[
+                      { id: false, label: 'Guided' },
+                      { id: true, label: 'Assessment' },
+                    ].map((opt) => {
+                      const active = assessmentMode === opt.id;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setAssessmentMode(opt.id)}
+                          className={[
+                            'px-2.5 py-1 rounded text-xs font-semibold transition-colors',
+                            active
+                              ? 'bg-[#111317] text-[#FAF8F3]'
+                              : 'text-[#4B5260] hover:text-[#111317]',
+                          ].join(' ')}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <span className="text-xs font-mono text-[#4B5260] tabular-nums">
@@ -1435,49 +1472,25 @@ export default function AttackerConsole({
               </div>
 
               {/* 4-Beat Progressive Sub-Tabs: Brief | Execute | Hints | Transfer */}
-              <div
-                role="tablist"
-                aria-label="Exploit studio sections"
-                className="px-2 sm:px-5 border-b border-[#111317]/15 bg-[#EAE4D7]/35 flex items-center justify-between sm:justify-start gap-0.5 sm:gap-2 shrink-0 overflow-x-auto cf-no-scrollbar"
-              >
-                {[
-                  { id: 'brief', label: 'Brief', icon: BookOpen },
-                  { id: 'execute', label: 'Execute', icon: TerminalWindow },
-                  { id: 'hints', label: 'Hints', icon: Lightbulb },
-                  {
-                    id: 'debrief',
-                    label: 'Transfer',
-                    icon: CheckCircle,
-                    badge: showDebrief ? 'Unlocked' : null,
-                  },
-                ].map((tab) => {
-                  const TabIcon = tab.icon;
-                  const active = leftSubTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setLeftSubTab(tab.id)}
-                      className={[
-                        'py-2 px-1.5 sm:px-2.5 inline-flex items-center gap-1 sm:gap-1.5 text-[13px] sm:text-[14px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111317]',
-                        active
-                          ? 'border-[#D92D20] text-[#111317]'
-                          : 'border-transparent text-[#4B5260] hover:text-[#111317]',
-                      ].join(' ')}
-                    >
-                      <TabIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" weight={active ? 'fill' : 'regular'} />
-                      <span>{tab.label}</span>
-                      {tab.badge && (
-                        <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-[#047857]/12 border border-[#047857]/35 text-xs font-mono font-semibold text-[#047857] leading-none">
-                          {tab.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+              <div className="px-3 sm:px-5 py-2 border-b border-[#111317]/15 bg-[#EAE4D7]/35 flex items-center shrink-0">
+                <TabPillGlide
+                  items={[
+                    { id: 'brief', label: 'Brief', icon: BookOpen },
+                    { id: 'execute', label: 'Execute', icon: TerminalWindow },
+                    { id: 'hints', label: 'Hints', icon: Lightbulb },
+                    {
+                      id: 'debrief',
+                      label: 'Transfer',
+                      icon: CheckCircle,
+                      badge: showDebrief ? 'Unlocked' : undefined,
+                    },
+                  ]}
+                  activeId={leftSubTab}
+                  onChange={setLeftSubTab}
+                  ariaLabel="Exploit studio sections"
+                  size="sm"
+                  tone="attacker"
+                />
               </div>
 
               {/* Sub-Tab Content */}
@@ -1575,6 +1588,12 @@ export default function AttackerConsole({
                       onUploadHeaderBytesChange={setUploadHeaderBytes}
                       probing={probing}
                       submitting={submitting}
+                      submitSuccess={Boolean(
+                        displayedResult?.status === 'success' &&
+                          !probeResult &&
+                          payloadText === displayedResult?.payload_used
+                      )}
+                      rememberDrafts={rememberDrafts}
                       submitError={submitError}
                       submitErrorVariant={submitErrorVariant}
                       onDismissError={() => {
@@ -1762,7 +1781,11 @@ export default function AttackerConsole({
                             {displayedResult.evidence
                               ? String(displayedResult.evidence)
                               : displayedResult.status === 'success'
-                                ? `Exploitation confirmed on ${selectedChallenge.title} at ${targetStage.toUpperCase()} tier.`
+                                ? `Exploitation confirmed on ${
+                                    isBlindMystery
+                                      ? `Mystery Target #${selectedChallenge.challenge_id}`
+                                      : selectedChallenge.title
+                                  } at ${targetStage.toUpperCase()} tier.`
                                 : `Payload blocked at ${targetStage.toUpperCase()} tier. Inspect ${targetMeta.tierFilename(targetStage)} and probe the filter.`}
                           </div>
                         </div>
@@ -1947,14 +1970,20 @@ export default function AttackerConsole({
                             <div className="font-bold text-[#111317] mb-0.5">Root Cause</div>
                             <p className="text-[#1C1F26] leading-relaxed">
                               {debrief?.root_cause ||
-                                `Untrusted input reaches a sensitive ${selectedChallenge.vulnerability_type} sink without validation or encoding.`}
+                                `Untrusted input reaches a sensitive ${
+                                  isBlindMystery ? 'target' : selectedChallenge.vulnerability_type
+                                } sink without validation or encoding.`}
                             </p>
                           </div>
                           <div className="p-3 rounded bg-[#FAF8F3] border border-[#111317]/15">
                             <div className="font-bold text-[#111317] mb-0.5">Impact</div>
                             <p className="text-[#1C1F26] leading-relaxed">
                               {debrief?.impact ||
-                                `Attackers can exploit ${selectedChallenge.title} to compromise confidentiality, integrity, or session security.`}
+                                `Attackers can exploit ${
+                                  isBlindMystery
+                                    ? `Mystery Target #${selectedChallenge.challenge_id}`
+                                    : selectedChallenge.title
+                                } to compromise confidentiality, integrity, or session security.`}
                             </p>
                           </div>
                           <div className="p-3 rounded bg-[#FAF8F3] border border-[#111317]/15">
@@ -2047,190 +2076,60 @@ export default function AttackerConsole({
                 )}
               </div>
             </section>
-
-            {/* Right 50%: Recessed Darkroom Terminal */}
-            <section className="lg:col-span-6 min-w-0 max-w-full cf-darkroom rounded-lg bg-[#0E1014] text-[#ECEFF4] border border-[#111317] flex flex-col lg:min-h-0 overflow-hidden">
-              <div className="px-4 py-2 border-b border-white/[0.1] bg-[#14171D] flex flex-wrap items-center justify-between gap-2 shrink-0">
-                <div
-                  role="tablist"
-                  aria-label="Darkroom telemetry tabs"
-                  className="inline-flex items-center gap-1"
-                >
-                  {[
-                    { id: 'source', label: targetMeta.tabLabel, icon: Code },
-                    { id: 'wire', label: 'Live HTTP Wire', icon: Globe },
-                    { id: 'sink', label: 'Sink Dataflow', icon: Lightning },
-                  ].map((tab) => {
-                    const TabIcon = tab.icon;
-                    const active = rightSubTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setRightSubTab(tab.id)}
-                        className={[
-                          'px-3 py-1.5 rounded text-[13.5px] font-semibold inline-flex items-center gap-1.5 transition-colors',
-                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ECEFF4]',
-                          active
-                            ? 'bg-[#D92D20] text-[#FAF8F3]'
-                            : 'text-[#C8CFD8] hover:text-[#FAF8F3] hover:bg-white/[0.06]',
-                        ].join(' ')}
-                      >
-                        <TabIcon className="w-4 h-4" weight={active ? 'fill' : 'regular'} />
-                        <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {rightSubTab === 'source' && challengeSource?.source_available && (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {sourceTier !== targetStage && sourceTier !== 'impossible' && (
-                      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#B45309]/25 border border-[#FBBF24]/40 text-xs font-mono text-[#FDE68A]">
-                        <span>
-                          Viewing {targetMeta.tierFilename(sourceTier)} · Target {targetStage}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSourceTier(targetStage);
-                            setAuditedLine(null);
-                          }}
-                          className="underline font-bold text-[#FAF8F3] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white rounded-sm"
-                        >
-                          Sync
-                        </button>
-                      </div>
-                    )}
-                    <div
-                      role="group"
-                      aria-label={`${targetMeta.languageLabel} handler tier`}
-                      className="inline-flex items-center p-0.5 rounded bg-[#0E1014] border border-white/[0.12]"
-                    >
-                    {SOURCE_TIERS.filter(
-                      (tier) =>
-                        tier.id === 'low' ||
-                        tier.id === 'impossible' ||
-                        Boolean(challengeSource?.sources_by_tier?.[tier.id])
-                    ).map((tier) => {
-                      const active = sourceTier === tier.id;
-                      return (
-                        <button
-                          key={tier.id}
-                          type="button"
-                          onClick={() => {
-                            setSourceTier(tier.id);
-                            setAuditedLine(null);
-                          }}
-                          className={[
-                            'px-2 py-1 rounded text-xs font-mono font-semibold transition-colors',
-                            active
-                              ? 'bg-white/[0.16] text-[#FAF8F3]'
-                              : 'text-[#9CA3AF] hover:text-[#ECEFF4]',
-                          ].join(' ')}
-                        >
-                          {tier.label}
-                        </button>
-                      );
-                    })}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex-1 lg:min-h-0 overflow-hidden flex flex-col">
-                {rightSubTab === 'source' && (
-                  sourceLoading ? (
-                    <div className="p-5 text-[14px] text-[#C8CFD8]">
-                      Loading live {targetMeta.rangeBadge} handler source...
-                    </div>
-                  ) : (
-                    <div className="flex-1 min-h-0 flex flex-col">
-                      <SinkCodeViewer
-                        code={activeSourceCode}
-                        copyLabel={targetMeta.copyLabel}
-                        sinkPattern={
-                          sourceTier === 'impossible' || !challengeSource?.sink_located
-                            ? null
-                            : challengeSource?.sink_pattern
-                        }
-                        title={
-                          challengeSource?.module_key && !(mysteryMode && !challengeSource?.mystery_classified)
-                            ? `${targetMeta.rangeBadge} (${targetMeta.tierFilename(sourceTier)} · ${challengeSource.module_key})`
-                            : `${targetMeta.rangeBadge} (${targetMeta.tierFilename(sourceTier)})`
-                        }
-                        emptyMessage={`No ${targetMeta.rangeBadge} ${targetMeta.tierFilename(sourceTier)} source mapped for this target.`}
-                        highlightTone={sourceTier === 'impossible' ? 'amber' : 'crimson'}
-                        selectedLine={auditedLine}
-                        onSelectLine={handleLocateSink}
-                        vulnerableLines={
-                          sourceTier === 'low' && challengeSource?.sink_located
-                            ? vulnerableLines
-                            : []
-                        }
-                        diffLines={
-                          sourceTier === 'medium' || sourceTier === 'high'
-                            ? challengeSource?.tier_diffs?.[sourceTier] || []
-                            : []
-                        }
-                        blindMode={sourceTier === 'low' && !challengeSource?.sink_located}
-                        className="flex-1 min-h-0 border-0 rounded-none"
-                      />
-                      {sourceTier === 'low' && (auditedLine !== null || locateFeedback) && (
-                        <div className="px-4 py-2 border-t border-white/[0.1] bg-[#14171D] flex items-center justify-between gap-2 text-xs font-mono shrink-0">
-                          <span
-                            className={
-                              challengeSource?.sink_located || locateFeedback?.correct || locateFeedback?.sink_located
-                                ? 'text-[#34D399]'
-                                : 'text-[#FCD34D]'
-                            }
-                          >
-                            {locateFeedback?.feedback ||
-                              (challengeSource?.sink_located && vulnerableLines.includes(auditedLine)
-                                ? `Line ${auditedLine}: Active vulnerable sink handling untrusted input.`
-                                : `Line ${auditedLine}: Tracing tainted variable toward sink...`)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAuditedLine(null);
-                              setLocateFeedback(null);
-                            }}
-                            className="text-[#9CA3AF] hover:text-[#ECEFF4]"
-                          >
-                            Clear
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )
-                )}
-
-                {rightSubTab === 'wire' && (
-                  <HttpWireInspector
-                    wireTrace={probeResult?.wire_trace || displayedResult?.wire_trace}
-                    role="attacker"
-                  />
-                )}
-
-                {rightSubTab === 'sink' && (
-                  <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
-                    <LiveSinkVisualizer
-                      mode="attack"
-                      moduleKey={isBlindMystery ? null : challengeSource?.module_key}
-                      pageRef={isBlindMystery ? '/target/handler/' : selectedChallenge.dvwa_page_ref}
-                      vulnerabilityType={
-                        isBlindMystery ? 'Unknown Class' : selectedChallenge.vulnerability_type
-                      }
-                      payload={payloadText}
-                      stageGuide={isBlindMystery ? null : challengeSource?.stage_guides?.[targetStage] || null}
-                    />
-                  </div>
-                )}
-              </div>
-            </section>
+              }
+              right={
+                <StudioDarkroomPane
+                  role="attacker"
+                  rightSubTab={rightSubTab}
+                  onRightSubTabChange={setRightSubTab}
+                  sourceLoading={sourceLoading}
+                  challengeSource={challengeSource}
+                  sourceTier={sourceTier}
+                  onSourceTierChange={(tierId) => {
+                    setSourceTier(tierId);
+                    setAuditedLine(null);
+                  }}
+                  targetStage={targetStage}
+                  onSyncSourceTier={() => {
+                    setSourceTier(targetStage);
+                    setAuditedLine(null);
+                  }}
+                  activeSourceCode={activeSourceCode}
+                  targetMeta={targetMeta}
+                  selectedLine={auditedLine}
+                  onSelectLine={handleLocateSink}
+                  onClearLine={() => {
+                    setAuditedLine(null);
+                    setLocateFeedback(null);
+                  }}
+                  locateFeedback={locateFeedback}
+                  vulnerableLines={vulnerableLines}
+                  codeFontSize={userPrefs?.codeFontSize ?? 13}
+                  codeLineWrap={Boolean(userPrefs?.codeLineWrap)}
+                  wireTrace={probeResult?.wire_trace || displayedResult?.wire_trace}
+                  sinkVisualizerProps={{
+                    mode: 'attack',
+                    moduleKey: isBlindMystery ? null : challengeSource?.module_key,
+                    pageRef: isBlindMystery ? '/target/handler/' : selectedChallenge.dvwa_page_ref,
+                    vulnerabilityType: isBlindMystery
+                      ? 'Unknown Class'
+                      : selectedChallenge.vulnerability_type,
+                    payload: payloadText,
+                    stageGuide: isBlindMystery
+                      ? null
+                      : challengeSource?.stage_guides?.[targetStage] || null,
+                  }}
+                  sourceTitle={
+                    challengeSource?.module_key && !isBlindMystery
+                      ? `${targetMeta.rangeBadge} (${targetMeta.tierFilename(sourceTier)} · ${challengeSource.module_key})`
+                      : `${targetMeta.rangeBadge} (${targetMeta.tierFilename(sourceTier)})`
+                  }
+                  emptySourceMessage={`No ${targetMeta.rangeBadge} ${targetMeta.tierFilename(sourceTier)} source mapped for this target.`}
+                  lineConfirmText={`Line ${auditedLine}: Active vulnerable sink handling untrusted input.`}
+                  lineMissText={`Line ${auditedLine}: Tracing tainted variable toward sink...`}
+                />
+              }
+            />
           </div>
         )}
 
@@ -2343,14 +2242,18 @@ export default function AttackerConsole({
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[14px] font-bold text-[#111317]">{ch.title}</span>
+                          <span className="text-[14px] font-bold text-[#111317]">
+                            {maskPaletteTargets ? `Mystery Target #${ch.challenge_id}` : ch.title}
+                          </span>
                           <Badge variant={getDifficultyVariant(ch.difficulty)}>
                             {ch.difficulty}
                           </Badge>
                         </div>
                         <div className="text-xs text-[#4B5260] truncate">
-                          {ch.vulnerability_type} ·{' '}
-                          <span className="font-mono text-[#111317]">{ch.dvwa_page_ref}</span>
+                          {maskPaletteTargets ? 'Unknown Vulnerability Class' : ch.vulnerability_type} ·{' '}
+                          <span className="font-mono text-[#111317]">
+                            {maskPaletteTargets ? '/target/handler/' : ch.dvwa_page_ref}
+                          </span>
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
@@ -2447,7 +2350,7 @@ export default function AttackerConsole({
                 <option value="all">All Challenges</option>
                 {challenges.map((ch) => (
                   <option key={ch.challenge_id} value={String(ch.challenge_id)}>
-                    {ch.title}
+                    {maskPaletteTargets ? `Mystery Target #${ch.challenge_id}` : ch.title}
                   </option>
                 ))}
               </Select>
@@ -2473,7 +2376,7 @@ export default function AttackerConsole({
             title="No exploit attempts recorded"
             description="Launch a payload from the Lab Studio to log your offensive verification history."
             action={
-              <Button variant="attacker" size="sm" onClick={() => setActiveTab('labs')}>
+              <Button variant="attacker" size="sm" onClick={() => setActiveTab('studio')}>
                 Open Lab Studio
               </Button>
             }
@@ -2509,7 +2412,9 @@ export default function AttackerConsole({
                             #{item.attempt_id}
                           </td>
                           <td className={`${cellPad} font-semibold text-[#111317] whitespace-nowrap`}>
-                            {item.challenge_title || `Challenge #${item.challenge_id}`}
+                            {maskPaletteTargets
+                              ? `Mystery Target #${item.challenge_id}`
+                              : item.challenge_title || `Challenge #${item.challenge_id}`}
                           </td>
                           <td className={cellPad}>
                             <div className="max-w-[220px] xl:max-w-[280px]">
@@ -2582,11 +2487,19 @@ export default function AttackerConsole({
           title={
             inspectedAttempt
               ? `Attempt #${inspectedAttempt.attempt_id} · ${
-                  inspectedAttempt.challenge_title || `Challenge #${inspectedAttempt.challenge_id}`
+                  maskPaletteTargets
+                    ? `Mystery Target #${inspectedAttempt.challenge_id}`
+                    : inspectedAttempt.challenge_title || `Challenge #${inspectedAttempt.challenge_id}`
                 }`
               : ''
           }
-          subtitle={inspectedTarget ? formatDvwaUrl(inspectedTarget.dvwa_page_ref) : undefined}
+          subtitle={
+            inspectedTarget
+              ? maskPaletteTargets
+                ? '/target/handler/'
+                : formatDvwaUrl(inspectedTarget.dvwa_page_ref)
+              : undefined
+          }
           badge={
             inspectedAttempt && (
               <Badge variant={inspectedAttempt.status === 'success' ? 'green' : 'red'}>
@@ -2644,7 +2557,7 @@ export default function AttackerConsole({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#4B5260]">Vulnerability Class</span>
                     <span className="font-semibold text-[#111317]">
-                      {inspectedTarget.vulnerability_type}
+                      {maskPaletteTargets ? 'Unknown Vulnerability Class' : inspectedTarget.vulnerability_type}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -2673,48 +2586,31 @@ export default function AttackerConsole({
   }
 
   const hasRouteIssue = routeInfo.status !== 'ok' || isInvalidChallengeRoute;
+  const isFocusLab = activeTab === 'studio' && !hasRouteIssue;
+  const shellActiveTab = hasRouteIssue
+    ? ''
+    : activeTab === 'course_room' || (activeTab === 'studio' && activeCourseId)
+      ? 'courses'
+      : activeTab;
 
   return (
-    <CommandDeckShell
+    <LearnerSidebarShell
       user={user}
       roleTheme="attacker"
-      roleLabel="RED TEAM OPS"
       navItems={navItems}
-      activeTab={hasRouteIssue ? '' : activeTab}
+      activeTab={shellActiveTab}
       onTabChange={setActiveTab}
-      searchQuery={searchQuery}
-      onSearchChange={
-        !hasRouteIssue && activeTab === 'attempts'
-          ? (val) => {
-              setSearchQuery(val);
-              setAttemptsPage(1);
-            }
-          : undefined
-      }
       searchPlaceholder={searchPlaceholder}
       commandGroups={commandGroups}
-      headerActions={
-        <div className="hidden sm:flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setDojoMode('labs');
-              setDojoLabId(null);
-              setDojoOpen(true);
-            }}
-          >
-            <BookOpen className="w-4 h-4 text-[#4B5260]" weight="regular" />
-            <span className="hidden lg:inline">Dojo</span>
-          </Button>
-          {typeof onOpenOverview === 'function' && (
-            <Button variant="secondary" size="sm" onClick={onOpenOverview}>
-              <Cube className="w-4 h-4 text-[#D92D20]" weight="regular" />
-              <span className="hidden lg:inline">3D Hub</span>
-            </Button>
-          )}
-        </div>
-      }
+      autoCollapse={isFocusLab || Boolean(activeCourseId && sidebarOpen)}
+      railCollapsed={Boolean(userPrefs?.railCollapsed)}
+      onToggleRail={(nextCollapsed) => {
+        const target =
+          typeof nextCollapsed === 'boolean' ? nextCollapsed : !userPrefs?.railCollapsed;
+        setUserPrefs(saveUserPrefs(user, { railCollapsed: target }));
+      }}
+      keyboardShortcuts={userPrefs?.keyboardShortcuts !== false}
+      onOpenHome={onOpenOverview}
       onSignOut={onSignOut}
     >
       {routeInfo.status === 'forbidden' ? (() => {
@@ -2723,95 +2619,75 @@ export default function AttackerConsole({
           <RouteFeedback
             code={403}
             requestedPath={location.pathname}
-            primaryLabel={bridge ? bridge.label : 'Back to Tracks'}
-            onPrimary={() => navigate(bridge ? bridge.path : '/tracks', { replace: true })}
-            secondaryLabel={bridge ? 'Back to Tracks' : undefined}
-            onSecondary={bridge ? () => navigate('/tracks', { replace: true }) : undefined}
+            primaryLabel={bridge ? bridge.label : 'Back to Courses'}
+            onPrimary={() => navigate(bridge ? bridge.path : '/courses', { replace: true })}
+            secondaryLabel={bridge ? 'Back to Courses' : undefined}
+            onSecondary={bridge ? () => navigate('/courses', { replace: true }) : undefined}
           />
         );
       })() : routeInfo.status === 'not_found' ? (
         <RouteFeedback
           code={404}
           requestedPath={location.pathname}
-          primaryLabel="Back to Tracks"
-          onPrimary={() => navigate('/tracks', { replace: true })}
+          primaryLabel="Back to Courses"
+          onPrimary={() => navigate('/courses', { replace: true })}
         />
       ) : isInvalidChallengeRoute ? (
         <RouteFeedback
           code={404}
           title="Target Not Found"
-          description={`No target module matches challenge #${urlChallengeId}. Select a valid target from the curriculum tracks.`}
+          description={`No target module matches challenge #${urlChallengeId}. Select a valid target from your topic courses.`}
           requestedPath={location.pathname}
-          primaryLabel="Back to Tracks"
-          onPrimary={() => navigate('/tracks', { replace: true })}
+          primaryLabel="Back to Courses"
+          onPrimary={() => navigate('/courses', { replace: true })}
         />
       ) : (
         <>
-          {activeTab === 'paths' && (
-            <LearningPathMap
+          {(activeTab === 'learn' || activeTab === 'courses' || activeTab === 'course_room') && (
+            <CourseHub
               user={user}
-              role="attacker"
-              roadmap={roadmap}
-              tracks={tracks}
-              challenges={challenges}
-              summaryMap={attemptSummaryByChallenge}
-              stats={stats}
-              masteryProfile={masteryProfile}
-              experienceLens={experienceLens}
-              onSelectLens={handleSelectLens}
-              onSelectChallenge={(ch, opts) => selectChallenge(ch, { focusEditor: false, ...(opts || {}) })}
-              onContinueMission={handleSelectNextUnsolved}
-              onOpenTour={onOpenOverview}
-              onOpenDojo={(mode, labId) => {
-                setDojoMode(mode || 'labs');
-                setDojoLabId(labId || null);
-                setDojoOpen(true);
-              }}
-              onOpenRecall={(scopeMods) => {
-                setRecallScopeModules(
-                  Array.isArray(scopeMods) && scopeMods.length > 0 ? scopeMods : null
-                );
-                setRecallOpen(true);
-              }}
-              mysteryMode={mysteryMode}
-              onToggleMystery={handleToggleMystery}
+              view={activeTab}
+              courseId={routeInfo.courseId}
+              onOpenCalibration={() => setDojoOpen(true)}
+              onOpen3DRange={onOpenOverview}
+              codeFontSize={userPrefs?.codeFontSize}
+              codeLineWrap={Boolean(userPrefs?.codeLineWrap)}
             />
           )}
-          {activeTab === 'labs' && renderLabStudioTab()}
+          {activeTab === 'studio' && renderLabStudioTab()}
           {activeTab === 'attempts' && renderAttemptsTab()}
-          {activeTab === 'profile' && <ProfileView user={user} stats={profileStats} />}
-          {activeTab === 'settings' && <SettingsView user={user} onAccountDeleted={onSignOut} />}
+          {(activeTab === 'profile' || activeTab === 'settings') && (
+            <div className="flex-1 lg:min-h-0 lg:overflow-y-auto">
+              <AccountHubView
+                user={user}
+                stats={profileStats}
+                initialSubTab={activeTab === 'settings' ? 'settings' : 'profile'}
+                onSubTabChange={(sub) => {
+                  if (sub === 'settings' && activeTab !== 'settings') {
+                    navigate('/settings');
+                  } else if (sub === 'profile' && activeTab !== 'profile') {
+                    navigate('/profile');
+                  }
+                }}
+                onUserUpdated={onUserUpdated}
+                onAccountDeleted={onAccountDeleted || onSignOut}
+                onSignOut={onSignOut}
+              />
+            </div>
+          )}
         </>
       )}
       <OnboardingDojoModal
-        key={`att-dojo-${dojoOpen ? 'open' : 'closed'}-${dojoMode}-${dojoLabId || ''}`}
+        key={`att-dojo-${dojoOpen ? 'open' : 'closed'}`}
         open={dojoOpen}
         onClose={() => setDojoOpen(false)}
         onLaunchFirstLab={handleSelectNextUnsolved}
         roadmap={roadmap}
-        initialMode={dojoMode}
-        initialLabId={dojoLabId}
-        onSelectLens={handleSelectLens}
+        initialMode="placement"
         role="attacker"
         user={user}
       />
-      <RecallDrillModal
-        key={`att-recall-${recallOpen ? 'open' : 'closed'}-${(recallScopeModules || []).join(',')}`}
-        open={recallOpen}
-        onClose={() => {
-          setRecallOpen(false);
-          setRecallScopeModules(null);
-          fetchMasteryProfile()
-            .then((m) => {
-              if (m) setMasteryProfile(m);
-            })
-            .catch(() => {});
-        }}
-        initialDrill={masteryProfile?.recall_drill}
-        recallQueue={masteryProfile?.recall_queue || []}
-        initialModulesScope={recallScopeModules}
-      />
       <TactileToast toasts={toasts} onDismiss={dismissToast} />
-    </CommandDeckShell>
+    </LearnerSidebarShell>
   );
 }

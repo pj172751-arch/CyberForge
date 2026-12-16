@@ -1,7 +1,7 @@
 """Strict Pydantic v2 schemas for the CyberForge modular curriculum catalog."""
 
 from typing import Dict, List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class _StrictModel(BaseModel):
@@ -285,3 +285,137 @@ class ModuleSpec(_StrictModel):
 class ModuleCollection(_StrictModel):
     modules: Dict[str, ModuleSpec] = Field(min_length=1)
     cwe_options: List[CweOptionSpec] = Field(default_factory=list)
+
+
+class RoleCourseLessonSection(_StrictModel):
+    id: str = Field(min_length=1)
+    kind: Literal["concept", "code_walkthrough"]
+    title: str = Field(min_length=1)
+    estimated_mins: int = Field(ge=1)
+    summary: str = Field(min_length=1)
+    language: str = Field(min_length=1)
+    code_snippet: str = Field(min_length=1)
+    takeaways: List[str] = Field(min_length=1)
+    taint_nodes: List[TaintNodeSpec] = Field(default_factory=list)
+    highlight_line: Optional[int] = Field(default=None, ge=1)
+    highlight_reason: Optional[str] = None
+
+    @field_validator("takeaways")
+    @classmethod
+    def check_takeaways_non_empty(cls, items: List[str]) -> List[str]:
+        if any(not str(item).strip() for item in items):
+            raise ValueError("takeaways entries must be non-empty strings")
+        return items
+
+    @model_validator(mode="after")
+    def check_kind_fields(self) -> "RoleCourseLessonSection":
+        if self.kind == "concept":
+            if len(self.taint_nodes) != 3 or [n.stage for n in self.taint_nodes] != ["source", "guard", "sink"]:
+                raise ValueError(f"concept section '{self.id}' must define 3 taint_nodes in source -> guard -> sink order")
+            if self.highlight_line is not None or self.highlight_reason is not None:
+                raise ValueError(f"concept section '{self.id}' must not define highlight_line/highlight_reason")
+        else:
+            line_count = len(self.code_snippet.splitlines())
+            if self.highlight_line is None or self.highlight_line > line_count:
+                raise ValueError(
+                    f"code_walkthrough section '{self.id}' highlight_line ({self.highlight_line}) "
+                    f"must be between 1 and {line_count}"
+                )
+            if not (self.highlight_reason or "").strip():
+                raise ValueError(f"code_walkthrough section '{self.id}' must define highlight_reason")
+        return self
+
+
+class RoleCourseExamOption(_StrictModel):
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+
+
+class RoleCourseExamQuestion(_StrictModel):
+    id: str = Field(min_length=1)
+    prompt: str = Field(min_length=1)
+    code_snippet: str = Field(min_length=1)
+    language: str = Field(min_length=1)
+    options: List[RoleCourseExamOption] = Field(min_length=3, max_length=4)
+    correct_id: str = Field(min_length=1)
+    explanation: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_valid_options(self) -> "RoleCourseExamQuestion":
+        opt_ids = [o.id for o in self.options]
+        if len(set(opt_ids)) != len(opt_ids):
+            raise ValueError(f"question '{self.id}' has duplicate option IDs")
+        if self.correct_id not in opt_ids:
+            raise ValueError(f"question '{self.id}' correct_id '{self.correct_id}' not in options {opt_ids}")
+        return self
+
+
+class RoleCourseMiniExam(_StrictModel):
+    pass_threshold: int = Field(ge=1)
+    questions: List[RoleCourseExamQuestion] = Field(min_length=3)
+
+    @model_validator(mode="after")
+    def check_threshold_and_ids(self) -> "RoleCourseMiniExam":
+        q_ids = [q.id for q in self.questions]
+        if len(set(q_ids)) != len(q_ids):
+            raise ValueError("mini_exam contains duplicate question IDs")
+        if self.pass_threshold > len(self.questions):
+            raise ValueError(f"pass_threshold ({self.pass_threshold}) exceeds question count ({len(self.questions)})")
+        return self
+
+
+class RoleCourseSpec(_StrictModel):
+    course_id: str = Field(min_length=1)
+    code: str = Field(min_length=1)
+    order: int = Field(ge=0)
+    role_scope: Literal["attacker", "defender"]
+    title: str = Field(min_length=1)
+    subtitle: str = Field(min_length=1)
+    level: Literal["Beginner", "Intermediate", "Advanced", "Specialist", "Capstone"]
+    status: Literal["foundation", "live", "upcoming", "capstone"]
+    estimated_mins: int = Field(ge=1)
+    target_engine: Literal["client", "dvwa", "modern", "ai", "mixed"]
+    language: str = Field(min_length=1)
+    engine_label: str = Field(min_length=1)
+    prerequisites: List[str] = Field(default_factory=list)
+    foundation_ids: List[str] = Field(default_factory=list)
+    modules: List[str] = Field(default_factory=list)
+    mystery_mode: bool = False
+    lesson_sections: List[RoleCourseLessonSection] = Field(min_length=1)
+    mini_exam: Optional[RoleCourseMiniExam] = None
+
+    @model_validator(mode="after")
+    def check_course_structure(self) -> "RoleCourseSpec":
+        sec_ids = [s.id for s in self.lesson_sections]
+        if len(set(sec_ids)) != len(sec_ids):
+            raise ValueError(f"course '{self.course_id}' contains duplicate lesson_section IDs")
+        kinds = [s.kind for s in self.lesson_sections]
+        if self.status != "upcoming":
+            if "concept" not in kinds or "code_walkthrough" not in kinds:
+                raise ValueError(f"course '{self.course_id}' must include both 'concept' and 'code_walkthrough' sections")
+            if self.mini_exam is None:
+                raise ValueError(f"course '{self.course_id}' (status={self.status}) must include a mini_exam")
+        if self.status == "foundation":
+            if not self.foundation_ids or self.modules:
+                raise ValueError(f"foundation course '{self.course_id}' must set foundation_ids and empty modules")
+        if self.status == "capstone":
+            if not self.mystery_mode or len(self.modules) < 2:
+                raise ValueError(f"capstone course '{self.course_id}' must enable mystery_mode and define >= 2 modules")
+        return self
+
+
+class RoleCoursesCatalog(_StrictModel):
+    courses: List[RoleCourseSpec] = Field(min_length=25)
+
+    @model_validator(mode="after")
+    def check_unique_courses(self) -> "RoleCoursesCatalog":
+        ids = [c.course_id for c in self.courses]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Duplicate course_id in role_courses catalog")
+        role_orders = [(c.role_scope, c.order) for c in self.courses]
+        if len(set(role_orders)) != len(role_orders):
+            raise ValueError("Duplicate (role_scope, order) in role_courses catalog")
+        role_codes = [(c.role_scope, c.code) for c in self.courses]
+        if len(set(role_codes)) != len(role_codes):
+            raise ValueError("Duplicate (role_scope, code) in role_courses catalog")
+        return self

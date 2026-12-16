@@ -9,10 +9,76 @@ const SIBLING_REFRESH_WINDOW_MS = 5000;
 const TAB_ID = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
 const DEFAULT_PREFS = {
-  defaultLanding: 'tracks',
+  defaultLanding: 'dashboard',
   compactTables: false,
   autoRefreshActivity: true,
+  railCollapsed: false,
+  splitRatio: 50,
+  codeFontSize: 13,
+  codeLineWrap: false,
+  calmMotion: false,
+  keyboardShortcuts: true,
+  rememberDrafts: true,
 };
+
+const VALID_CODE_FONT_SIZES = new Set([13, 14, 15]);
+
+function clampSplitRatio(value, fallback = DEFAULT_PREFS.splitRatio) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.min(68, Math.max(32, value));
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) {
+      return Math.min(68, Math.max(32, parsed));
+    }
+  }
+  return fallback;
+}
+
+function normalizeCodeFontSize(value, fallback = DEFAULT_PREFS.codeFontSize) {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : NaN;
+  return VALID_CODE_FONT_SIZES.has(num) ? num : fallback;
+}
+
+function sanitizePrefs(raw, base = DEFAULT_PREFS) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const landing = src.defaultLanding ?? base.defaultLanding;
+  return {
+    defaultLanding: landing === 'home' ? 'home' : 'dashboard',
+    compactTables:
+      typeof src.compactTables === 'boolean' ? src.compactTables : Boolean(base.compactTables),
+    autoRefreshActivity:
+      typeof src.autoRefreshActivity === 'boolean'
+        ? src.autoRefreshActivity
+        : Boolean(base.autoRefreshActivity),
+    railCollapsed:
+      typeof src.railCollapsed === 'boolean' ? src.railCollapsed : Boolean(base.railCollapsed),
+    splitRatio: clampSplitRatio(src.splitRatio, base.splitRatio),
+    codeFontSize: normalizeCodeFontSize(src.codeFontSize, base.codeFontSize),
+    codeLineWrap:
+      typeof src.codeLineWrap === 'boolean' ? src.codeLineWrap : Boolean(base.codeLineWrap),
+    calmMotion: typeof src.calmMotion === 'boolean' ? src.calmMotion : Boolean(base.calmMotion),
+    keyboardShortcuts:
+      typeof src.keyboardShortcuts === 'boolean'
+        ? src.keyboardShortcuts
+        : Boolean(base.keyboardShortcuts),
+    rememberDrafts:
+      typeof src.rememberDrafts === 'boolean'
+        ? src.rememberDrafts
+        : Boolean(base.rememberDrafts),
+  };
+}
+
+export function applyCalmMotionPreference(calm) {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  document.documentElement.dataset.calmMotion = calm ? 'true' : 'false';
+}
 
 const listeners = new Set();
 const seenNonces = new Set();
@@ -196,29 +262,28 @@ export function getUserPrefs(user) {
   if (!stored || typeof stored !== 'object') {
     return { ...DEFAULT_PREFS };
   }
-  return {
-    defaultLanding: stored.defaultLanding === 'home' ? 'home' : 'tracks',
-    compactTables: Boolean(stored.compactTables),
-    autoRefreshActivity:
-      typeof stored.autoRefreshActivity === 'boolean' ? stored.autoRefreshActivity : true,
-  };
+  return sanitizePrefs(stored, DEFAULT_PREFS);
 }
 
 export function saveUserPrefs(user, patch) {
   const current = getUserPrefs(user);
-  const next = {
-    defaultLanding:
-      (patch?.defaultLanding ?? current.defaultLanding) === 'home' ? 'home' : 'tracks',
-    compactTables: Boolean(patch?.compactTables ?? current.compactTables),
-    autoRefreshActivity:
-      typeof patch?.autoRefreshActivity === 'boolean'
-        ? patch.autoRefreshActivity
-        : current.autoRefreshActivity,
-  };
+  const next = sanitizePrefs(
+    patch && typeof patch === 'object' ? { ...current, ...patch } : current,
+    current
+  );
   const key = getUserScopedKey('cf_prefs', user);
   if (key && typeof window !== 'undefined') {
     writeJsonStorage(window.localStorage, key, next);
+    applyCalmMotionPreference(next.calmMotion);
+    if (next.rememberDrafts === false) {
+      purgeUserDrafts(user);
+    }
     window.dispatchEvent(new CustomEvent(PREFS_UPDATED_EVENT, { detail: next }));
+  } else {
+    applyCalmMotionPreference(next.calmMotion);
+    if (next.rememberDrafts === false) {
+      purgeUserDrafts(user);
+    }
   }
   return next;
 }
@@ -299,22 +364,115 @@ export function clearWorkbenchDraft(user, challengeId) {
   }
 }
 
-export function clearUserSessionDrafts(user) {
-  const prefix = getUserScopedKey('cf_draft', user);
-  if (!prefix || typeof window === 'undefined' || !window.sessionStorage) return;
+export function purgeUserDrafts(user) {
+  if (!user?.id || !user?.role || typeof window === 'undefined' || !window.sessionStorage) {
+    return 0;
+  }
+  const escapeRe = (val) => String(val).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^cf_draft_(?:.*_)?${escapeRe(user.role)}_${escapeRe(user.id)}(_|$)`);
   try {
-    const matchPrefix = `${prefix}_`;
     const toRemove = [];
     for (let i = 0; i < window.sessionStorage.length; i += 1) {
       const k = window.sessionStorage.key(i);
-      if (k && k.startsWith(matchPrefix)) {
+      if (k && pattern.test(k)) {
         toRemove.push(k);
       }
     }
     for (const k of toRemove) {
       window.sessionStorage.removeItem(k);
     }
+    return toRemove.length;
   } catch {
-    // Ignore storage errors
+    return 0;
   }
+}
+
+export function clearUserSessionDrafts(user) {
+  purgeUserDrafts(user);
+}
+
+export function readCalibrationDismissed(user) {
+  const key = getUserScopedKey('cf_calibration_dismissed', user);
+  if (!key || typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === '1' || raw === 'true') return true;
+    return raw ? Boolean(JSON.parse(raw)) : false;
+  } catch {
+    return false;
+  }
+}
+
+export function writeCalibrationDismissed(user, dismissed) {
+  const value = Boolean(dismissed);
+  const key = getUserScopedKey('cf_calibration_dismissed', user);
+  if (key && typeof window !== 'undefined') {
+    writeJsonStorage(window.localStorage, key, value);
+  }
+  return value;
+}
+
+function normalizeCompletedUnits(units) {
+  if (!Array.isArray(units)) return [];
+  const unique = [];
+  const seen = new Set();
+  for (const item of units) {
+    const id = typeof item === 'string' ? item.trim() : '';
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      unique.push(id);
+    }
+  }
+  return unique;
+}
+
+export function readCourseUnitProgress(user, courseId) {
+  const cleanCourseId = typeof courseId === 'string' ? courseId.trim() : String(courseId || '').trim();
+  const base = getUserScopedKey('cf_course_progress', user);
+  const calibrationDismissed = readCalibrationDismissed(user);
+  if (!base || !cleanCourseId || typeof window === 'undefined') {
+    return { completedUnits: [], calibrationDismissed };
+  }
+  const key = `${base}_${cleanCourseId}`;
+  const stored = readJsonStorage(window.localStorage, key);
+  if (!stored || typeof stored !== 'object') {
+    return { completedUnits: [], calibrationDismissed };
+  }
+  return {
+    completedUnits: normalizeCompletedUnits(stored.completedUnits),
+    calibrationDismissed:
+      typeof stored.calibrationDismissed === 'boolean'
+        ? stored.calibrationDismissed
+        : calibrationDismissed,
+    ...(typeof stored.updatedAt === 'string' ? { updatedAt: stored.updatedAt } : {}),
+  };
+}
+
+export function writeCourseUnitProgress(user, courseId, patch) {
+  const cleanCourseId = typeof courseId === 'string' ? courseId.trim() : String(courseId || '').trim();
+  const current = readCourseUnitProgress(user, cleanCourseId);
+  const baseUnits =
+    patch && Array.isArray(patch.completedUnits)
+      ? normalizeCompletedUnits(patch.completedUnits)
+      : current.completedUnits;
+  const nextUnits =
+    patch && typeof patch.addUnit === 'string' && patch.addUnit.trim()
+      ? normalizeCompletedUnits([...baseUnits, patch.addUnit])
+      : baseUnits;
+  const nextCalibration =
+    patch && typeof patch.calibrationDismissed === 'boolean'
+      ? writeCalibrationDismissed(user, patch.calibrationDismissed)
+      : current.calibrationDismissed;
+
+  const next = {
+    completedUnits: nextUnits,
+    ...(typeof nextCalibration === 'boolean' ? { calibrationDismissed: nextCalibration } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const base = getUserScopedKey('cf_course_progress', user);
+  if (base && cleanCourseId && typeof window !== 'undefined') {
+    writeJsonStorage(window.localStorage, `${base}_${cleanCourseId}`, next);
+  }
+  return next;
 }

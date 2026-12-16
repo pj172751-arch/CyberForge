@@ -980,6 +980,140 @@ class PolicyGatewayTestCase(unittest.TestCase):
         self.assertEqual(len(ops_ref_cookies), 1)
         self.assertIn("max-age=43200", ops_ref_cookies[0].lower())
 
+    def test_role_course_routes_allowlist_auth_cross_role_and_anti_spoiler(self):
+        from backend.curriculum import get_role_courses_catalog
+        from backend.tutor_engine import clear_pedagogy_state
+
+        clear_pedagogy_state()
+        for role in ("attacker", "defender"):
+            routes = policy_mod.ALLOWED_ROUTES_BY_ROLE[role]
+            for expected in ("/dashboard", "/courses", "/courses/:courseId"):
+                self.assertIn(expected, routes)
+        for role in ("moderator", "admin"):
+            self.assertNotIn("/dashboard", policy_mod.ALLOWED_ROUTES_BY_ROLE[role])
+            self.assertNotIn("/courses/:courseId", policy_mod.ALLOWED_ROUTES_BY_ROLE[role])
+
+        pub = self._plane_headers("public")
+        unauth = TestClient(main_mod.app)
+        self.assertEqual(unauth.get("/api/curriculum/courses", headers=pub).status_code, 401)
+        self.assertEqual(unauth.get("/api/curriculum/courses/a01_sqli", headers=pub).status_code, 401)
+        # Unauthenticated POST is rejected by the CSRF/auth edge before grading (never 200).
+        self.assertIn(
+            unauth.post("/api/curriculum/courses/a01_sqli/exam", json={"answers": {}}, headers=pub).status_code,
+            (401, 403),
+        )
+
+        att_client, att_login = self._login("att_alpha", "public", "10.61.0.1")
+        def_client, def_login = self._login("def_alpha", "public", "10.61.0.2")
+        self.assertIn("csrf_token", att_login)
+        self.assertIn("csrf_token", def_login)
+
+        def hdr(login):
+            return {
+                **pub,
+                "Origin": "http://127.0.0.1:8080",
+                "Sec-Fetch-Site": "same-origin",
+                "X-CyberForge-CSRF": login["csrf_token"],
+            }
+
+        # Course list: role scoped, enriched, no answer keys.
+        listing = att_client.get("/api/curriculum/courses", headers=pub)
+        self.assertEqual(listing.status_code, 200)
+        body = listing.json()
+        self.assertTrue(body["courses"])
+        self.assertTrue(all(c["role_scope"] == "attacker" for c in body["courses"]))
+        for key in ("total_courses", "live_courses", "completed_courses", "completed_labs", "total_labs",
+                    "passed_exams", "fading_courses", "next_course_id"):
+            self.assertIn(key, body["summary"])
+        self.assertEqual(body["summary"]["next_course_id"], "a00_foundations")
+        raw = listing.text
+        self.assertNotIn("correct_id", raw)
+        self.assertNotIn("reference_payload", raw)
+        sqli_row = next(c for c in body["courses"] if c["course_id"] == "a01_sqli")
+        self.assertEqual(sqli_row["course_code"], "A01")
+        self.assertEqual([lab["module_key"] for lab in sqli_row["linked_labs"]], ["sqli"])
+        self.assertEqual(sqli_row["linked_labs"][0]["route_path"], f"/studio/{self.ch_a.challenge_id}?course=a01_sqli")
+        self.assertTrue(sqli_row["linked_labs"][0]["completed"])
+        self.assertEqual(sqli_row["completed_labs"], 1)
+        self.assertFalse(sqli_row["exam_passed"])
+        self.assertFalse(sqli_row["completed"])
+
+        # Mystery capstone: titles/modules/tracks masked, module list hidden.
+        capstone = next(c for c in body["courses"] if c["course_id"] == "a12_blind_capstone")
+        self.assertEqual(capstone["modules"], [])
+        self.assertTrue(capstone["linked_labs"])
+        for lab in capstone["linked_labs"]:
+            self.assertEqual(lab["module_key"], "classified")
+            self.assertEqual(lab["track_id"], "classified")
+            self.assertEqual(lab["title"], f"Mystery Target #{lab['challenge_id']}")
+            self.assertTrue(lab["route_path"].endswith("&mystery=1"))
+
+        # Cross-role and ops-role denial.
+        self.assertEqual(att_client.get("/api/curriculum/courses/d01_soc_injection", headers=pub).status_code, 403)
+        self.assertEqual(def_client.get("/api/curriculum/courses/a01_sqli", headers=pub).status_code, 403)
+        self.assertEqual(
+            att_client.post(
+                "/api/curriculum/courses/d01_soc_injection/exam", json={"answers": {}}, headers=hdr(att_login)
+            ).status_code,
+            403,
+        )
+        self.assertEqual(att_client.get("/api/curriculum/courses/no_such_course", headers=pub).status_code, 404)
+        for username in ("mod_alpha", "root_admin"):
+            ops_client, _ = self._login(username, "ops", "10.61.0.9")
+            ops = self._plane_headers("ops")
+            self.assertEqual(ops_client.get("/api/curriculum/courses", headers=ops).status_code, 403)
+            self.assertEqual(ops_client.get("/api/curriculum/courses/a01_sqli", headers=ops).status_code, 403)
+            self.assertIn(ops_client.get("/api/curriculum/courses", headers=pub).status_code, (401, 403))
+
+        # Detail strips answer keys and carries navigation.
+        detail = att_client.get("/api/curriculum/courses/a01_sqli", headers=pub)
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotIn("correct_id", detail.text)
+        self.assertNotIn("explanation", detail.json()["mini_exam"]["questions"][0])
+        d = detail.json()
+        self.assertEqual(d["prev_course_id"], "a00_foundations")
+        self.assertEqual(d["next_course_id"], "a02_exec")
+        self.assertEqual(d["mini_exam"]["passed"], False)
+        self.assertEqual(d["course_code"], "A01")
+
+        cap_detail = att_client.get("/api/curriculum/courses/a12_blind_capstone", headers=pub).json()
+        self.assertEqual(cap_detail["modules"], [])
+        self.assertTrue(all(lab["module_key"] == "classified" for lab in cap_detail["linked_labs"]))
+
+        # Exam: extra fields rejected, oversize keys rejected, grading persists best result.
+        h = hdr(att_login)
+        self.assertEqual(
+            att_client.post("/api/curriculum/courses/a01_sqli/exam", json={"answers": {}, "passed": True}, headers=h).status_code,
+            422,
+        )
+        self.assertEqual(
+            att_client.post("/api/curriculum/courses/a01_sqli/exam", json={"answers": {"x" * 65: "a"}}, headers=h).status_code,
+            422,
+        )
+        miss = att_client.post("/api/curriculum/courses/a01_sqli/exam", json={"answers": {}}, headers=h)
+        self.assertEqual(miss.status_code, 200)
+        self.assertFalse(miss.json()["passed"])
+        self.assertNotIn("correct_id", miss.text)
+
+        course = next(c for c in get_role_courses_catalog().courses if c.course_id == "a01_sqli")
+        answers = {q.id: q.correct_id for q in course.mini_exam.questions}
+        hit = att_client.post("/api/curriculum/courses/a01_sqli/exam", json={"answers": answers}, headers=h)
+        self.assertEqual(hit.status_code, 200)
+        self.assertTrue(hit.json()["passed"])
+        self.assertEqual(hit.json()["next_course_id"], "a02_exec")
+
+        # A later miss never downgrades the recorded pass; lab + exam => course completed.
+        att_client.post("/api/curriculum/courses/a01_sqli/exam", json={"answers": {}}, headers=h)
+        row = next(c for c in att_client.get("/api/curriculum/courses", headers=pub).json()["courses"]
+                   if c["course_id"] == "a01_sqli")
+        self.assertTrue(row["exam_passed"])
+        self.assertEqual(row["last_score"], len(answers))
+        self.assertTrue(att_client.get("/api/curriculum/courses/a01_sqli", headers=pub).json()["mini_exam"]["passed"])
+        # Passing state is per-user.
+        def_row = def_client.get("/api/curriculum/courses", headers=pub).json()
+        self.assertTrue(all(c["role_scope"] == "defender" and not c["exam_passed"] for c in def_row["courses"]))
+        clear_pedagogy_state()
+
 
 if __name__ == "__main__":
     unittest.main()

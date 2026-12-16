@@ -15,6 +15,7 @@ import { Button, Modal } from './components/ui/primitives';
 import { KineticTypeCurtain } from './components/ui/kinetic';
 import { setUnauthorizedHandler, tryRefreshSession } from './shared/api/client';
 import {
+  applyCalmMotionPreference,
   clearUserSessionDrafts,
   getUserPrefs,
   subscribeAuthSync,
@@ -105,7 +106,6 @@ export default function App() {
   const [sessionRetryAfter, setSessionRetryAfter] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [suppressNextRedirect, setSuppressNextRedirect] = useState(false);
-  const [justSignedUp, setJustSignedUp] = useState(false);
   const [pendingAuthNotice, setPendingAuthNotice] = useState(null);
   const [accessExpiresAt, setAccessExpiresAt] = useState(null);
   const [isTabVisible, setIsTabVisible] = useState(() =>
@@ -114,6 +114,7 @@ export default function App() {
 
   useEffect(() => {
     currentUserRef.current = currentUser;
+    applyCalmMotionPreference(Boolean(getUserPrefs(currentUser)?.calmMotion));
   }, [currentUser]);
 
   const updateAccessExpiresAt = useCallback((value) => {
@@ -122,15 +123,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (justSignedUp && location.pathname === '/home') {
-      let active = true;
-      Promise.resolve().then(() => {
-        if (active) setJustSignedUp(false);
-      });
-      return () => {
-        active = false;
-      };
-    }
     if (!suppressNextRedirect || currentUser || location.pathname !== '/login') {
       return undefined;
     }
@@ -143,7 +135,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [suppressNextRedirect, justSignedUp, currentUser, location.pathname]);
+  }, [suppressNextRedirect, currentUser, location.pathname]);
 
   const isSignUp = location.pathname !== '/login';
   const [fullName, setFullName] = useState('');
@@ -243,7 +235,6 @@ export default function App() {
         curtainRef.current?.cancel?.();
         clearCurrentUser();
         updateAccessExpiresAt(null);
-        setJustSignedUp(false);
         setSuppressNextRedirect(true);
         setPendingAuthNotice('signed_out');
         setCurrentUser(null);
@@ -390,7 +381,6 @@ export default function App() {
         return;
       }
 
-      setJustSignedUp(isSignUp);
       updateAccessExpiresAt(res.accessExpiresAt ?? null);
       setCurrentUser(user);
       setCapabilities(res.capabilities || []);
@@ -401,16 +391,21 @@ export default function App() {
 
       const nextParam = new URLSearchParams(location.search).get('next');
       const safeNext = sanitizePublicNextPath(nextParam, user.role);
-      const defaultTarget = isSignUp
-        ? defaultRouteForPublicRole(user.role)
-        : getUserPrefs(user).defaultLanding === 'home'
+      const defaultTarget =
+        getUserPrefs(user).defaultLanding === 'home'
           ? '/home'
-          : '/tracks';
+          : defaultRouteForPublicRole(user.role);
       navigate(safeNext || defaultTarget, { replace: true });
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const handleUserUpdated = useCallback((updatedUser) => {
+    if (updatedUser && typeof updatedUser === 'object') {
+      setCurrentUser((prev) => ({ ...prev, ...updatedUser }));
+    }
+  }, []);
 
   const handleLogout = async (options) => {
     curtainRef.current?.cancel?.();
@@ -428,7 +423,6 @@ export default function App() {
     } finally {
       clearCurrentUser();
       updateAccessExpiresAt(null);
-      setJustSignedUp(false);
       setSuppressNextRedirect(true);
       setPendingAuthNotice(logoutConfirmed ? 'signed_out' : 'logout_unconfirmed');
       setCurrentUser(null);
@@ -480,17 +474,17 @@ export default function App() {
         ? activeRole === 'defender'
           ? `/remediate/${challenge.challenge_id}`
           : `/studio/${challenge.challenge_id}`
-        : '/tracks';
+        : '/dashboard';
       if (locationRef.current === targetPath) {
         return;
       }
       triggerKineticTransition({
         role: activeRole,
-        title: challenge?.title || 'OWASP Curriculum Atlas',
-        subtitle: challenge?.vulnerability_type || 'Structured Training Tracks',
+        title: challenge?.title || 'Role Dashboard',
+        subtitle: challenge?.vulnerability_type || 'Topic Courses & Live Labs',
         trackLabel: challenge
           ? challenge.dvwa_page_ref || 'DIRECT LAB LAUNCH'
-          : 'CURRICULUM TRACKS',
+          : 'LEARNING DASHBOARD',
         onMidpoint: () => {
           if (locationRef.current !== targetPath) {
             navigate(targetPath);
@@ -1057,11 +1051,10 @@ export default function App() {
   } else if (currentUser.role === 'defender') {
     const nextParam = new URLSearchParams(location.search).get('next');
     const safeAuthNext = sanitizePublicNextPath(nextParam, currentUser.role);
-    const defaultAuthLanding = justSignedUp
-      ? '/home'
-      : getUserPrefs(currentUser).defaultLanding === 'home'
+    const defaultAuthLanding =
+      getUserPrefs(currentUser).defaultLanding === 'home'
         ? '/home'
-        : '/tracks';
+        : defaultRouteForPublicRole(currentUser.role);
     routedContent = (
       <Routes>
         <Route path="/" element={<Navigate to={defaultAuthLanding} replace />} />
@@ -1088,6 +1081,8 @@ export default function App() {
               capabilities={capabilities}
               onSignOut={handleLogout}
               onOpenOverview={handleOpenOverview}
+              onUserUpdated={handleUserUpdated}
+              onAccountDeleted={handleLogout}
             />
           }
         />
@@ -1096,11 +1091,10 @@ export default function App() {
   } else {
     const nextParam = new URLSearchParams(location.search).get('next');
     const safeAuthNext = sanitizePublicNextPath(nextParam, currentUser.role);
-    const defaultAuthLanding = justSignedUp
-      ? '/home'
-      : getUserPrefs(currentUser).defaultLanding === 'home'
+    const defaultAuthLanding =
+      getUserPrefs(currentUser).defaultLanding === 'home'
         ? '/home'
-        : '/tracks';
+        : defaultRouteForPublicRole(currentUser.role);
     routedContent = (
       <Routes>
         <Route path="/" element={<Navigate to={defaultAuthLanding} replace />} />
@@ -1127,6 +1121,8 @@ export default function App() {
               capabilities={capabilities}
               onSignOut={handleLogout}
               onOpenOverview={handleOpenOverview}
+              onUserUpdated={handleUserUpdated}
+              onAccountDeleted={handleLogout}
             />
           }
         />

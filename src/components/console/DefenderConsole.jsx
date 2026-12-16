@@ -7,13 +7,9 @@ import {
   BookOpen,
   CheckCircle,
   ClockCounterClockwise,
-  Code,
   Compass,
   Cube,
-  Detective,
   Gear,
-  Globe,
-  Lightning,
   LockKey,
   ShieldCheck,
   ShieldWarning,
@@ -24,16 +20,16 @@ import {
 } from '@phosphor-icons/react';
 import { apiFetch } from '../../shared/api/client';
 import {
+  applyCalmMotionPreference,
   getLastCourse,
   getUserPrefs,
-  getUserScopedKey,
   PREFS_UPDATED_EVENT,
+  saveUserPrefs,
   setLastLab,
 } from '../../shared/api/sessionSync';
 import {
   classifyMysteryChallenge,
   fetchCurriculumRoadmap,
-  fetchMasteryProfile,
   locateChallengeSink,
 } from '../../public/api/learnerApi';
 import {
@@ -43,8 +39,11 @@ import {
   getDifficultyVariant,
 } from '../../shared/utils/formatters';
 import {
+  buildLabSearch,
   classifyPublicPath,
+  coursePath,
   defenderPathForTab,
+  getLabCourseQuery,
   getPublicDocumentTitle,
   resolveCrossRoleBridgePath,
 } from '../../utils/publicRoutes';
@@ -66,32 +65,25 @@ import {
   TactileToast,
   VerdictStamp,
 } from '../ui/spells';
+import { ButtonToProgress, TabPillGlide } from '../ui/microSpells';
 import { KineticTitleRoll } from '../ui/kinetic';
-import CommandDeckShell from './CommandDeckShell';
+import LearnerSidebarShell from '../../public/layout/LearnerSidebarShell';
 import CrossStackTransferCard from './CrossStackTransferCard';
-import { ProfileView, SettingsView } from './AccountViews';
-import {
-  HttpWireInspector,
-  LiveSinkVisualizer,
-  MissionRibbon,
-  SinkCodeViewer,
-} from './LabVisualizer';
-import LearningPathMap from './LearningPathMap';
+import { AccountHubView } from '../../public/account/AccountHubView';
 import OnboardingDojoModal from './OnboardingDojoModal';
-import RecallDrillModal from './RecallDrillModal';
 import StudioBriefPanel from './StudioBriefPanel';
+import CourseFocusSidebar from '../../public/learning/CourseFocusSidebar';
+import CourseHub from '../../public/learning/CourseHub';
+import FocusBreadcrumbBar from '../../public/learning/FocusBreadcrumbBar';
+import ResizableSplitPane from '../../public/learning/ResizableSplitPane';
+import StudioDarkroomPane from '../../public/learning/StudioDarkroomPane';
+import { useCourseDetail, useFocusSidebarOpen } from '../../public/learning/useCourseData';
 
 const SECURITY_LEVELS = [
   { value: 'low', label: 'Low', badge: 'red', description: 'Baseline handler with minimal input checks or output escaping.' },
   { value: 'medium', label: 'Medium', badge: 'amber', description: 'Partial blocklist filtering and basic sanitization prior to execution.' },
   { value: 'high', label: 'High', badge: 'cobalt', description: 'Strict server-side validation, tighter type checks, and anti-CSRF controls.' },
   { value: 'impossible', label: 'Impossible', badge: 'green', description: 'Parameterized queries, explicit allowlists, and defense-in-depth hardening.' },
-];
-const SOURCE_TIERS = [
-  { id: 'low', label: 'Low' },
-  { id: 'medium', label: 'Med' },
-  { id: 'high', label: 'High' },
-  { id: 'impossible', label: 'Impossible' },
 ];
 const LEVEL_BADGE_VARIANT = { low: 'red', medium: 'amber', high: 'cobalt', impossible: 'green' };
 const HARDENING_STATUS_FILTERS = [
@@ -135,12 +127,13 @@ function readInitialMystery(search) {
   return raw === '1' || raw === 'true';
 }
 
-function buildDefenderLabSearch(tier, mystery) {
-  const params = new URLSearchParams();
-  if (tier && DEFENDER_TIER_SET.has(tier)) params.set('tier', tier);
-  if (mystery) params.set('mystery', '1');
-  const str = params.toString();
-  return str ? `?${str}` : '';
+function buildDefenderLabSearch(tier, mystery, courseId = null) {
+  return buildLabSearch({
+    tier,
+    mystery,
+    courseId,
+    tiers: DEFENDER_TIER_SET,
+  });
 }
 
 function getRemediationGuidance(vulnerabilityType) {
@@ -185,6 +178,8 @@ export default function DefenderConsole({
   user,
   onSignOut,
   onOpenOverview,
+  onUserUpdated,
+  onAccountDeleted,
 }) {
   const defenderId = user?.id;
   const location = useLocation();
@@ -196,6 +191,7 @@ export default function DefenderConsole({
   );
   const activeTab = routeInfo.tab;
   const urlChallengeId = routeInfo.challengeId;
+  const activeCourseId = useMemo(() => getLabCourseQuery(location.search), [location.search]);
   const initialUrlChallengeIdRef = useRef(urlChallengeId);
   const initialUrlTierRef = useRef(readInitialDefenderTier(location.search));
 
@@ -227,7 +223,9 @@ export default function DefenderConsole({
   const [sourceState, setSourceState] = useState({ challengeId: null, data: null });
   const [selectedPatchOptionId, setSelectedPatchOptionId] = useState(null);
   const [selectedLevel, setSelectedLevel] = useState(() => readInitialDefenderTier(location.search) || 'low');
-  const [compactTables, setCompactTables] = useState(() => getUserPrefs(user).compactTables);
+  const [userPrefs, setUserPrefs] = useState(() => getUserPrefs(user));
+  const [dragSplitRatio, setDragSplitRatio] = useState(null);
+  const compactTables = Boolean(userPrefs?.compactTables);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitErrorVariant, setSubmitErrorVariant] = useState('error');
@@ -235,20 +233,8 @@ export default function DefenderConsole({
   const [inspectedDefense, setInspectedDefense] = useState(null);
   const [inspectedAlert, setInspectedAlert] = useState(null);
   const [toasts, setToasts] = useState([]);
-  const [masteryProfile, setMasteryProfile] = useState(null);
-  const lensStorageKey = getUserScopedKey('cf_experience_lens', user) || 'cf_experience_lens';
-  const [experienceLens, setExperienceLens] = useState(() => {
-    try {
-      return window.localStorage.getItem(lensStorageKey) || 'scratch';
-    } catch {
-      return 'scratch';
-    }
-  });
+  const [sidebarOpen, setSidebarOpen] = useFocusSidebarOpen(user);
   const [dojoOpen, setDojoOpen] = useState(false);
-  const [dojoMode, setDojoMode] = useState('labs');
-  const [dojoLabId, setDojoLabId] = useState(null);
-  const [recallOpen, setRecallOpen] = useState(false);
-  const [recallScopeModules, setRecallScopeModules] = useState(null);
   const [assessmentMode, setAssessmentMode] = useState(false);
   const [mysteryMode, setMysteryMode] = useState(() => readInitialMystery(location.search));
   const [classifyingCwe, setClassifyingCwe] = useState('');
@@ -256,8 +242,16 @@ export default function DefenderConsole({
   const [locatingLine, setLocatingLine] = useState(false);
   const [locateFeedback, setLocateFeedback] = useState(null);
 
+  const { course: focusCourseDetail, loading: focusCourseLoading } = useCourseDetail(
+    activeTab === 'remediate' ? activeCourseId : null
+  );
+
   useEffect(() => {
-    const syncPrefs = () => setCompactTables(getUserPrefs(user).compactTables);
+    const syncPrefs = () => {
+      const next = getUserPrefs(user);
+      setUserPrefs(next);
+      applyCalmMotionPreference(Boolean(next?.calmMotion));
+    };
     syncPrefs();
     window.addEventListener(PREFS_UPDATED_EVENT, syncPrefs);
     return () => window.removeEventListener(PREFS_UPDATED_EVENT, syncPrefs);
@@ -312,13 +306,12 @@ export default function DefenderConsole({
 
     async function fetchInitial() {
       try {
-        const [challengeList, defenseList, trackList, alertList, roadmapData, masteryData] = await Promise.all([
+        const [challengeList, defenseList, trackList, alertList, roadmapData] = await Promise.all([
           apiFetch('/api/challenges'),
           apiFetch(`/api/defenses?defender_id=${encodeURIComponent(defenderId)}`),
           apiFetch('/api/tracks').catch(() => []),
           apiFetch('/api/alerts?limit=100').catch(() => []),
           fetchCurriculumRoadmap().catch(() => null),
-          fetchMasteryProfile().catch(() => null),
         ]);
         if (!cancelled) {
           const nextChallenges = Array.isArray(challengeList) ? challengeList : [];
@@ -326,7 +319,6 @@ export default function DefenderConsole({
           setTracks(Array.isArray(trackList) ? trackList : []);
           setAlerts(Array.isArray(alertList) ? alertList : []);
           if (roadmapData) setRoadmap(roadmapData);
-          if (masteryData) setMasteryProfile(masteryData);
           setChallenges(nextChallenges);
           setDefenses(nextDefenses);
           const explicitUrlTier = initialUrlTierRef.current;
@@ -373,20 +365,18 @@ export default function DefenderConsole({
       setRefreshing(true);
       setLoadError('');
       try {
-        const [challengeList, defenseList, trackList, alertList, roadmapData, masteryData] = await Promise.all([
+        const [challengeList, defenseList, trackList, alertList, roadmapData] = await Promise.all([
           apiFetch('/api/challenges'),
           apiFetch(`/api/defenses?defender_id=${encodeURIComponent(defenderId)}`),
           apiFetch('/api/tracks').catch(() => []),
           apiFetch('/api/alerts?limit=100').catch(() => []),
           fetchCurriculumRoadmap().catch(() => null),
-          fetchMasteryProfile().catch(() => null),
         ]);
         const nextChallenges = Array.isArray(challengeList) ? challengeList : [];
         const nextDefenses = Array.isArray(defenseList) ? defenseList : [];
         setTracks(Array.isArray(trackList) ? trackList : []);
         setAlerts(Array.isArray(alertList) ? alertList : []);
         if (roadmapData) setRoadmap(roadmapData);
-        if (masteryData) setMasteryProfile(masteryData);
         setChallenges(nextChallenges);
         setDefenses(nextDefenses);
         setSelectedChallengeId((prev) => {
@@ -434,8 +424,8 @@ export default function DefenderConsole({
       );
       const search =
         nextTab === 'remediate'
-          ? buildDefenderLabSearch(selectedLevel, mysteryMode)
-          : nextTab === 'paths' && mysteryMode
+          ? buildDefenderLabSearch(selectedLevel, mysteryMode, activeCourseId)
+          : nextTab === 'courses' && mysteryMode
             ? '?mystery=1'
             : '';
       const nextFull = `${targetPath}${search}`;
@@ -443,21 +433,7 @@ export default function DefenderConsole({
         navigate(nextFull);
       }
     },
-    [navigate, location.pathname, location.search, selectedChallengeId, selectedLevel, mysteryMode]
-  );
-
-  const handleSelectLens = useCallback(
-    (nextLens) => {
-      const normalized = String(nextLens || 'scratch');
-      setExperienceLens(normalized);
-      try {
-        window.localStorage.setItem(lensStorageKey, normalized);
-      } catch {
-        // Ignore storage failures
-      }
-      pushToast('info', 'Experience Lens Updated', `Curriculum spotlight switched to ${normalized}.`);
-    },
-    [pushToast, lensStorageKey]
+    [navigate, location.pathname, location.search, selectedChallengeId, selectedLevel, mysteryMode, activeCourseId]
   );
 
   const resetTargetViewState = useCallback(
@@ -477,19 +453,28 @@ export default function DefenderConsole({
   );
 
   const selectChallenge = useCallback(
-    (challenge, { forceMystery = false } = {}) => {
+    (challenge, { forceMystery = false, courseId } = {}) => {
       if (!challenge) return;
       const nextMystery = forceMystery ? true : mysteryMode;
       if (forceMystery && !mysteryMode) {
         setMysteryMode(true);
       }
+      const resolvedCourseId =
+        courseId !== undefined
+          ? courseId
+          : activeCourseId &&
+              focusCourseDetail?.linked_labs?.some(
+                (l) => String(l.challenge_id) === String(challenge.challenge_id)
+              )
+            ? activeCourseId
+            : null;
       const summary = defenseSummaryByChallenge.get(challenge.challenge_id);
       const current = summary?.latest?.security_level_applied || 'low';
       resetTargetViewState(challenge.challenge_id, current, 'low');
-      const targetPath = `/remediate/${challenge.challenge_id}${buildDefenderLabSearch(current, nextMystery)}`;
+      const targetPath = `/remediate/${challenge.challenge_id}${buildDefenderLabSearch(current, nextMystery, resolvedCourseId)}`;
       if (`${location.pathname}${location.search}` !== targetPath) navigate(targetPath);
     },
-    [defenseSummaryByChallenge, navigate, location.pathname, location.search, mysteryMode, resetTargetViewState]
+    [defenseSummaryByChallenge, navigate, location.pathname, location.search, mysteryMode, activeCourseId, focusCourseDetail, resetTargetViewState]
   );
 
   const isInvalidChallengeRoute = useMemo(
@@ -515,7 +500,7 @@ export default function DefenderConsole({
     if (!urlChallengeId) {
       if (selectedChallengeId) {
         navigate(
-          `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(selectedLevel, mysteryMode)}`,
+          `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(selectedLevel, mysteryMode, activeCourseId)}`,
           { replace: true }
         );
         return undefined;
@@ -530,7 +515,7 @@ export default function DefenderConsole({
           setSelectedLevel(nextLvl);
         });
         navigate(
-          `${defenderPathForTab('remediate', fallbackTarget.challenge_id)}${buildDefenderLabSearch(nextLvl, mysteryMode)}`,
+          `${defenderPathForTab('remediate', fallbackTarget.challenge_id)}${buildDefenderLabSearch(nextLvl, mysteryMode, activeCourseId)}`,
           { replace: true }
         );
         return () => {
@@ -559,7 +544,7 @@ export default function DefenderConsole({
     return () => {
       cancelled = true;
     };
-  }, [loading, routeInfo.status, activeTab, urlChallengeId, selectedChallengeId, challenges, defenses, defenseSummaryByChallenge, navigate, location.search, selectedLevel, mysteryMode, resetTargetViewState]);
+  }, [loading, routeInfo.status, activeTab, urlChallengeId, selectedChallengeId, challenges, defenses, defenseSummaryByChallenge, navigate, location.search, selectedLevel, mysteryMode, activeCourseId, resetTargetViewState]);
 
   const stats = useMemo(() => {
     let verifiedCount = 0;
@@ -719,7 +704,7 @@ export default function DefenderConsole({
         ? `Mystery Target #${selectedChallenge.challenge_id}`
         : selectedChallenge.title,
       moduleKey: isBlindMystery ? '' : modKey,
-      path: `${defenderPathForTab('remediate', selectedChallenge.challenge_id)}${buildDefenderLabSearch(selectedLevel, mysteryMode)}`,
+      path: `${defenderPathForTab('remediate', selectedChallenge.challenge_id)}${buildDefenderLabSearch(selectedLevel, mysteryMode, activeCourseId)}`,
     });
   }, [
     user,
@@ -731,6 +716,7 @@ export default function DefenderConsole({
     isInvalidChallengeRoute,
     selectedLevel,
     mysteryMode,
+    activeCourseId,
   ]);
 
   const handleSelectNextPending = useCallback(() => {
@@ -827,7 +813,7 @@ export default function DefenderConsole({
     setSourceTier(nextLvl);
     if (activeTab === 'remediate' && selectedChallengeId) {
       navigate(
-        `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(nextLvl, mysteryMode)}`,
+        `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(nextLvl, mysteryMode, activeCourseId)}`,
         { replace: true }
       );
     }
@@ -838,11 +824,11 @@ export default function DefenderConsole({
     setMysteryMode(nextMystery);
     if (activeTab === 'remediate' && selectedChallengeId) {
       navigate(
-        `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(selectedLevel, nextMystery)}`,
+        `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(selectedLevel, nextMystery, activeCourseId)}`,
         { replace: true }
       );
-    } else if (activeTab === 'paths') {
-      navigate(`/tracks${nextMystery ? '?mystery=1' : ''}`, { replace: true });
+    } else if (activeTab === 'courses') {
+      navigate(`/courses${nextMystery ? '?mystery=1' : ''}`, { replace: true });
     }
   }
 
@@ -868,16 +854,14 @@ export default function DefenderConsole({
       setDefenses((prev) => [response, ...prev]);
       setLeftSubTab('remediate');
       setSourceFetchNonce((n) => n + 1);
-      fetchMasteryProfile()
-        .then((m) => {
-          if (m) setMasteryProfile(m);
-        })
-        .catch(() => {});
+      const safeLabel = isBlindMystery
+        ? `Mystery Target #${selectedChallenge.challenge_id}`
+        : selectedChallenge.title;
       if (response.verified) {
         pushToast(
           'success',
           `Patch verified (+${response.score_earned} pts)`,
-          `${selectedChallenge.title} hardened to ${response.security_level_applied}.`
+          `${safeLabel} hardened to ${response.security_level_applied}.`
         );
       } else {
         pushToast(
@@ -907,14 +891,19 @@ export default function DefenderConsole({
 
   const navItems = useMemo(
     () => [
-      { id: 'paths', label: 'Tracks', icon: Compass, badge: `${stats.verified}/${stats.assigned}` },
-      { id: 'remediate', label: 'Remediate', icon: ShieldCheck, badge: `${stats.verified}/${stats.assigned}` },
-      { id: 'defenses', label: 'Defenses', icon: ClockCounterClockwise, badge: defenses.length },
+      { id: 'learn', label: 'Learn', icon: Compass },
+      { id: 'courses', label: 'Courses', icon: BookOpen },
+      { id: 'defenses', label: 'Progress', icon: ClockCounterClockwise, badge: defenses.length },
       { id: 'alerts', label: 'Alerts', icon: Warning, badge: alerts.length },
-      { id: 'settings', label: 'Settings', icon: Gear },
     ],
-    [stats.verified, stats.assigned, defenses.length, alerts.length]
+    [defenses.length, alerts.length]
   );
+
+  const maskPaletteTargets =
+    isBlindMystery ||
+    mysteryMode ||
+    Boolean(focusCourseDetail?.mystery_mode) ||
+    String(routeInfo.courseId || '').includes('blind');
 
   const commandGroups = useMemo(() => {
     const viewItems = [
@@ -932,6 +921,13 @@ export default function DefenderConsole({
         hint: 'Inspect operator identity and rotate password',
         icon: User,
         onSelect: () => setActiveTab('profile'),
+      },
+      {
+        id: 'nav-settings',
+        label: 'Settings',
+        hint: 'Configure darkroom typography, split pane, and calm motion',
+        icon: Gear,
+        onSelect: () => setActiveTab('settings'),
       },
     ];
 
@@ -979,12 +975,11 @@ export default function DefenderConsole({
 
     const targetItems = challenges.map((ch) => {
       const current = defenseSummaryByChallenge.get(ch.challenge_id)?.latest?.security_level_applied;
-      const masked = isBlindMystery && selectedChallengeId === ch.challenge_id;
       return {
         id: `target-${ch.challenge_id}`,
-        label: masked ? `Mystery Target #${ch.challenge_id}` : ch.title,
-        hint: masked
-          ? `Unknown Class · Current: ${current || 'none'}`
+        label: maskPaletteTargets ? `Mystery Target #${ch.challenge_id}` : ch.title,
+        hint: maskPaletteTargets
+          ? `Unknown Vulnerability Class · Current: ${current || 'none'}`
           : `${ch.vulnerability_type} · Current: ${current || 'none'}`,
         icon: ShieldCheck,
         onSelect: () => selectChallenge(ch),
@@ -1000,7 +995,7 @@ export default function DefenderConsole({
     navItems,
     challenges,
     selectedChallenge,
-    selectedChallengeId,
+    maskPaletteTargets,
     isBlindMystery,
     challengeSource,
     defenseSummaryByChallenge,
@@ -1123,31 +1118,51 @@ export default function DefenderConsole({
           />
         )}
 
-        <MissionRibbon
+        <FocusBreadcrumbBar
           role="defender"
-          challenges={challenges}
-          selectedId={selectedChallengeId}
-          onSelect={(ch) => selectChallenge(ch)}
-          summaryMap={defenseSummaryByChallenge}
-          stats={stats}
-          onOpenCatalog={() => setCatalogOpen(true)}
-          onOpenTour={onOpenOverview}
-          onNextTarget={handleSelectNextPending}
-          onRefresh={() => loadData()}
-          refreshing={refreshing}
-          mysteryMode={isBlindMystery}
-          extraActions={
-            targetMeta.showDvwaLinks ? (
-              <a
-                href="http://localhost:8081/security.php"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hidden sm:inline-flex h-9 px-2.5 rounded-md bg-[#FAF8F3] hover:bg-[#EAE4D7] border border-[#111317]/25 text-[13px] font-semibold text-[#111317] items-center gap-1.5 transition-colors"
-              >
-                <span>DVWA Sec</span>
-                <ArrowSquareOut className="w-3.5 h-3.5 text-[#1E40AF]" weight="bold" />
-              </a>
-            ) : null
+          courseDetail={focusCourseDetail}
+          courseId={activeCourseId}
+          isBlindMystery={isBlindMystery}
+          moduleLabel={
+            isBlindMystery
+              ? 'Blind CWE Lab'
+              : challengeSource?.owasp_category ||
+                selectedChallenge?.vulnerability_type ||
+                ''
+          }
+          tiers={SECURITY_LEVELS.map((lvl) => ({
+            id: lvl.value,
+            label: tierLabels?.[lvl.value] || lvl.label,
+          }))}
+          activeTier={selectedLevel}
+          onTierChange={handleTierChange}
+          mysteryMode={mysteryMode}
+          onToggleMystery={handleToggleMystery}
+          showSidebarToggle={Boolean(activeCourseId)}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+          hintsOpen={leftSubTab === 'quiz'}
+          hintsLabel="Patch Audit"
+          onToggleHints={() => setLeftSubTab((prev) => (prev === 'quiz' ? 'remediate' : 'quiz'))}
+          hintsSummary={
+            isBlindMystery
+              ? {
+                  title: 'Blind Remediation Audit',
+                  badge: 'Unguided',
+                  body: 'Locate the tainted sink line in the source viewer first, then classify the CWE before selecting a code patch.',
+                  actionLabel: 'Open Patch Audit',
+                }
+              : {
+                  title: `3-Gate Posture · ${activeLevelLabel}`,
+                  badge: selectedPatchOption ? 'Quiz Ready' : 'Quiz Pending',
+                  body:
+                    guidance[0] ||
+                    '1. Locate sink line -> 2. Select secure fix in Patch Audit -> 3. Apply & Verify live replay.',
+                  actionLabel: 'Open Patch Audit',
+                }
+          }
+          onBack={() =>
+            navigate(activeCourseId ? coursePath(activeCourseId) : '/courses')
           }
         />
 
@@ -1157,12 +1172,45 @@ export default function DefenderConsole({
           <EmptyState
             icon={ShieldCheck}
             title="Select an assigned target"
-            description="Choose a challenge from the target ribbon or All Labs drawer to audit handler code and verify hardening."
+            description="Choose a challenge from your topic course or Command Palette (Ctrl+K) to audit handler code and verify hardening."
           />
         ) : (
-          <div className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
-            {/* Left 50%: Warm Archival Drafting Deck */}
-            <section className="lg:col-span-6 min-w-0 max-w-full bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden">
+          <div className="flex-1 lg:min-h-0 flex flex-col lg:flex-row gap-4 min-w-0">
+            {activeCourseId && sidebarOpen && (
+              <CourseFocusSidebar
+                user={user}
+                courseDetail={focusCourseDetail}
+                loading={focusCourseLoading}
+                activeChallengeId={selectedChallengeId}
+                maskLabs={isBlindMystery}
+                onOpenUnit={(unitId) => navigate(coursePath(activeCourseId, unitId))}
+                onSelectLab={(lab) => {
+                  const matched = challenges.find((c) => c.challenge_id === lab.challenge_id);
+                  const keepMystery = Boolean(focusCourseDetail?.mystery_mode || mysteryMode);
+                  if (matched) {
+                    selectChallenge(matched, {
+                      forceMystery: keepMystery,
+                      courseId: activeCourseId,
+                    });
+                  } else if (lab?.challenge_id) {
+                    navigate(
+                      `/remediate/${lab.challenge_id}${buildDefenderLabSearch('low', keepMystery, activeCourseId)}`
+                    );
+                  }
+                }}
+              />
+            )}
+            <ResizableSplitPane
+              className="flex-1 min-w-0 lg:min-h-0"
+              ratio={dragSplitRatio ?? userPrefs?.splitRatio ?? 50}
+              onRatioChange={(r) => setDragSplitRatio(r)}
+              onCommitRatio={(r) => {
+                setDragSplitRatio(null);
+                setUserPrefs(saveUserPrefs(user, { splitRatio: r }));
+              }}
+              left={
+                /* Left: Warm Archival Drafting Deck */
+                <section className="flex-1 min-w-0 max-w-full bg-[#FAF8F3] border border-[#111317]/15 rounded-lg flex flex-col lg:min-h-0 overflow-hidden">
               {/* Target Header + 4-Tier Switcher + Apply & Verify */}
               <div className="px-5 py-2.5 border-b border-[#111317]/15 shrink-0 space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
@@ -1216,16 +1264,6 @@ export default function DefenderConsole({
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
-                    <Button
-                      type="button"
-                      variant={mysteryMode ? 'primary' : 'secondary'}
-                      size="sm"
-                      onClick={handleToggleMystery}
-                      title="Toggle blind CWE classification challenge"
-                    >
-                      <Detective className="w-3.5 h-3.5" weight={mysteryMode ? 'fill' : 'regular'} />
-                      <span>{mysteryMode ? 'Mystery ON' : 'Mystery'}</span>
-                    </Button>
                     {isBlindMystery ? (
                       <Badge variant="amber">/target/handler/ · Redacted</Badge>
                     ) : (
@@ -1250,138 +1288,81 @@ export default function DefenderConsole({
                   </div>
                 </div>
 
-                {/* Tier Switcher + Guided/Assessment Focus Pill + Apply & Verify */}
+                {/* Guided/Assessment Focus Pill + Apply & Verify */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div
-                      role="radiogroup"
-                      aria-label={targetMeta.isModern ? 'Target handler tier' : 'Target security level'}
-                      className="inline-flex flex-wrap items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
-                    >
-                      {SECURITY_LEVELS.map((lvl) => {
-                        const active = selectedLevel === lvl.value;
-                        const lvlLabel = tierLabels?.[lvl.value] || lvl.label;
-                        return (
-                          <button
-                            key={lvl.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => handleTierChange(lvl.value)}
-                            className={[
-                              'px-2.5 py-1 rounded text-[13px] font-semibold transition-colors',
-                              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]',
-                              active
-                                ? 'bg-[#1E40AF] text-[#FAF8F3]'
-                                : 'text-[#1C1F26] hover:bg-[#FAF8F3]/70',
-                            ].join(' ')}
-                          >
-                            {lvlLabel}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div
-                      role="radiogroup"
-                      aria-label="Studio guidance mode"
-                      className="inline-flex items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
-                    >
-                      {[
-                        { id: false, label: 'Guided' },
-                        { id: true, label: 'Assessment' },
-                      ].map((opt) => {
-                        const active = assessmentMode === opt.id;
-                        return (
-                          <button
-                            key={opt.label}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => setAssessmentMode(opt.id)}
-                            className={[
-                              'px-2.5 py-1 rounded text-xs font-semibold transition-colors',
-                              active
-                                ? 'bg-[#111317] text-[#FAF8F3]'
-                                : 'text-[#4B5260] hover:text-[#111317]',
-                            ].join(' ')}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="Studio guidance mode"
+                    className="inline-flex items-center p-0.5 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
+                  >
+                    {[
+                      { id: false, label: 'Guided' },
+                      { id: true, label: 'Assessment' },
+                    ].map((opt) => {
+                      const active = assessmentMode === opt.id;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setAssessmentMode(opt.id)}
+                          className={[
+                            'px-2.5 py-1 rounded text-xs font-semibold transition-colors',
+                            active
+                              ? 'bg-[#111317] text-[#FAF8F3]'
+                              : 'text-[#4B5260] hover:text-[#111317]',
+                          ].join(' ')}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  <Button
+                  <ButtonToProgress
                     type="button"
                     variant="defender"
-                    size="sm"
                     loading={submitting}
+                    success={Boolean(
+                      displayedResult?.verified &&
+                        displayedResult?.security_level_applied === selectedLevel
+                    )}
                     onClick={() => submitDefenseLevel(selectedLevel)}
-                  >
-                    <ShieldCheck className="w-4 h-4" weight="bold" />
-                    <span>{submitting ? 'Verifying...' : 'Apply & Verify'}</span>
-                  </Button>
+                    icon={ShieldCheck}
+                    idleLabel="Apply & Verify"
+                    loadingLabel="Verifying..."
+                    successLabel="Patch Verified"
+                    className="h-9 px-3 text-[13px]"
+                  />
                 </div>
               </div>
 
               {/* 4-Beat Progressive Sub-Tabs: Brief | Remediate | Patch Audit | Transfer */}
-              <div
-                role="tablist"
-                aria-label="Defensive studio sections"
-                className="px-2 sm:px-5 border-b border-[#111317]/15 bg-[#EAE4D7]/35 flex items-center justify-between sm:justify-start gap-0.5 sm:gap-2 shrink-0 overflow-x-auto cf-no-scrollbar"
-              >
-                {[
-                  { id: 'brief', label: 'Brief', icon: BookOpen },
-                  { id: 'remediate', label: 'Remediate', icon: SlidersHorizontal },
-                  { id: 'quiz', label: 'Patch Audit', icon: ShieldCheck },
-                  {
-                    id: 'incidents',
-                    label: 'Transfer',
-                    icon: CheckCircle,
-                    badge:
-                      activeSummary?.verified || displayedResult?.verified
-                        ? 'Unlocked'
-                        : socIncidents.length > 0
-                          ? socIncidents.length
-                          : undefined,
-                  },
-                ].map((tab) => {
-                  const TabIcon = tab.icon;
-                  const active = leftSubTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setLeftSubTab(tab.id)}
-                      className={[
-                        'py-2 px-1.5 sm:px-2.5 inline-flex items-center gap-1 sm:gap-1.5 text-[13px] sm:text-[14px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111317]',
-                        active
-                          ? 'border-[#1E40AF] text-[#111317]'
-                          : 'border-transparent text-[#4B5260] hover:text-[#111317]',
-                      ].join(' ')}
-                    >
-                      <TabIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" weight={active ? 'fill' : 'regular'} />
-                      <span>{tab.label}</span>
-                      {tab.badge !== undefined && (
-                        <span
-                          className={[
-                            'hidden sm:inline px-1.5 py-0.5 rounded border text-xs font-mono font-semibold leading-none',
-                            tab.badge === 'Unlocked'
-                              ? 'bg-[#047857]/12 border-[#047857]/35 text-[#047857]'
-                              : 'bg-[#EAE4D7] border-[#111317]/15 text-[#111317]',
-                          ].join(' ')}
-                        >
-                          {tab.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+              <div className="px-3 sm:px-5 py-2 border-b border-[#111317]/15 bg-[#EAE4D7]/35 flex items-center shrink-0">
+                <TabPillGlide
+                  items={[
+                    { id: 'brief', label: 'Brief', icon: BookOpen },
+                    { id: 'remediate', label: 'Remediate', icon: SlidersHorizontal },
+                    { id: 'quiz', label: 'Patch Audit', icon: ShieldCheck },
+                    {
+                      id: 'incidents',
+                      label: 'Transfer',
+                      icon: CheckCircle,
+                      badge:
+                        activeSummary?.verified || displayedResult?.verified
+                          ? 'Unlocked'
+                          : socIncidents.length > 0
+                            ? socIncidents.length
+                            : undefined,
+                    },
+                  ]}
+                  activeId={leftSubTab}
+                  onChange={setLeftSubTab}
+                  ariaLabel="Defensive studio sections"
+                  size="sm"
+                  tone="defender"
+                />
               </div>
 
               {/* Sub-Tab Content */}
@@ -1487,15 +1468,19 @@ export default function DefenderConsole({
                           <span>{hasPatchQuiz ? 'Patch Audit Quiz' : 'Guidance'}</span>
                         </Button>
 
-                        <Button
+                        <ButtonToProgress
                           type="submit"
                           variant="defender"
-                          size="md"
                           loading={submitting}
-                        >
-                          <ShieldCheck className="w-4 h-4" weight="bold" />
-                          <span>{submitting ? 'Replaying Exploit...' : 'Apply & Verify Replay'}</span>
-                        </Button>
+                          success={Boolean(
+                            displayedResult?.verified &&
+                              displayedResult?.security_level_applied === selectedLevel
+                          )}
+                          icon={ShieldCheck}
+                          idleLabel="Apply & Verify Replay"
+                          loadingLabel="Replaying Exploit..."
+                          successLabel="Patch Verified"
+                        />
                       </div>
                     </form>
 
@@ -1844,174 +1829,59 @@ export default function DefenderConsole({
                 )}
               </div>
             </section>
-
-            {/* Right 50%: Recessed Darkroom Terminal */}
-            <section className="lg:col-span-6 min-w-0 max-w-full cf-darkroom rounded-lg bg-[#0E1014] text-[#ECEFF4] border border-[#111317] flex flex-col lg:min-h-0 overflow-hidden">
-              <div className="px-4 py-2 border-b border-white/[0.1] bg-[#14171D] flex flex-wrap items-center justify-between gap-2 shrink-0">
-                <div
-                  role="tablist"
-                  aria-label="Darkroom inspection tabs"
-                  className="inline-flex items-center gap-1"
-                >
-                  {[
-                    { id: 'source', label: targetMeta.tabLabel, icon: Code },
-                    { id: 'wire', label: 'Live HTTP Wire', icon: Globe },
-                    { id: 'sink', label: 'Sink Dataflow', icon: Lightning },
-                  ].map((tab) => {
-                    const TabIcon = tab.icon;
-                    const active = rightSubTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setRightSubTab(tab.id)}
-                        className={[
-                          'px-3 py-1.5 rounded text-[13.5px] font-semibold inline-flex items-center gap-1.5 transition-colors',
-                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ECEFF4]',
-                          active
-                            ? 'bg-[#1E40AF] text-[#FAF8F3]'
-                            : 'text-[#C8CFD8] hover:text-[#FAF8F3] hover:bg-white/[0.06]',
-                        ].join(' ')}
-                      >
-                        <TabIcon className="w-4 h-4" weight={active ? 'fill' : 'regular'} />
-                        <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {rightSubTab === 'source' && challengeSource?.source_available && (
-                  <div
-                    role="group"
-                    aria-label={`${targetMeta.languageLabel} handler tier`}
-                    className="inline-flex items-center p-0.5 rounded bg-[#0E1014] border border-white/[0.12]"
-                  >
-                    {SOURCE_TIERS.filter(
-                      (tier) =>
-                        tier.id === 'low' ||
-                        tier.id === 'impossible' ||
-                        Boolean(challengeSource?.sources_by_tier?.[tier.id])
-                    ).map((tier) => {
-                      const active = sourceTier === tier.id;
-                      return (
-                        <button
-                          key={tier.id}
-                          type="button"
-                          onClick={() => {
-                            setSourceTier(tier.id);
-                            setDiagnosedLine(null);
-                          }}
-                          className={[
-                            'px-2 py-1 rounded text-xs font-mono font-semibold transition-colors',
-                            active
-                              ? 'bg-white/[0.16] text-[#FAF8F3]'
-                              : 'text-[#9CA3AF] hover:text-[#ECEFF4]',
-                          ].join(' ')}
-                        >
-                          {tier.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex-1 lg:min-h-0 overflow-hidden flex flex-col">
-                {rightSubTab === 'source' && (
-                  sourceLoading ? (
-                    <div className="p-5 text-[14px] text-[#C8CFD8]">
-                      Loading live {targetMeta.rangeBadge} handler source...
-                    </div>
-                  ) : (
-                    <div className="flex-1 min-h-0 flex flex-col">
-                      <SinkCodeViewer
-                        code={activeSourceCode}
-                        copyLabel={targetMeta.copyLabel}
-                        sinkPattern={
-                          sourceTier === 'impossible' || !challengeSource?.sink_located
-                            ? null
-                            : challengeSource?.sink_pattern
-                        }
-                        title={
-                          challengeSource?.module_key && !isBlindMystery
-                            ? `Handler Audit (${targetMeta.tierFilename(sourceTier)} · ${challengeSource.module_key})`
-                            : `Handler Audit (${targetMeta.tierFilename(sourceTier)})`
-                        }
-                        emptyMessage={
-                          sourceTier === 'impossible'
-                            ? `${targetMeta.tierFilename('impossible')} unlocks once you locate the vulnerable ${targetMeta.languageLabel} sink, complete the Patch Audit Quiz, and verify defense replay.`
-                            : `No ${targetMeta.rangeBadge} ${targetMeta.tierFilename(sourceTier)} source mapped for this target.`
-                        }
-                        highlightTone={sourceTier === 'impossible' ? 'amber' : 'crimson'}
-                        selectedLine={sourceTier === 'low' ? diagnosedLine : null}
-                        onSelectLine={sourceTier === 'low' ? handleLocateSink : null}
-                        vulnerableLines={
-                          sourceTier === 'low' && challengeSource?.sink_located
-                            ? vulnerableLines
-                            : []
-                        }
-                        diffLines={
-                          sourceTier === 'medium' || sourceTier === 'high'
-                            ? challengeSource?.tier_diffs?.[sourceTier] || []
-                            : []
-                        }
-                        blindMode={sourceTier === 'low' && !challengeSource?.sink_located}
-                        className="flex-1 min-h-0 border-0 rounded-none"
-                      />
-                      {sourceTier === 'low' && (diagnosedLine !== null || locateFeedback) && (
-                        <div className="px-4 py-2 border-t border-white/[0.1] bg-[#14171D] flex items-center justify-between gap-2 text-xs font-mono shrink-0">
-                          <span
-                            className={
-                              challengeSource?.sink_located || locateFeedback?.correct || locateFeedback?.sink_located
-                                ? 'text-[#34D399]'
-                                : 'text-[#FCD34D]'
-                            }
-                          >
-                            {locateFeedback?.feedback ||
-                              (challengeSource?.sink_located && vulnerableLines.includes(diagnosedLine)
-                                ? `Line ${diagnosedLine} confirmed as a vulnerable sink handling untrusted input.`
-                                : `Line ${diagnosedLine} is scaffolding/safe context — keep tracing untrusted input toward the sink.`)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDiagnosedLine(null);
-                              setLocateFeedback(null);
-                            }}
-                            className="text-[#9CA3AF] hover:text-[#ECEFF4]"
-                          >
-                            Clear
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )
-                )}
-
-                {rightSubTab === 'wire' && (
-                  <HttpWireInspector wireTrace={displayedResult?.wire_trace} role="defender" />
-                )}
-
-                {rightSubTab === 'sink' && (
-                  <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
-                    <LiveSinkVisualizer
-                      mode="defend"
-                      moduleKey={isBlindMystery ? null : challengeSource?.module_key}
-                      pageRef={isBlindMystery ? '/target/handler/' : selectedChallenge.dvwa_page_ref}
-                      vulnerabilityType={
-                        isBlindMystery ? 'Unknown Class' : selectedChallenge.vulnerability_type
-                      }
-                      referencePayload={isBlindMystery ? '' : selectedChallenge.reference_payload}
-                      selectedPatchLabel={selectedPatchOption?.label || ''}
-                      selectedPatchSnippet={selectedPatchOption?.code_snippet || ''}
-                      securityLevel={selectedLevel}
-                    />
-                  </div>
-                )}
-              </div>
-            </section>
+              }
+              right={
+                <StudioDarkroomPane
+                  role="defender"
+                  rightSubTab={rightSubTab}
+                  onRightSubTabChange={setRightSubTab}
+                  sourceLoading={sourceLoading}
+                  challengeSource={challengeSource}
+                  sourceTier={sourceTier}
+                  onSourceTierChange={(tierId) => {
+                    setSourceTier(tierId);
+                    setDiagnosedLine(null);
+                  }}
+                  activeSourceCode={activeSourceCode}
+                  targetMeta={targetMeta}
+                  selectedLine={diagnosedLine}
+                  onSelectLine={handleLocateSink}
+                  onClearLine={() => {
+                    setDiagnosedLine(null);
+                    setLocateFeedback(null);
+                  }}
+                  locateFeedback={locateFeedback}
+                  vulnerableLines={vulnerableLines}
+                  codeFontSize={userPrefs?.codeFontSize ?? 13}
+                  codeLineWrap={Boolean(userPrefs?.codeLineWrap)}
+                  wireTrace={displayedResult?.wire_trace}
+                  sinkVisualizerProps={{
+                    mode: 'defend',
+                    moduleKey: isBlindMystery ? null : challengeSource?.module_key,
+                    pageRef: isBlindMystery ? '/target/handler/' : selectedChallenge.dvwa_page_ref,
+                    vulnerabilityType: isBlindMystery
+                      ? 'Unknown Class'
+                      : selectedChallenge.vulnerability_type,
+                    referencePayload: isBlindMystery ? '' : selectedChallenge.reference_payload,
+                    selectedPatchLabel: selectedPatchOption?.label || '',
+                    selectedPatchSnippet: selectedPatchOption?.code_snippet || '',
+                    securityLevel: selectedLevel,
+                  }}
+                  sourceTitle={
+                    challengeSource?.module_key && !isBlindMystery
+                      ? `Handler Audit (${targetMeta.tierFilename(sourceTier)} · ${challengeSource.module_key})`
+                      : `Handler Audit (${targetMeta.tierFilename(sourceTier)})`
+                  }
+                  emptySourceMessage={
+                    sourceTier === 'impossible'
+                      ? `${targetMeta.tierFilename('impossible')} unlocks once you locate the vulnerable ${targetMeta.languageLabel} sink, complete the Patch Audit Quiz, and verify defense replay.`
+                      : `No ${targetMeta.rangeBadge} ${targetMeta.tierFilename(sourceTier)} source mapped for this target.`
+                  }
+                  lineConfirmText={`Line ${diagnosedLine} confirmed as a vulnerable sink handling untrusted input.`}
+                  lineMissText={`Line ${diagnosedLine} is scaffolding/safe context — keep tracing untrusted input toward the sink.`}
+                />
+              }
+            />
           </div>
         )}
 
@@ -2126,14 +1996,18 @@ export default function DefenderConsole({
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[14px] font-bold text-[#111317]">{ch.title}</span>
+                          <span className="text-[14px] font-bold text-[#111317]">
+                            {maskPaletteTargets ? `Mystery Target #${ch.challenge_id}` : ch.title}
+                          </span>
                           <Badge variant={getDifficultyVariant(ch.difficulty)}>
                             {ch.difficulty}
                           </Badge>
                         </div>
                         <div className="text-xs text-[#4B5260] truncate">
-                          {ch.vulnerability_type} ·{' '}
-                          <span className="font-mono text-[#111317]">{ch.dvwa_page_ref}</span>
+                          {maskPaletteTargets ? 'Unknown Vulnerability Class' : ch.vulnerability_type} ·{' '}
+                          <span className="font-mono text-[#111317]">
+                            {maskPaletteTargets ? '/target/handler/' : ch.dvwa_page_ref}
+                          </span>
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
@@ -2291,7 +2165,9 @@ export default function DefenderConsole({
                             #{item.defense_id}
                           </td>
                           <td className={`${cellPad} font-semibold text-[#111317] whitespace-nowrap`}>
-                            {item.challenge_title || `Challenge #${item.challenge_id}`}
+                            {maskPaletteTargets
+                              ? `Mystery Target #${item.challenge_id}`
+                              : item.challenge_title || `Challenge #${item.challenge_id}`}
                           </td>
                           <td className={`${cellPad} whitespace-nowrap`}>
                             <Badge variant={getLevelBadgeVariant(item.security_level_applied)}>
@@ -2361,11 +2237,19 @@ export default function DefenderConsole({
           title={
             inspectedDefense
               ? `Defense #${inspectedDefense.defense_id} · ${
-                  inspectedDefense.challenge_title || `Challenge #${inspectedDefense.challenge_id}`
+                  maskPaletteTargets
+                    ? `Mystery Target #${inspectedDefense.challenge_id}`
+                    : inspectedDefense.challenge_title || `Challenge #${inspectedDefense.challenge_id}`
                 }`
               : ''
           }
-          subtitle={inspectedTarget ? formatDvwaUrl(inspectedTarget.dvwa_page_ref) : undefined}
+          subtitle={
+            inspectedTarget
+              ? maskPaletteTargets
+                ? '/target/handler/'
+                : formatDvwaUrl(inspectedTarget.dvwa_page_ref)
+              : undefined
+          }
           badge={
             inspectedDefense && (
               <Badge variant={inspectedDefense.verified ? 'green' : 'amber'}>
@@ -2428,20 +2312,24 @@ export default function DefenderConsole({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[#4B5260]">Vulnerability Class</span>
                       <span className="font-semibold text-[#111317]">
-                        {inspectedTarget.vulnerability_type}
+                        {maskPaletteTargets
+                          ? 'Unknown Vulnerability Class'
+                          : inspectedTarget.vulnerability_type}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#4B5260]">Target Endpoint</span>
-                      <CopyChip
-                        value={
-                          String(inspectedTarget.dvwa_page_ref || '').startsWith('modern/')
-                            ? inspectedTarget.dvwa_page_ref
-                            : formatDvwaUrl(inspectedTarget.dvwa_page_ref)
-                        }
-                        label={inspectedTarget.dvwa_page_ref}
-                      />
-                    </div>
+                    {!maskPaletteTargets && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#4B5260]">Target Endpoint</span>
+                        <CopyChip
+                          value={
+                            String(inspectedTarget.dvwa_page_ref || '').startsWith('modern/')
+                              ? inspectedTarget.dvwa_page_ref
+                              : formatDvwaUrl(inspectedTarget.dvwa_page_ref)
+                          }
+                          label={inspectedTarget.dvwa_page_ref}
+                        />
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -2575,7 +2463,13 @@ export default function DefenderConsole({
                             </Badge>
                           </td>
                           <td className={`${cellPad} font-semibold text-[#111317] whitespace-nowrap`}>
-                            {targetCh ? targetCh.title : al.challenge_id ? `Challenge #${al.challenge_id}` : 'Platform'}
+                            {maskPaletteTargets && al.challenge_id
+                              ? `Mystery Target #${al.challenge_id}`
+                              : targetCh
+                                ? targetCh.title
+                                : al.challenge_id
+                                  ? `Challenge #${al.challenge_id}`
+                                  : 'Platform'}
                           </td>
                           <td className={`${cellPad} text-[#1C1F26] max-w-[340px] truncate`}>
                             {al.message}
@@ -2635,7 +2529,9 @@ export default function DefenderConsole({
           title={inspectedAlert ? `Alert #${inspectedAlert.alert_id} · ${inspectedAlert.alert_type}` : ''}
           subtitle={
             inspectedTarget
-              ? `${inspectedTarget.title} (${inspectedTarget.dvwa_page_ref})`
+              ? maskPaletteTargets
+                ? `Mystery Target #${inspectedTarget.challenge_id} (/target/handler/)`
+                : `${inspectedTarget.title} (${inspectedTarget.dvwa_page_ref})`
               : 'System Security Telemetry'
           }
           badge={
@@ -2681,7 +2577,11 @@ export default function DefenderConsole({
                 {inspectedTarget && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#4B5260]">Module</span>
-                    <span className="font-semibold text-[#111317]">{inspectedTarget.title}</span>
+                    <span className="font-semibold text-[#111317]">
+                      {maskPaletteTargets
+                        ? `Mystery Target #${inspectedTarget.challenge_id}`
+                        : inspectedTarget.title}
+                    </span>
                   </div>
                 )}
               </div>
@@ -2700,49 +2600,31 @@ export default function DefenderConsole({
   }
 
   const hasRouteIssue = routeInfo.status !== 'ok' || isInvalidChallengeRoute;
+  const isFocusLab = activeTab === 'remediate' && !hasRouteIssue;
+  const shellActiveTab = hasRouteIssue
+    ? ''
+    : activeTab === 'course_room' || (activeTab === 'remediate' && activeCourseId)
+      ? 'courses'
+      : activeTab;
 
   return (
-    <CommandDeckShell
+    <LearnerSidebarShell
       user={user}
       roleTheme="defender"
-      roleLabel="BLUE TEAM DEFENSE"
       navItems={navItems}
-      activeTab={hasRouteIssue ? '' : activeTab}
+      activeTab={shellActiveTab}
       onTabChange={setActiveTab}
-      searchQuery={searchQuery}
-      onSearchChange={
-        !hasRouteIssue && (activeTab === 'defenses' || activeTab === 'alerts')
-          ? (val) => {
-              setSearchQuery(val);
-              setDefensesPage(1);
-              setAlertsPage(1);
-            }
-          : undefined
-      }
       searchPlaceholder={searchPlaceholder}
       commandGroups={commandGroups}
-      headerActions={
-        <div className="hidden sm:flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setDojoMode('labs');
-              setDojoLabId(null);
-              setDojoOpen(true);
-            }}
-          >
-            <BookOpen className="w-4 h-4 text-[#4B5260]" weight="regular" />
-            <span className="hidden lg:inline">Dojo</span>
-          </Button>
-          {typeof onOpenOverview === 'function' && (
-            <Button variant="secondary" size="sm" onClick={onOpenOverview}>
-              <Cube className="w-4 h-4 text-[#1E40AF]" weight="regular" />
-              <span className="hidden lg:inline">3D Hub</span>
-            </Button>
-          )}
-        </div>
-      }
+      autoCollapse={isFocusLab || Boolean(activeCourseId && sidebarOpen)}
+      railCollapsed={Boolean(userPrefs?.railCollapsed)}
+      onToggleRail={(nextCollapsed) => {
+        const target =
+          typeof nextCollapsed === 'boolean' ? nextCollapsed : !userPrefs?.railCollapsed;
+        setUserPrefs(saveUserPrefs(user, { railCollapsed: target }));
+      }}
+      keyboardShortcuts={userPrefs?.keyboardShortcuts !== false}
+      onOpenHome={onOpenOverview}
       onSignOut={onSignOut}
     >
       {routeInfo.status === 'forbidden' ? (() => {
@@ -2751,96 +2633,76 @@ export default function DefenderConsole({
           <RouteFeedback
             code={403}
             requestedPath={location.pathname}
-            primaryLabel={bridge ? bridge.label : 'Back to Tracks'}
-            onPrimary={() => navigate(bridge ? bridge.path : '/tracks', { replace: true })}
-            secondaryLabel={bridge ? 'Back to Tracks' : undefined}
-            onSecondary={bridge ? () => navigate('/tracks', { replace: true }) : undefined}
+            primaryLabel={bridge ? bridge.label : 'Back to Courses'}
+            onPrimary={() => navigate(bridge ? bridge.path : '/courses', { replace: true })}
+            secondaryLabel={bridge ? 'Back to Courses' : undefined}
+            onSecondary={bridge ? () => navigate('/courses', { replace: true }) : undefined}
           />
         );
       })() : routeInfo.status === 'not_found' ? (
         <RouteFeedback
           code={404}
           requestedPath={location.pathname}
-          primaryLabel="Back to Tracks"
-          onPrimary={() => navigate('/tracks', { replace: true })}
+          primaryLabel="Back to Courses"
+          onPrimary={() => navigate('/courses', { replace: true })}
         />
       ) : isInvalidChallengeRoute ? (
         <RouteFeedback
           code={404}
           title="Target Not Found"
-          description={`No target module matches challenge #${urlChallengeId}. Select a valid target from the curriculum tracks.`}
+          description={`No target module matches challenge #${urlChallengeId}. Select a valid target from your topic courses.`}
           requestedPath={location.pathname}
-          primaryLabel="Back to Tracks"
-          onPrimary={() => navigate('/tracks', { replace: true })}
+          primaryLabel="Back to Courses"
+          onPrimary={() => navigate('/courses', { replace: true })}
         />
       ) : (
         <>
-          {activeTab === 'paths' && (
-            <LearningPathMap
+          {(activeTab === 'learn' || activeTab === 'courses' || activeTab === 'course_room') && (
+            <CourseHub
               user={user}
-              role="defender"
-              roadmap={roadmap}
-              tracks={tracks}
-              challenges={challenges}
-              summaryMap={defenseSummaryByChallenge}
-              stats={stats}
-              masteryProfile={masteryProfile}
-              experienceLens={experienceLens}
-              onSelectLens={handleSelectLens}
-              onSelectChallenge={(ch, opts) => selectChallenge(ch, opts || {})}
-              onContinueMission={handleSelectNextPending}
-              onOpenTour={onOpenOverview}
-              onOpenDojo={(mode, labId) => {
-                setDojoMode(mode || 'labs');
-                setDojoLabId(labId || null);
-                setDojoOpen(true);
-              }}
-              onOpenRecall={(scopeMods) => {
-                setRecallScopeModules(
-                  Array.isArray(scopeMods) && scopeMods.length > 0 ? scopeMods : null
-                );
-                setRecallOpen(true);
-              }}
-              mysteryMode={mysteryMode}
-              onToggleMystery={handleToggleMystery}
+              view={activeTab}
+              courseId={routeInfo.courseId}
+              onOpenCalibration={() => setDojoOpen(true)}
+              onOpen3DRange={onOpenOverview}
+              codeFontSize={userPrefs?.codeFontSize}
+              codeLineWrap={Boolean(userPrefs?.codeLineWrap)}
             />
           )}
           {activeTab === 'remediate' && renderRemediateStudioTab()}
           {activeTab === 'defenses' && renderDefensesTab()}
           {activeTab === 'alerts' && renderAlertsTab()}
-          {activeTab === 'profile' && <ProfileView user={user} stats={profileStats} />}
-          {activeTab === 'settings' && <SettingsView user={user} onAccountDeleted={onSignOut} />}
+          {(activeTab === 'profile' || activeTab === 'settings') && (
+            <div className="flex-1 lg:min-h-0 lg:overflow-y-auto">
+              <AccountHubView
+                user={user}
+                stats={profileStats}
+                initialSubTab={activeTab === 'settings' ? 'settings' : 'profile'}
+                onSubTabChange={(sub) => {
+                  if (sub === 'settings' && activeTab !== 'settings') {
+                    navigate('/settings');
+                  } else if (sub === 'profile' && activeTab !== 'profile') {
+                    navigate('/profile');
+                  }
+                }}
+                onUserUpdated={onUserUpdated}
+                onAccountDeleted={onAccountDeleted || onSignOut}
+                onSignOut={onSignOut}
+              />
+            </div>
+          )}
         </>
       )}
       <OnboardingDojoModal
-        key={`def-dojo-${dojoOpen ? 'open' : 'closed'}-${dojoMode}-${dojoLabId || ''}`}
+        key={`def-dojo-${dojoOpen ? 'open' : 'closed'}`}
         open={dojoOpen}
         onClose={() => setDojoOpen(false)}
         onLaunchFirstLab={handleSelectNextPending}
         roadmap={roadmap}
-        initialMode={dojoMode}
-        initialLabId={dojoLabId}
-        onSelectLens={handleSelectLens}
+        initialMode="placement"
         role="defender"
         user={user}
       />
-      <RecallDrillModal
-        key={`def-recall-${recallOpen ? 'open' : 'closed'}-${(recallScopeModules || []).join(',')}`}
-        open={recallOpen}
-        onClose={() => {
-          setRecallOpen(false);
-          setRecallScopeModules(null);
-          fetchMasteryProfile()
-            .then((m) => {
-              if (m) setMasteryProfile(m);
-            })
-            .catch(() => {});
-        }}
-        initialDrill={masteryProfile?.recall_drill}
-        recallQueue={masteryProfile?.recall_queue || []}
-        initialModulesScope={recallScopeModules}
-      />
       <TactileToast toasts={toasts} onDismiss={dismissToast} />
-    </CommandDeckShell>
+    </LearnerSidebarShell>
   );
 }

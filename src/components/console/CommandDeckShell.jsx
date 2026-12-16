@@ -64,28 +64,6 @@ const ROLE_THEMES = {
     focusRingClass: 'focus-visible:ring-[#B45309]',
     inputFocusClass: 'focus:border-[#B45309]',
   },
-  attacker: {
-    accentHex: '#D92D20',
-    defaultLabel: 'RED TEAM OPS',
-    pillClass: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/35',
-    avatarClass: 'bg-[#D92D20]/10 border-[#D92D20]/40 text-[#B42318] hover:bg-[#D92D20]/18',
-    activeTabRule: 'border-[#D92D20] text-[#111317]',
-    activeBadgeClass: 'bg-[#D92D20] text-[#FAF8F3] border-[#D92D20]',
-    mobileActiveClass: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/35',
-    focusRingClass: 'focus-visible:ring-[#D92D20]',
-    inputFocusClass: 'focus:border-[#D92D20]',
-  },
-  defender: {
-    accentHex: '#1E40AF',
-    defaultLabel: 'BLUE TEAM DEFENSE',
-    pillClass: 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/35',
-    avatarClass: 'bg-[#1E40AF]/10 border-[#1E40AF]/40 text-[#1E3A8A] hover:bg-[#1E40AF]/18',
-    activeTabRule: 'border-[#1E40AF] text-[#111317]',
-    activeBadgeClass: 'bg-[#1E40AF] text-[#FAF8F3] border-[#1E40AF]',
-    mobileActiveClass: 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/35',
-    focusRingClass: 'focus-visible:ring-[#1E40AF]',
-    inputFocusClass: 'focus:border-[#1E40AF]',
-  },
 };
 
 export default function CommandDeckShell({

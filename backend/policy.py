@@ -99,6 +99,9 @@ ROLE_CAPABILITIES: Dict[str, FrozenSet[Action]] = {
 ALLOWED_ROUTES_BY_ROLE: Dict[str, Tuple[str, ...]] = {
     "attacker": (
         "/home",
+        "/dashboard",
+        "/courses",
+        "/courses/:courseId",
         "/tracks",
         "/studio",
         "/studio/:challengeId",
@@ -108,6 +111,9 @@ ALLOWED_ROUTES_BY_ROLE: Dict[str, Tuple[str, ...]] = {
     ),
     "defender": (
         "/home",
+        "/dashboard",
+        "/courses",
+        "/courses/:courseId",
         "/tracks",
         "/remediate",
         "/remediate/:challengeId",

@@ -159,10 +159,96 @@ function checkStaticPlaneImports() {
   }
 }
 
+function checkNginxSpaNoStore() {
+  const nginxPath = path.join(ROOT, 'infra', 'nginx', 'gateway.conf.template');
+  if (!fs.existsSync(nginxPath)) {
+    fail(`Missing Nginx gateway template: ${nginxPath}`);
+    return;
+  }
+  const nginxText = fs.readFileSync(nginxPath, 'utf8');
+  const spaLocationRe = /location\s+\/\s*\{([^}]*)\}/g;
+  const noStoreRe = /add_header\s+Cache-Control\s+"no-store"(?:\s+always)?\s*;/;
+  const spaBlocks = [];
+  let match;
+  while ((match = spaLocationRe.exec(nginxText)) !== null) {
+    const body = match[1];
+    if (body.includes('try_files') && body.includes('/index.html')) {
+      spaBlocks.push(body);
+    }
+  }
+  if (spaBlocks.length < 2) {
+    fail(
+      `Expected at least 2 SPA fallback location blocks (public :8080 & ops :8443) in gateway.conf.template, found ${spaBlocks.length}`
+    );
+    return;
+  }
+  spaBlocks.forEach((body, idx) => {
+    if (!noStoreRe.test(body)) {
+      fail(`Nginx SPA fallback block #${idx + 1} in gateway.conf.template is missing 'add_header Cache-Control "no-store" always;'`);
+    }
+  });
+}
+
+function extractBalancedCallArgs(text, openParenIndex) {
+  let depth = 1;
+  let i = openParenIndex + 1;
+  let quote = null;
+  while (i < text.length && depth > 0) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') {
+        i += 2;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+      }
+    } else if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+    } else if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
+      depth -= 1;
+    }
+    i += 1;
+  }
+  return text.slice(openParenIndex + 1, i - 1);
+}
+
+function checkStorageTokenHygiene() {
+  const srcDir = path.join(ROOT, 'src');
+  if (!fs.existsSync(srcDir)) {
+    fail(`Missing src directory: ${srcDir}`);
+    return;
+  }
+  const storageSetRe = /(?:localStorage|sessionStorage)\??\.setItem\s*\(/g;
+  const sensitiveTokenRe = /(?:access_token|refresh_token|csrf_token|cyberforge_csrf|jwt)/i;
+
+  for (const entry of fs.readdirSync(srcDir, { recursive: true })) {
+    const full = path.join(srcDir, entry);
+    if (!fs.statSync(full).isFile() || !/\.(js|jsx)$/.test(full)) continue;
+    const text = fs.readFileSync(full, 'utf8');
+    const rel = path.relative(ROOT, full);
+    let match;
+    while ((match = storageSetRe.exec(text)) !== null) {
+      const openParenIndex = match.index + match[0].length - 1;
+      const args = extractBalancedCallArgs(text, openParenIndex);
+      if (sensitiveTokenRe.test(args)) {
+        const line = text.slice(0, match.index).split('\n').length;
+        fail(
+          `Sensitive token/CSRF identifier persisted via Web Storage in "${rel}:${line}" (${args.trim()})`
+        );
+      }
+    }
+  }
+}
+
 scanAssets(PUBLIC_ASSETS_DIR, 'dist/public', FORBIDDEN_PUBLIC_TOKENS);
 scanAssets(OPS_ASSETS_DIR, 'dist/ops', FORBIDDEN_OPS_TOKENS);
 checkEdgeOpsRegexParity();
 checkStaticPlaneImports();
+checkNginxSpaNoStore();
+checkStorageTokenHygiene();
 
 if (!process.exitCode) {
   console.log('ZERO_LEAKS_OK');

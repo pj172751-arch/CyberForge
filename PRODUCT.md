@@ -8,59 +8,60 @@ web
 
 ## Users
 
-CyberForge serves four distinct cybersecurity training and governance personas, strictly separated across authentication and authorization boundaries:
+CyberForge serves four distinct cybersecurity training and governance personas, strictly separated across authentication, cookie, bundle, and authorization boundaries:
 
-1. **Attacker (Red Team Learner):** Students and self-taught pentesters learning **Locate -> Predict -> Probe -> Patch** AppSec methodology across all 14 live DVWA modules (`sqli`, `sqli_blind`, `exec`, `xss_r`, `xss_s`, `xss_d`, `csp`, `javascript`, `brute`, `weak_id`, `csrf`, `captcha`, `fi`, `upload`). Includes `Module 00` Dojo onboarding, Blind PHP Sink Locate (`low.php` click-to-verify + `medium.php`/`high.php` line diffs), an interactive HTTP Request Workbench (method toggle, Referer/UA/Cookie overrides, multipart upload fields, non-scoring `Probe`, Repeater history), Mystery Mode blind CWE classification, Socratic attempt diagnostics, Mastery Belts (`White -> Black`), and 60-second Active Recall snippet drills.
-2. **Defender (Blue Team / SOC / Developer Learner):** Trainees learning root-cause PHP remediation through a strict **3-Gate Mastery Flow** (`1. Blind Sink Locate` -> `2. Root-Cause Patch Audit Quiz` flagging AI-Copilot blacklist traps without answer spoilers -> `3. Multi-Tier + Live Cohort Exploit Replay` proving *why* DVWA's `medium` blocklist shatters before `impossible` holds).
-3. **Moderator (Instructor / Range Operator):** Lab instructors operating on the isolated `:8443` Operations Console to author/calibrate DVWA challenges, monitor Cohort Readiness & Medium-Blacklist Trap failures across cohorts (`/api/moderator/cohort-readiness`), triage security alerts, manage Attacker and Defender cohorts, and export DDE-safe CSV audit logs.
-4. **Admin (Platform Owner):** Root operators on the isolated `:8443` Operations Console governing Moderator accounts, monitoring PostgreSQL / FastAPI / DVWA infrastructure health, and overseeing identity distribution across the cyber range.
+1. **Attacker (Red Team Learner):** Students and self-taught practitioners mastering **Locate -> Predict -> Probe -> Patch** AppSec methodology across CyberForge's extensible `Paths -> Courses -> Modules` curriculum. Today's live baseline covers **4 Path 0 Foundations micro-labs** (`L0.1`–`L0.4`), **19 live verified range labs** (**14 Classic Web PHP modules** on DVWA `:8081` + **5 Modern REST & GraphQL API modules** on `cf-modern-range :8082`), and **Blind Mystery Capstones**. Includes Blind Sink Locate (line diffs across `low`/`medium`/`high` or `v1`–`v4`), an interactive HTTP Request Workbench (method toggle, headers, cookies, multipart uploads, non-scoring `Probe`, JWT decoder on `jwt_auth`, Repeater history), Mystery Mode blind CWE classification, Socratic diagnostics, Mastery Belts (`White -> Black`), and 60-second Active Recall drills.
+2. **Defender (Blue Team / SOC / Developer Learner):** Trainees learning root-cause remediation through a strict **3-Gate Mastery Flow** (`1. Blind Sink Locate` -> `2. Root-Cause Patch Audit Quiz` flagging AI-Copilot blacklist traps without answer spoilers -> `3. Multi-Tier + Live Cohort Exploit Replay` proving *why* naive `medium` / `v2` blocklists shatter before `impossible` / `v4` holds), plus Cross-Stack Transfer (`PHP`/`Python`/`Node`) and Defender Blind Mystery Capstones (`?mystery=1`).
+3. **Moderator (Instructor / Range Operator):** Lab instructors operating on the isolated `:8443` Operations Console to author/calibrate multi-engine challenges, monitor Cohort Readiness & Medium-Blacklist Trap failures across cohorts (`/api/moderator/cohort-readiness`), triage security alerts, manage Attacker and Defender cohorts, and export DDE-safe CSV audit logs.
+4. **Admin (Platform Owner):** Root operators on the isolated `:8443` Operations Console governing Moderator accounts, monitoring PostgreSQL / FastAPI / multi-range health (`/health/ranges` covering `:8081` & `:8082`), and overseeing identity distribution across the cyber range.
 
 ## Product Purpose
 
-CyberForge bridges conceptual OWASP study and real-world vulnerability verification. Every student submission executes (or replays) against a containerized **Damn Vulnerable Web Application (DVWA)** instance (`127.0.0.1:8081`), inspects real HTTP wire traces and server-side PHP sinks, and enforces non-spoiler learning with server-graded remediation checks and anti-farming scoring.
+CyberForge bridges conceptual OWASP study and real-world vulnerability verification across an extensible multi-engine academy. Every lab submission executes (or replays) against isolated containerized targets (`127.0.0.1:8081` DVWA PHP + `127.0.0.1:8082` Python REST/GraphQL APIs, with `M3B :8083` OWASP LLM/RAG/MCP next), exposes real HTTP wire traces and server-side source sinks, and enforces non-spoiler learning with server-graded remediation checks and anti-farming scoring.
 
 ## Positioning
 
-Unlike static CTF platforms with mocked flag strings or unsafe exposed target containers, CyberForge pairs an **anti-AI-hardened 7-ring control plane** (blocking CSRF, IDOR, mass assignment, brute force, spoiler leakage, and recon probing against the platform itself) with **live dual-role Red vs. Blue verification** against real DVWA PHP handlers inside isolated Docker networks.
+Unlike static CTF platforms with mocked flag strings or unsafe exposed target containers, CyberForge pairs an **anti-AI-hardened 7-ring control plane** (blocking CSRF, IDOR, mass assignment, brute force, spoiler leakage, and recon probing against the platform itself) with **live dual-role Red vs. Blue verification** against real source handlers inside zero-egress Docker networks.
 
 ## Operating Context
 
-- **Runtime & Origin Planes:** Dual split Vite micro-frontend builds served via Nginx edge gateway (`cyberforge-gateway`) — **Public Learner Portal (`http://localhost:8080`, `dist/public/`)** and **Isolated Ops Portal (`http://localhost:8443`, `dist/ops/`)** — backed by FastAPI (`http://localhost:8000` with `backend/policy.py` RBAC/ABAC/ReBAC), PostgreSQL 16 (`cyberforge` on `app_internal`), and isolated DVWA + MariaDB 10.4 (`127.0.0.1:8081` on `range_isolated`).
-- **Curriculum Structure:** 14 canonical DVWA modules organized into **4 OWASP Learning Tracks**:
-  - **Track I · Injection Mastery:** `sqli`, `sqli_blind`, `exec`
-  - **Track II · Client-Side & Browser Exploitation:** `xss_r`, `xss_s`, `xss_d`, `csp`, `javascript`
-  - **Track III · Auth, Session & Workflow Abuse:** `brute`, `weak_id`, `csrf`, `captcha`
-  - **Track IV · Server & File Takeover:** `fi`, `upload`
-- **Scoring & Verification Model:** Base points (`Easy = 50`, `Medium = 100`, `Hard = 250`) scaled by DVWA tier (`low = 1.0x`, `medium = 1.5x`, `high = 2.0x`), with transactional `.with_for_update()` locking (`score_earned = 0` on repeat solves/verifications).
+- **Runtime & Origin Planes:** Dual split Vite micro-frontend builds served via Nginx edge gateway (`cyberforge-gateway`) — **Public Academy Portal (`http://localhost:8080`, `dist/public/`)** and **Isolated Ops Portal (`http://localhost:8443`, `dist/ops/`)** — backed by FastAPI (`http://localhost:8000` with `backend/policy.py` RBAC/ABAC/ReBAC), PostgreSQL 16 (`cyberforge` on `app_internal`), DVWA + MariaDB 10.4 (`127.0.0.1:8081` on `range_isolated`), and `cf-modern-range` (`127.0.0.1:8082` on `modern_range_isolated`).
+- **Extensible Curriculum Architecture (`backend/curriculum/`):** `Paths -> Courses -> Modules` engine with 3 Experience Lenses (`Starting from scratch`, `Know Web Basics`, `AI & AppSec Specialist`). Live baseline (`19` range labs + `4` Path 0 micro-labs + Capstones) spans:
+  - **Path 0 · Foundations (`course_0_foundations`):** `L0.1`–`L0.4` client-side wire, taint, blocklist, and diff micro-labs
+  - **Path 1 · Classic Web (`dvwa :8081`, 14 modules):** Track I Injection (`sqli`, `sqli_blind`, `exec`), Track II Client-Side (`xss_r`, `xss_s`, `xss_d`, `csp`, `javascript`), Track III Auth & Workflow (`brute`, `weak_id`, `csrf`, `captcha`), Track IV Server & Files (`fi`, `upload`)
+  - **Path 2 · Modern REST & GraphQL (`modern :8082`, 5 modules):** Track V Modern REST Auth (`idor_bola`, `jwt_auth`, `mass_assign`), Track VI GraphQL (`gql_introspect_idor`, `gql_batch_auth`)
+  - **Path 3 · LLM, RAG & MCP (`ai :8083` — Upcoming `M3B`):** Track VII LLM & RAG (`prompt_inject`, `rag_poison`), Track VIII Agentic MCP (`mcp_tool_poison`, `agent_excessive_agency`, `ai_triage_evasion`)
+  - **Path 4 · Mystery & Cross-Role Capstones (`track_9_mystery_capstone`):** Unprimed blind CWE triage across live Classic Web & Modern API targets
+- **Scoring & Verification Model:** Base points (`Easy = 50`, `Medium = 100`, `Hard = 250`) scaled by tier (`low = 1.0x`, `medium = 1.5x`, `high = 2.0x`), with transactional `.with_for_update()` locking (`score_earned = 0` on repeat solves/verifications).
 
 ## Capabilities and Constraints
 
-- **Frozen 8-Table Schema (`backend/models.py`):** All relationships point upward (`admin` -> `moderator` -> `attacker` / `defender` / `challenges` -> `attempts` / `defenses` / `alerts`). `backend/models.py` must remain unmodified unless explicitly approved.
-- **Anti-Spoiler & Non-Bypassable Mastery Enforcement:** Attacker `/api/challenges` and `/api/tracks` responses redact `reference_payload=None`; `GET /api/challenges/{id}/source` redacts `sink_pattern` and `vulnerable_lines` until `POST /locate-sink` passes, redacts challenge title/category when `mystery=true` until CWE classification succeeds, unlocks hint tiers `2` and `3` only on attempt threshold (with zero literal exploit payloads or pre-computed digests in hints), locks `source_impossible` for Defenders until verified remediation, and strips `correct_option_id` + spoiler rationales from `patch_quiz` choices (requiring all 3 gates with zero 1-click "Harden to Impossible" shortcuts).
-- **Zero Public-Bundle Admin/Ops Leakage:** Public Vite bundle (`dist/public/`) excludes all Admin/Moderator views and `/api/moderator*`/`/api/admin*` client references; Nginx `:8080` returns edge `404` on admin/moderator routes.
+- **Frozen 8-Table Schema (`backend/models.py`):** All relationships point upward (`admin` -> `moderator` -> `attacker` / `defender` / `challenges` -> `attempts` / `defenses` / `alerts`). `backend/models.py` remains frozen unless explicitly approved.
+- **Anti-Spoiler & Non-Bypassable Mastery Enforcement:** Learner `/api/challenges` and `/api/tracks` responses redact `reference_payload=None`; `GET /api/challenges/{id}/source` redacts `sink_pattern` and `vulnerable_lines` until `POST /locate-sink` passes, redacts challenge title/category/`language`/`target_engine`/`stage_guides` when `mystery=true` until CWE classification succeeds, unlocks hint tiers `2` and `3` only on `Sink Locate + Probe` or attempt thresholds (with zero literal exploit payloads), locks `source_impossible` and `cross_stack_fixes` until verified solve/remediation, and strips `correct_option_id` + spoiler rationales from `patch_quiz` choices.
+- **Zero Public-Bundle Admin/Ops Leakage:** Public Vite bundle (`dist/public/`) excludes all Admin/Moderator views and `/api/moderator*`/`/api/admin*` client references; Nginx `:8080` and Vite `:5173` return edge `404`/`403` on Ops API prefixes.
 - **Seven Defense-in-Depth Security Rings:**
-  1. Edge headers (`CSP`, `X-Frame-Options: DENY`, `nosniff`, `no-store` on auth/exports), `DEBUG_OPENAPI=false`, `405` on method overrides.
-  2. HS256-only JWTs (`pwd_fp` binding), `HttpOnly` + `SameSite=Lax` path-scoped cookies, single-use refresh rotation with family reuse revocation, 12-round bcrypt (`BoundedSemaphore(8)`), `10–72` byte password validation.
+  1. Edge & Transport headers (`CSP`, `X-Frame-Options: DENY`, `nosniff`, `Cache-Control: no-store` on **all `/api/*` responses** plus **Public & Ops SPA HTML fallbacks**), `DEBUG_OPENAPI=false`, `405` on method overrides.
+  2. HS256-only JWTs (`plane` + `pwd_fp` binding), `HttpOnly` + `SameSite=Lax` path-scoped cookies (`remember_me` 7d vs session on Public; 12h cap on Ops), single-use refresh rotation with 5s RFC 9700 concurrency grace & family reuse revocation, 12-round bcrypt (`BoundedSemaphore(8)`), `10–72` byte password validation.
   3. Triple-layer CSRF (`Sec-Fetch-Site`, `Origin`/`Referer` allowlist, `hmac.compare_digest` double-submit token).
-  4. Strict RBAC (`get_current_user` / `require_roles`) + cross-user IDOR strike enforcement (`403`).
-  5. Strict Pydantic schemas (`ConfigDict(extra="forbid")`), SSRF-safe `validate_dvwa_page_ref`, `4000`-char payload cap, DDE-safe CSV cell sanitization.
-  6. Rate limiting, rolling `600s` IP strike jail (`429`), canary `RECON_BLOCKED` traps (`404`), DVWA concurrency slots (`acquire_dvwa_slot`), and anti-farming locks.
-  7. Isolated Docker networks, localhost-only bindings, `no-new-privileges:true`, resource caps (`pids_limit: 128`, `mem_limit: 512m`, `cpus: 1.0`), response size caps, and opaque `error_id` `500` responses.
-- **Confirmed Undecided / Future Scope:** Automated LLM/RAG Socratic mentor (Pillar 3) and V2 editable live-container PHP source patching (Option C with schema expansion) are not yet built and must not be fabricated.
+  4. Centralized policy engine (`backend/policy.py` RBAC + ABAC + ReBAC + plane) + cross-user IDOR strike enforcement (`403`).
+  5. Strict Pydantic schemas (`ConfigDict(extra="forbid")`), SSRF-safe `validate_dvwa_page_ref` (`vulnerabilities|modern`), `4000`-char payload cap, DDE-safe CSV cell sanitization.
+  6. Plane-scoped rate limiting (`login_ip` / `login_cred` / Nginx `cf_pub_auth` & `cf_ops_auth`), rolling `600s` IP strike jail (`429`), canary `RECON_BLOCKED` traps (`404`), unified `acquire_range_slot` semaphores, and anti-farming locks.
+  7. Isolated Docker networks (`app_internal`, `range_isolated`, `modern_range_isolated` with `internal: true`), localhost-only bindings, `no-new-privileges:true`, `cap_drop: [ALL]`, resource caps, response size caps, and opaque `error_id` `500` responses.
+- **Confirmed Planned / Post-Project-I Scope:** `M3B cf-ai-range` (`:8083`), `M2B` Public `/` Editorial Landing Page, Nano Banana frontend visual/brand upgrade (`docs/BRAND_AND_DESIGN_SYSTEM.md`), and `M4` RAG Socratic Mentor + optional V2 Alembic schema expansion (post-Project-I) are planned milestones and must not be fabricated as already live.
 
 ## Brand Commitments
 
-- **Product Name & Identity:** **CyberForge** — authoritative cyber-range training platform balancing tactile physical engagement (`FallingPhysics` auth cards, Three.js 3D mission hub, kinetic typography) with disciplined single-frame study and telemetry consoles.
-- **Rules of Engagement:** Strictly local sandboxed target execution (`127.0.0.1:8081`); clear scope & ethics notice at authentication.
+- **Product Name & Identity:** **CyberForge** — authoritative cyber-range academy anchored on the **Split Aperture Hex** emblem (`docs/BRAND_AND_DESIGN_SYSTEM.md`), Warm Archival Vellum (`#F3EFE6`) operational consoles, `.cf-darkroom` (`#0E1014`) code wells, and a `#070709` Three.js 3D Mission Hub.
+- **Rules of Engagement:** Strictly local sandboxed target execution (`127.0.0.1:8081`, `127.0.0.1:8082`); clear scope & ethics notice at authentication.
 
 ## Evidence on Hand
 
-- Verified working FastAPI + PostgreSQL + DVWA + Nginx dual-gateway endpoints (`backend/main.py`, `backend/dvwa.py`, `backend/lab_guides.py`, `backend/tutor_engine.py`, `backend/policy.py`, `backend/security.py`, `backend/auth.py`, `backend/schemas.py`).
-- Automated `oxlint`, dual Vite production builds (`dist/public` + `dist/ops`), `test_policy_gateway.py` + `test_pedagogy_engine.py` unit suites, and dual-origin Playwright E2E screenshots across `1440×900` desktop and `390×844` mobile viewports. No synthetic customer quotes, traffic claims, or external benchmarks exist; do not invent them.
+- Verified working FastAPI + PostgreSQL + DVWA + `cf-modern-range` + Nginx dual-gateway endpoints (`backend/main.py`, `backend/targets/{base,modern}.py`, `backend/curriculum/loader.py`, `backend/tutor_engine.py`, `backend/policy.py`, `backend/security.py`).
+- Verified `38/38` backend unit & security tests (`test_route_auth_audit.py`, `test_policy_gateway.py`, `test_pedagogy_engine.py`, `test_curriculum_integrity.py`, `test_target_sandbox_safety.py`), `npm run verify` (`ZERO_LEAKS_OK`, `oxlint` `0/0`), `detect.mjs` (`[]`), and dual-origin Playwright E2E across `1440×900` desktop and `390×844` mobile viewports.
 
 ## Product Principles
 
-1. **Real Target Depth Over Mock Flag Checking:** Every payload and hardening check validates against actual containerized DVWA behavior and real PHP source sinks.
+1. **Real Target Depth Over Mock Flag Checking:** Every payload and hardening check validates against actual containerized PHP/Python handlers and real source sinks.
 2. **Guided Understanding Over Brute-Force Trial:** Enforce progressive hints, sink highlighting, and mandatory pre-replay patch quizzes so learners grasp root causes.
 3. **Platform Invulnerability Alongside Vulnerable Labs:** Never weaken authentication, CSRF, RBAC, or host isolation while running deliberately vulnerable student targets.
 4. **Zero Cognitive Clutter:** Favor single-frame desktop focus, explicit actions over hidden chrome, and honest feedback over decorative widgets.

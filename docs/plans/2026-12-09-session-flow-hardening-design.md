@@ -1,6 +1,6 @@
 # Design Spec — Side Quest: Industry-Level Session Persistence & Full-Site Navigation Flow Hardening
 
-**Date:** 2026-12-09 · **Status:** Approved & In Execution · **Baseline Commit:** `e9ac709` (Milestone 3A)
+**Date:** 2026-12-09 · **Status:** SHIPPED (`076e4a5`) · **Baseline Commit:** `e9ac709` (Milestone 3A)
 
 ## 1. Context & Problem Statement
 

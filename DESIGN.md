@@ -1,6 +1,8 @@
 # CyberForge Design System — Archival War-Room & Darkroom Terminal
 
-CyberForge pairs a crisp **Archival War-Room** editorial drafting surface for day-to-day operational work with high-contrast **Darkroom Terminal** wells for raw code/wire telemetry and a restored dark **Three.js 3D Mission Hub** for immersive curriculum launch.
+CyberForge pairs a crisp **Archival War-Room** editorial drafting surface for day-to-day operational work with high-contrast **Darkroom Terminal** wells for raw code/wire telemetry and a dark **Three.js 3D Mission Hub** for curriculum launch.
+
+> **Brand Identity, Site Map & Pending Upgrade Wave:** For the complete **Split Aperture Hex** emblem specification, wordmark lockups, semantic role badges, and full dual-origin Visual Site Map, see [docs/BRAND_AND_DESIGN_SYSTEM.md](docs/BRAND_AND_DESIGN_SYSTEM.md). Note that **frontend visual polish and bespoke brand graphics remain queued for the upcoming Nano Banana upgrade wave**.
 
 ---
 
@@ -14,10 +16,10 @@ CyberForge pairs a crisp **Archival War-Room** editorial drafting surface for da
 - **Crisp Hairlines:** `1px` borders only (`border-[#111317]/15` subtle, `border-[#111317]/25` control, `border-[#111317]` active). Elevation is declared once via surface contrast + `1px` hairline—never stack borders with heavy drop shadows.
 
 ### Darkroom Terminal Contrast Rule (`.cf-darkroom`)
-Embedded technical artifacts remain high-contrast dark wells inside the archival paper workspace so payloads, PHP handlers, and wire telemetry read like illuminated lab film:
+Embedded technical artifacts remain high-contrast dark wells inside the archival paper workspace so payloads, PHP/Python handlers, and wire telemetry read like illuminated lab film:
 - **Darkroom Background:** `#0E1014` (`#161922` / `#07080B` nested wells)
 - **Darkroom Ink:** `#ECEFF4` primary, `#CBD5E1` / `#94A3B8` secondary
-- **Used for:** PHP source viewers (`low.php` / `impossible.php`), `LiveSinkVisualizer`, HTTP Wire & Payload Composer terminals, Moderator Reference Vector & Telemetry Payload blocks, and the Admin Infrastructure Darkroom Endpoint Sheet & Topology diagram.
+- **Used for:** Source viewers (`low.php`/`impossible.php` & `v1`–`v4` Python handlers), `LiveSinkVisualizer`, HTTP Wire & Payload Composer terminals, Moderator Reference Vector & Telemetry Payload blocks, and the Admin Infrastructure Darkroom Endpoint Sheet & Topology diagram.
 
 ### Restored Dark Three.js 3D Hub Contrast Rule (`RoleLandingPage.jsx`)
 The post-login 3D Mission Hub intentionally stays on a deep obsidian WebGL stage (`#070709`) powered by lazy-loaded Three.js `AttackerParticles` / `DefenderParticles` chunks, `RolePosterBackdrop`, Lenis smooth scrolling, and a GSAP ScrollTrigger sticky-zoom 3-column gallery (with a static visible fallback when `prefers-reduced-motion: reduce` is enabled). Clicking **`Continue Mission ->`** or any 3D module card triggers the `1.5s` `KineticTypeCurtain` sweep while prefetching the target console chunk so the learner lands in the Archival War-Room Studio cleanly.
@@ -28,7 +30,7 @@ The post-login 3D Mission Hub intentionally stays on a deep obsidian WebGL stage
 
 Loaded in `index.html` and `src/index.css`:
 - **Editorial Kinetic Serif (`.font-editorial`):** `Newsreader` (`400`, `600`, italic `400`/`500`, optical sizing) — Swiss editorial contrast pairing against condensed display headers in `KineticTypeCurtain`, Track Atlas titles (*"Curriculum Atlas"*), `ArchivalShutterCard` action shutters, and Lab Studio vulnerability tags.
-- **Display & KPI Metrics (`.font-display`):** `Big Shoulders Display` (`700`, `800`) — used for brand wordmark (`24px`), kinetic curtain headlines, module indices (`01`–`14`), and high-impact KPI metric figures (`34px–44px`, `leading-none`, `tabular-nums`).
+- **Display & KPI Metrics (`.font-display`):** `Big Shoulders Display` (`700`, `800`) — used for brand wordmark (`24px`), kinetic curtain headlines, extensible multi-engine module indices (`19+` live range labs across `:8081` + `:8082`, expanding to `:8083+`, plus Path 0 `L0.1`–`L0.4` & Blind Capstones), and high-impact KPI metric figures (`34px–44px`, `leading-none`, `tabular-nums`).
 - **UI & Body (`.font-sans`):** `Bricolage Grotesque` (`500`, `600`, `700`, `800`) — `16px` base body, `14px–15px` table rows and controls, `22px–30px` (`text-2xl` / `text-[26px]`–`text-[28px]`) page titles.
 - **Code, Payloads, Timestamps & Counters (`.font-mono`):** `JetBrains Mono` (`400`, `500`, `600`, `700`) with `tabular-nums`.
 - **Minimum Size Floor:** **`12px` (`text-xs`) minimum** across every badge, table header, metadata chip, and timestamp. Sub-`12px` classes (`text-[9px]`, `text-[10px]`, `text-[11px]`) are prohibited.
@@ -48,7 +50,7 @@ Loaded in `index.html` and `src/index.css`:
 
 ## 4. Single-Frame (`100dvh`) Layout Grammar & Pagination
 
-- **Shell (`CommandDeckShell.jsx`):** Enforces `min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden` on desktop (`1440x900`) with a unified `60px` top instrument bar (brand mark, role stamp, center `border-b-2` tab strip, anchored Filter popover, `Ctrl+K` command palette trigger, `/health/db` + `/health/dvwa` telemetry popover, profile avatar, and Sign Out).
+- **Shell (`CommandDeckShell.jsx`):** Enforces `min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden` on desktop (`1440x900`) with a unified `60px` top instrument bar (brand mark, role stamp, center `border-b-2` tab strip, anchored Filter popover, `Ctrl+K` command palette trigger, `/health/db` + `/health/ranges` `:8081`/`:8082` telemetry popover, profile avatar, and Sign Out).
 - **Mobile Adaptation (`<lg` / `390x844`):** Asymmetric 50/50 and 12-column desktop splits collapse cleanly to single-column vertical flow with a sticky bottom mobile navigation bar and zero horizontal overflow.
 - **8-Row Pagination Discipline:** All operational catalogs, operator rosters, challenge matrices, and activity streams paginate at **`8` items per page** via `PaginationBar` so desktop views fit cleanly inside the `~808px` main viewport without vertical page scrolling.
 
@@ -58,9 +60,9 @@ Loaded in `index.html` and `src/index.css`:
 
 - **`KineticTypeCurtain`:** Cancellable `1.5s` Warm Archival Vellum (`#F3EFE6`) 11-row rotated `-90°` upward letter curtain (`Big Shoulders Display` + italic `Newsreader` in Risograph Vermilion / Klein Cobalt) reserved for `3D Hub <-> Console` transitions, paired with `inert` background locking and dynamic chunk prefetching before the `0.72s` midpoint.
 - **`KineticTitleRoll`:** Non-blocking `400ms` GSAP character-slot roll on Lab Studio `h1` titles when entering from Track Atlas, switching challenges, or escalating tiers (`sr-only` accessible label + word-grouped wrapping).
-- **`ArchivalShutterCard`:** Light `#FAF8F3` module cards in Track Atlas with 4 GSAP mechanical corner shutters gliding inward on hover/focus (`#01..#14`, live status, `dvwa_page_ref`, `Launch Lab ->`).
+- **`ArchivalShutterCard`:** Light `#FAF8F3` module cards in Track Atlas with 4 GSAP mechanical corner shutters gliding inward on hover/focus (`#01..#19+` across extensible courses, live status, target ref, `Launch Lab ->`).
 - **`VerdictStamp`:** Spring-snapping (`.cf-stamp-snap`) tilted (`-rotate-3`) octagonal SVG seal (`EXPLOIT VERIFIED`, `PATCH VERIFIED`, `BLOCKED`, `FAILED`).
-- **`PacketBeam`:** Hardware pulse trace (`.cf-packet-sweep`) animated across a track from `Payload` to `DVWA :8081` during live execution.
+- **`PacketBeam`:** Hardware pulse trace (`.cf-packet-sweep`) animated across a track from `Payload` to `:8081` / `:8082` (expanding to `:8083+`) during live execution.
 - **`SpotlightSurface`:** Crisp `#FAF8F3` paper folio with subtle pointer-tracked hairline edge illumination.
 - **`SlideOverInspector` & `CommandPaletteModal`:** Archival paper drawers/dialogs with `Escape` dismissal, keyboard navigation, and `100%` contrast ink.
 - **`PaginationBar`, `AnimatedTicker`, `CopyChip`, `TactileToast`:** Tactile micro-feedback with `active:scale-[0.98]` and `prefers-reduced-motion` fallbacks.

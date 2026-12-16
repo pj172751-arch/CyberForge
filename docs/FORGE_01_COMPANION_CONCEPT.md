@@ -2,6 +2,7 @@
 
 > **Status:** Concept / Future Roadmap — **Not Yet Implemented**  
 > **Sequencing:** Deferred until after **Pillar 3 (RAG Socratic Mentor)** and an empirical study of real-world interactive web-application guides.
+> **Clarification (`DOCS-SYNC`):** `Pillar 3` and the bespoke Ops hubs / `FORGE-01` scope described below correspond to post-`M3B` **`M4`** in [docs/plans/task.md](plans/task.md).
 
 This document preserves all architectural and visual design thinking for two major post-Pillar-3 upgrades:
 1. **`FORGE-01`** — An editorial, rail-bound interactive cyber companion that helps learners understand CyberForge without creating annoyance or UI clutter.

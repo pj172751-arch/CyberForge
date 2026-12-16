@@ -1,3 +1,5 @@
+> **Status: ARCHIVED_EARLY_PHASE (Walking Skeleton)** — Superseded for active sprint tracking by [docs/plans/task.md](plans/task.md) and visual/brand specs by [DESIGN.md](../DESIGN.md) and [BRAND_AND_DESIGN_SYSTEM.md](BRAND_AND_DESIGN_SYSTEM.md). Preserved intact per Never-Delete policy.
+
 # CyberForge Development Phases
 
 ## Phase 0: Environment & Walking Skeleton (Complete)

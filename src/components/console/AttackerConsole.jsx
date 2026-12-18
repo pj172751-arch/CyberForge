@@ -36,6 +36,7 @@ import {
   fetchCurriculumRoadmap,
   locateChallengeSink,
   probeChallenge,
+  submitAttempt,
 } from '../../public/api/learnerApi';
 import {
   formatDvwaUrl,
@@ -83,6 +84,11 @@ import CourseHub from '../../public/learning/CourseHub';
 import FocusBreadcrumbBar from '../../public/learning/FocusBreadcrumbBar';
 import ResizableSplitPane from '../../public/learning/ResizableSplitPane';
 import StudioDarkroomPane from '../../public/learning/StudioDarkroomPane';
+import {
+  buildRequestAnatomy,
+  findNextTrackChallenge,
+  normalizeProgressiveHints,
+} from '../../public/learning/learningUtils';
 import { useCourseDetail, useFocusSidebarOpen } from '../../public/learning/useCourseData';
 
 const DIFFICULTY_POINTS = { easy: 50, medium: 100, hard: 250 };
@@ -108,20 +114,6 @@ function getPointsForDifficulty(difficulty) {
   return DIFFICULTY_POINTS[(difficulty || '').trim().toLowerCase()] ?? 100;
 }
 
-function normalizeProgressiveHints(sourceHints, challenge) {
-  const byTier = new Map();
-  for (const item of Array.isArray(sourceHints) ? sourceHints : []) {
-    if (item && Number.isFinite(Number(item.tier))) byTier.set(Number(item.tier), item);
-  }
-  const vuln = challenge?.vulnerability_type || 'target';
-  const ref = challenge?.dvwa_page_ref || 'endpoint';
-  return [
-    { tier: 1, label: byTier.get(1)?.label || 'Concept', unlocked: true, text: byTier.get(1)?.text || `Trace how user-supplied input flows into the ${vuln} handler at ${ref} without sufficient sanitization.` },
-    { tier: 2, label: byTier.get(2)?.label || 'Syntax / Filter Clue', unlocked: Boolean(byTier.get(2)?.text), text: byTier.get(2)?.text || '' },
-    { tier: 3, label: byTier.get(3)?.label || 'Escalation Strategy', unlocked: Boolean(byTier.get(3)?.text), text: byTier.get(3)?.text || '' },
-  ];
-}
-
 const ATTACKER_TIER_SET = new Set(['low', 'medium', 'high']);
 
 function readInitialAttackerTier(search) {
@@ -141,40 +133,6 @@ function buildAttackerLabSearch(tier, mystery, courseId = null) {
     courseId,
     tiers: ATTACKER_TIER_SET,
   });
-}
-
-const ANATOMY_RULES = [
-  { ref: 'idor_bola', method: 'POST', path: '/modern/idor_bola/', param: 'invoice_id', suffix: '' },
-  { ref: 'jwt_auth', method: 'GET', path: '/modern/jwt_auth/', param: 'Authorization', suffix: ' (Bearer JWT)' },
-  { ref: 'mass_assign', method: 'PATCH', path: '/modern/mass_assign/', param: 'json', suffix: '' },
-  { ref: 'gql_introspect_idor', method: 'POST', path: '/modern/gql_introspect_idor/', param: 'query', suffix: '' },
-  { ref: 'gql_batch_auth', method: 'POST', path: '/modern/gql_batch_auth/', param: 'query', suffix: '' },
-  { ref: 'sqli_blind', vuln: 'blind', method: 'GET', path: '/vulnerabilities/sqli_blind/', param: 'id', suffix: '&Submit=Submit' },
-  { ref: 'sqli', vuln: 'sql', method: 'GET', path: '/vulnerabilities/sqli/', param: 'id', suffix: '&Submit=Submit' },
-  { ref: 'exec', vuln: 'command', altVuln: 'rce', method: 'POST', path: '/vulnerabilities/exec/', param: 'ip', suffix: '&Submit=Submit' },
-  { ref: 'xss_r', vuln: 'reflected', method: 'GET', path: '/vulnerabilities/xss_r/', param: 'name', suffix: '' },
-  { ref: 'xss_s', vuln: 'stored', method: 'POST', path: '/vulnerabilities/xss_s/', param: 'mtxMessage', suffix: '&txtName=probe' },
-  { ref: 'xss_d', vuln: 'dom', method: 'GET', path: '/vulnerabilities/xss_d/', param: 'default', suffix: '' },
-  { ref: 'vulnerabilities/fi', vuln: 'inclusion', altVuln: 'traversal', method: 'GET', path: '/vulnerabilities/fi/', param: 'page', suffix: '' },
-  { ref: 'brute', vuln: 'brute', method: 'GET', path: '/vulnerabilities/brute/', param: 'password', suffix: '&username=admin&Login=Login' },
-  { ref: 'csrf', vuln: 'csrf', method: 'GET', path: '/vulnerabilities/csrf/', param: 'password_new', suffix: '&Change=Change' },
-  { ref: 'upload', vuln: 'upload', method: 'POST', path: '/vulnerabilities/upload/', param: 'uploaded', suffix: ' (multipart)' },
-  { ref: 'weak_id', vuln: 'session', method: 'POST', path: '/vulnerabilities/weak_id/', param: 'dvwaSession', suffix: '' },
-  { ref: 'csp', vuln: 'csp', method: 'POST', path: '/vulnerabilities/csp/', param: 'include', suffix: '' },
-  { ref: 'captcha', vuln: 'workflow', method: 'POST', path: '/vulnerabilities/captcha/', param: 'step', suffix: '' },
-  { ref: 'javascript', vuln: 'client-side', method: 'POST', path: '/vulnerabilities/javascript/', param: 'token', suffix: '' },
-];
-
-function buildRequestAnatomy(challenge) {
-  const ref = String(challenge?.dvwa_page_ref || '').toLowerCase();
-  const vuln = String(challenge?.vulnerability_type || '').toLowerCase();
-  for (const r of ANATOMY_RULES) {
-    if (ref.includes(r.ref) || (r.vuln && vuln.includes(r.vuln)) || (r.altVuln && vuln.includes(r.altVuln))) {
-      return { method: r.method, path: r.path, param: r.param, suffix: r.suffix };
-    }
-  }
-  const cleanPath = ref.startsWith('/') ? ref : `/${ref || 'vulnerabilities/'}`;
-  return { method: 'POST', path: cleanPath, param: 'input', suffix: '' };
 }
 
 let nextAttackerToastId = 0;
@@ -814,47 +772,16 @@ export default function AttackerConsole({
   }, [attempts, selectedChallenge]);
 
   const handleSelectNextUnsolved = useCallback(() => {
-    if (challenges.length === 0) return;
-    const liveCourses = [
-      ...(Array.isArray(roadmap?.courses)
-        ? roadmap.courses.filter(
-            (c) =>
-              c.status === 'live' &&
-              c.target_engine !== 'client' &&
-              c.path_id !== 'path_4_capstones'
-          )
-        : []),
-      ...(tracks || []),
-    ];
-    const lastCourseId = getLastCourse(user);
-    const orderedCourses = lastCourseId
-      ? [
-          ...liveCourses.filter((c) => c.track_id === lastCourseId),
-          ...liveCourses.filter((c) => c.track_id !== lastCourseId),
-        ]
-      : liveCourses;
-    const moduleToChallenge = new Map();
-    for (const ch of challenges) {
-      for (const seg of String(ch.dvwa_page_ref || '').toLowerCase().split(/[/?]+/).filter(Boolean)) {
-        if (!moduleToChallenge.has(seg)) moduleToChallenge.set(seg, ch);
-      }
-    }
-    for (const course of orderedCourses) {
-      for (const mod of course.modules || []) {
-        const match = moduleToChallenge.get(String(mod).toLowerCase());
-        if (
-          match &&
-          match.challenge_id !== selectedChallengeId &&
-          !attemptSummaryByChallenge.get(match.challenge_id)?.solved
-        ) {
-          selectChallenge(match, { focusEditor: true });
-          return;
-        }
-      }
-    }
-    const unsolved = challenges.find((ch) => !attemptSummaryByChallenge.get(ch.challenge_id)?.solved);
-    if (unsolved) {
-      selectChallenge(unsolved, { focusEditor: true });
+    const nextMatch = findNextTrackChallenge({
+      challenges,
+      roadmap,
+      tracks,
+      lastCourseId: getLastCourse(user),
+      selectedChallengeId,
+      isDone: (id) => Boolean(attemptSummaryByChallenge.get(id)?.solved),
+    });
+    if (nextMatch) {
+      selectChallenge(nextMatch, { focusEditor: true });
       return;
     }
     const hardTarget =
@@ -948,11 +875,15 @@ export default function AttackerConsole({
     setSubmitErrorVariant('error');
     const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     try {
-      const res = await probeChallenge(selectedChallenge.challenge_id, {
-        payload_used: payloadText,
-        target_security_level: targetStage,
-        ...buildWorkbenchOverrides(),
-      });
+      const res = await probeChallenge(
+        selectedChallenge.challenge_id,
+        {
+          payload_used: payloadText,
+          target_security_level: targetStage,
+          ...buildWorkbenchOverrides(),
+        },
+        { mystery: isBlindMystery }
+      );
       const elapsedMs = Math.max(
         1,
         Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
@@ -1005,16 +936,16 @@ export default function AttackerConsole({
     setProbeResult(null);
     const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     try {
-      const response = await apiFetch('/api/attempts', {
-        method: 'POST',
-        body: {
+      const response = await submitAttempt(
+        {
           attacker_id: attackerId,
           challenge_id: selectedChallenge.challenge_id,
           payload_used: payloadText,
           target_security_level: targetStage,
           ...buildWorkbenchOverrides(),
         },
-      });
+        { mystery: isBlindMystery }
+      );
       const elapsedMs = Math.max(
         1,
         Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
@@ -1414,7 +1345,11 @@ export default function AttackerConsole({
                     ) : (
                       <>
                         <CopyChip
-                          value={targetMeta.isModern ? selectedChallenge.dvwa_page_ref : activeUrl}
+                          value={
+                            targetMeta.isModern || targetMeta.isAi
+                              ? selectedChallenge.dvwa_page_ref
+                              : activeUrl
+                          }
                           label={selectedChallenge.dvwa_page_ref}
                         />
                         {targetMeta.showDvwaLinks && (
@@ -1697,7 +1632,8 @@ export default function AttackerConsole({
                             <Badge
                               variant={
                                 displayedResult.verification_mode === 'dvwa_live' ||
-                                displayedResult.verification_mode === 'modern_live'
+                                displayedResult.verification_mode === 'modern_live' ||
+                                displayedResult.verification_mode === 'ai_live'
                                   ? 'cobalt'
                                   : 'amber'
                               }
@@ -1706,7 +1642,9 @@ export default function AttackerConsole({
                                 ? `Live DVWA · HTTP ${displayedResult.dvwa_http_status ?? 200}`
                                 : displayedResult.verification_mode === 'modern_live'
                                   ? `Live Modern · HTTP ${displayedResult.dvwa_http_status ?? 200}`
-                                  : displayedResult.verification_mode}
+                                  : displayedResult.verification_mode === 'ai_live'
+                                    ? `Live AI · HTTP ${displayedResult.dvwa_http_status ?? 200}`
+                                    : displayedResult.verification_mode}
                             </Badge>
 
                             {displayedResult.status === 'success' && nextEscalationStage ? (

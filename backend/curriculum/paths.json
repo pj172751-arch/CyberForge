@@ -11,7 +11,7 @@
       "id": "basics",
       "label": "Know Web Basics",
       "headline": "Master classic OWASP tiers, modern APIs, and AI threats",
-      "description": "Jump straight into live DVWA multi-tier labs while previewing upcoming REST/GraphQL and LLM/Agentic paths.",
+      "description": "Jump straight into live classic OWASP tiers, modern REST/GraphQL APIs, and AI/Agentic paths.",
       "spotlight_paths": ["path_1_classic_web", "path_2_modern_api", "path_3_ai_agentic"]
     },
     {
@@ -65,11 +65,11 @@
       "path_id": "path_3_ai_agentic",
       "path_order": 3,
       "belt_label": "Brown Belt · AI & Agentic Systems",
-      "title": "Path 3 · LLM, RAG & MCP Agent Security",
-      "subtitle": "Prompt injection boundaries, retrieval poisoning, MCP tool shadowing, excessive agency, and AI-evasion triage.",
+      "title": "Path 3 · AI Chatbots, Documents & Agent Security",
+      "subtitle": "Break and lock down AI chatbots, uploaded document search (RAG), third-party plugins (MCP), over-privileged assistants, and AI security bots.",
       "experience_level": "Specialist",
       "difficulty": "Hard",
-      "status": "upcoming_m3b",
+      "status": "live",
       "courses": ["track_7_llm_rag", "track_8_agentic_mcp"]
     },
     {
@@ -77,7 +77,7 @@
       "path_order": 4,
       "belt_label": "Black Belt · Unprimed Mastery",
       "title": "Path 4 · Mystery & Cross-Role Capstones",
-      "subtitle": "Unlabeled live DVWA targets that demand blind sink triage, CWE classification, and cross-stack fixes.",
+      "subtitle": "Unlabeled live Classic Web, Modern API, and AI/Agentic targets that demand blind sink triage, CWE classification, and cross-stack fixes.",
       "experience_level": "Capstone",
       "difficulty": "Hard",
       "status": "live",
@@ -241,57 +241,67 @@
       "track_id": "track_7_llm_rag",
       "track_order": 7,
       "path_id": "path_3_ai_agentic",
-      "title": "Track VII · LLM & RAG Trust Boundaries",
-      "subtitle": "Separate untrusted retrieved context from system instructions and defend vector stores against poisoning.",
+      "title": "Track VII · AI Chatbots & Document Search (LLM & RAG)",
+      "subtitle": "Keep secret system rules out of reach and stop hidden orders inside uploaded documents.",
       "difficulty": "Hard",
       "estimated_mins": 50,
       "prerequisites": ["track_5_modern_rest"],
       "target_engine": "ai",
       "language": "python",
-      "status": "upcoming_m3b",
-      "modules": ["prompt_inject", "rag_poison"]
+      "status": "live",
+      "modules": ["prompt_inject", "rag_poison"],
+      "rewind_recap": {
+        "summary_points": [
+          "Never place vault secrets inside an LLM prompt—secrets belong strictly in server-side code outside the text window.",
+          "Single-pass word blocklists and raw XML wrapper tags fail against synonyms, indirect ticket notes, and closing-tag breakouts.",
+          "Document search (RAG) must filter by verified tenant ownership first and treat user-submitted notes as passive quoted data."
+        ],
+        "drill_modules": ["prompt_inject", "rag_poison"]
+      }
     },
     {
       "track_id": "track_8_agentic_mcp",
       "track_order": 8,
       "path_id": "path_3_ai_agentic",
-      "title": "Track VIII · Agentic MCP & Triage Defense",
-      "subtitle": "Contain MCP tool poisoning, excessive tool agency, and adversarial evasion in automated triage.",
+      "title": "Track VIII · AI Assistants, Plugins & Security Bots (MCP)",
+      "subtitle": "Catch Trojan-horse tool descriptions, stop junior AI assistants from running admin actions, and keep AI alert bots honest.",
       "difficulty": "Hard",
       "estimated_mins": 70,
       "prerequisites": ["track_7_llm_rag"],
       "target_engine": "ai",
       "language": "python",
-      "status": "upcoming_m3b",
-      "modules": ["mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion"]
+      "status": "live",
+      "modules": ["mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion"],
+      "rewind_recap": {
+        "summary_points": [
+          "Verify a SHA-256 lockfile digest of every plugin manifest on every call so hidden instructions or rug-pull edits cannot hijack execution.",
+          "Enforce per-role tool allowlists and numeric argument limits in server code on every step of a chained assistant plan.",
+          "Pair deterministic security rules with a monotonic severity floor so AI explanations can escalate alerts but never downgrade real attacks."
+        ],
+        "drill_modules": ["mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion"]
+      }
     },
     {
       "track_id": "track_9_mystery_capstone",
       "track_order": 9,
       "path_id": "path_4_capstones",
       "title": "Track IX · Mystery Assessment Capstone",
-      "subtitle": "Tackle active DVWA modules with category labels stripped — prove blind sink and CWE mastery.",
+      "subtitle": "Tackle active Classic Web, Modern API, and AI/Agentic modules with category labels stripped — prove blind sink and CWE mastery.",
       "difficulty": "Hard",
       "estimated_mins": 60,
       "prerequisites": ["track_1_injection", "track_2_client", "track_3_auth", "track_4_server"],
       "target_engine": "mixed",
       "language": "php/python/javascript",
       "status": "live",
-      "modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth"],
+      "modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth", "prompt_inject", "mcp_tool_poison", "agent_excessive_agency"],
       "rewind_recap": {
         "summary_points": [
           "Blind source auditing prioritizes tracing untrusted channels to sinks before guessing vulnerability classes.",
-          "Cross-stack transfer ensures fixes translate from legacy PHP directly into FastAPI and Express codebases."
+          "Cross-stack transfer ensures fixes translate from legacy PHP and Python APIs directly into AI guardrail codebases."
         ],
-        "drill_modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth"]
+        "drill_modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth", "prompt_inject", "mcp_tool_poison", "agent_excessive_agency"]
       }
     }
   ],
-  "upcoming_module_titles": {
-    "prompt_inject": "Direct & Indirect Prompt Injection",
-    "rag_poison": "Vector Retrieval & RAG Context Poisoning",
-    "mcp_tool_poison": "MCP Tool Shadowing & Metadata Injection",
-    "agent_excessive_agency": "Excessive Agentic Tool Agency",
-    "ai_triage_evasion": "Adversarial Evasion in Automated Triage"
-  }
+  "upcoming_module_titles": {}
 }

@@ -19,7 +19,7 @@ import './StickyGridScroll.css';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const ROMAN_TRACKS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+const ROMAN_TRACKS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
 // Minimal fallback metadata used only when /api/curriculum/roadmap is unavailable.
 const FALLBACK_MODULE_META = {
@@ -42,6 +42,11 @@ const FALLBACK_MODULE_META = {
   mass_assign: { trackOrder: 5, engine: 'modern', summary: 'Bind privileged role fields via JSON or enforce strict field allowlists.' },
   gql_introspect_idor: { trackOrder: 6, engine: 'modern', summary: 'Enumerate hidden GraphQL resolvers or gate schema introspection & auth.' },
   gql_batch_auth: { trackOrder: 6, engine: 'modern', summary: 'Amplify OTP checks via GraphQL aliases or enforce query cost & rate limits.' },
+  prompt_inject: { trackOrder: 7, engine: 'ai', summary: 'Separate customer chat and ticket notes from company instructions.' },
+  rag_poison: { trackOrder: 7, engine: 'ai', summary: 'Isolate tenant knowledge bases and quarantine uploaded search notes.' },
+  mcp_tool_poison: { trackOrder: 8, engine: 'ai', summary: 'Pin third-party plugin manifests with SHA-256 lockfiles on every call.' },
+  agent_excessive_agency: { trackOrder: 8, engine: 'ai', summary: 'Enforce role permissions and refund limits on every chained AI step.' },
+  ai_triage_evasion: { trackOrder: 8, engine: 'ai', summary: 'Prevent log notes from downgrading security bot severity findings.' },
 };
 
 const FALLBACK_KEYS_SORTED = Object.keys(FALLBACK_MODULE_META).sort((a, b) => b.length - a.length);
@@ -358,18 +363,24 @@ export default function RoleLandingPage({
       const track = trackByModule.get(moduleKey);
       const cardMeta = moduleCards[moduleKey] || track?.module_meta?.[moduleKey] || null;
       const fallbackMeta = FALLBACK_MODULE_META[moduleKey] || null;
+      const isAi =
+        cardMeta?.target_engine === 'ai' ||
+        fallbackMeta?.engine === 'ai' ||
+        String(ch.dvwa_page_ref || '').toLowerCase().startsWith('ai/');
       const isModern =
-        cardMeta?.target_engine === 'modern' ||
-        fallbackMeta?.engine === 'modern' ||
-        String(ch.dvwa_page_ref || '').toLowerCase().startsWith('modern/');
+        !isAi &&
+        (cardMeta?.target_engine === 'modern' ||
+          fallbackMeta?.engine === 'modern' ||
+          String(ch.dvwa_page_ref || '').toLowerCase().startsWith('modern/'));
       const summary = progressMap.get(ch.challenge_id);
       const cleared = isAttacker ? Boolean(summary?.solved) : Boolean(summary?.verified);
 
       return {
         ...ch,
         moduleKey,
+        isAi,
         isModern,
-        engineLabel: isModern ? 'Modern API' : 'DVWA',
+        engineLabel: isAi ? 'AI Range' : isModern ? 'Modern API' : 'DVWA',
         trackTag: shortTrackTag(track, fallbackMeta?.trackOrder),
         summary,
         cleared,
@@ -384,17 +395,22 @@ export default function RoleLandingPage({
   }, [challenges, sortedKnownKeys, trackByModule, moduleCards, progressMap, isAttacker]);
 
   const dvwaCount = useMemo(
-    () => enrichedChallenges.filter((ch) => !ch.isModern).length,
+    () => enrichedChallenges.filter((ch) => !ch.isModern && !ch.isAi).length,
     [enrichedChallenges]
   );
   const modernCount = useMemo(
     () => enrichedChallenges.filter((ch) => ch.isModern).length,
     [enrichedChallenges]
   );
+  const aiCount = useMemo(
+    () => enrichedChallenges.filter((ch) => ch.isAi).length,
+    [enrichedChallenges]
+  );
 
   const visibleChallenges = useMemo(() => {
-    if (engineFilter === 'dvwa') return enrichedChallenges.filter((ch) => !ch.isModern);
+    if (engineFilter === 'dvwa') return enrichedChallenges.filter((ch) => !ch.isModern && !ch.isAi);
     if (engineFilter === 'modern') return enrichedChallenges.filter((ch) => ch.isModern);
+    if (engineFilter === 'ai') return enrichedChallenges.filter((ch) => ch.isAi);
     return enrichedChallenges;
   }, [enrichedChallenges, engineFilter]);
 
@@ -789,8 +805,8 @@ export default function RoleLandingPage({
 
             <p className="content__description !text-[15px] !text-zinc-200 !normal-case !tracking-normal" ref={descRef}>
               {isAttacker
-                ? `${enrichedChallenges.length || 19} live labs across 6 Web & Modern API tracks — inspect real PHP & Python handlers and escalate through Low, Medium, and High filter tiers.`
-                : `${enrichedChallenges.length || 19} live labs across 6 Web & Modern API tracks — inspect real PHP & Python handlers, select the root-cause fix, and block live exploit replays.`}
+                ? `${enrichedChallenges.length || 24} live labs across Web, Modern API, and AI/MCP tracks — inspect real PHP & Python handlers and escalate through Low, Medium, and High filter tiers.`
+                : `${enrichedChallenges.length || 24} live labs across Web, Modern API, and AI/MCP tracks — inspect real PHP & Python handlers, select the root-cause fix, and block live exploit replays.`}
             </p>
 
             <div className="pointer-events-auto flex items-center justify-center gap-3 flex-wrap">
@@ -828,6 +844,7 @@ export default function RoleLandingPage({
                   { id: 'all', label: `All (${enrichedChallenges.length})` },
                   { id: 'dvwa', label: `Classic Web (${dvwaCount})` },
                   { id: 'modern', label: `Modern API (${modernCount})` },
+                  { id: 'ai', label: `AI Range (${aiCount})` },
                 ].map((opt) => {
                   const active = engineFilter === opt.id;
                   return (
@@ -921,9 +938,11 @@ export default function RoleLandingPage({
                             </span>
                             <span
                               className={`hidden md:inline-flex text-xs font-mono px-1.5 py-0.5 rounded border shrink-0 leading-none ${
-                                ch.isModern
-                                  ? 'bg-indigo-950/80 text-indigo-200 border-indigo-400/40'
-                                  : 'bg-white/[0.05] text-zinc-300 border-white/15'
+                                ch.isAi
+                                  ? 'bg-emerald-950/80 text-emerald-200 border-emerald-400/40'
+                                  : ch.isModern
+                                    ? 'bg-indigo-950/80 text-indigo-200 border-indigo-400/40'
+                                    : 'bg-white/[0.05] text-zinc-300 border-white/15'
                               }`}
                             >
                               {ch.engineLabel}

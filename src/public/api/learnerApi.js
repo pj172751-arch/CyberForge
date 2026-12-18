@@ -7,8 +7,17 @@ export async function locateChallengeSink(challengeId, lineNumber) {
   });
 }
 
-export async function probeChallenge(challengeId, payload) {
-  return apiFetch(`/api/challenges/${encodeURIComponent(challengeId)}/probe`, {
+export async function probeChallenge(challengeId, payload, { mystery = false } = {}) {
+  const qs = mystery ? '?mystery=true' : '';
+  return apiFetch(`/api/challenges/${encodeURIComponent(challengeId)}/probe${qs}`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function submitAttempt(payload, { mystery = false } = {}) {
+  const qs = mystery ? '?mystery=true' : '';
+  return apiFetch(`/api/attempts${qs}`, {
     method: 'POST',
     body: payload,
   });

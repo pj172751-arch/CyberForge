@@ -60,6 +60,7 @@ const SORT_OPTIONS = [
 
 const DVWA_URL = 'http://localhost:8081';
 const MODERN_URL = 'http://localhost:8082';
+const AI_URL = 'http://localhost:8083';
 
 function deriveRangeStatus(health) {
   if (!health || health.status === 'checking') return 'checking';
@@ -211,6 +212,7 @@ function InfrastructureTopologySvg({
   dbChecking,
   dvwaStatus = 'checking',
   modernStatus = 'checking',
+  aiStatus = 'checking',
 }) {
   const opsPort =
     typeof window !== 'undefined' && window.location?.port ? window.location.port : '8443';
@@ -220,50 +222,60 @@ function InfrastructureTopologySvg({
   const dvwaSvgLabel = getRangeBadgeText(dvwaStatus);
   const modernColor = modernStatus === 'ok' ? '#34D399' : getRangeColor(modernStatus);
   const modernSvgLabel = getRangeBadgeText(modernStatus);
+  const aiColor = aiStatus === 'ok' ? '#34D399' : getRangeColor(aiStatus);
+  const aiSvgLabel = getRangeBadgeText(aiStatus);
 
   return (
     <div className="cf-darkroom rounded-lg bg-[#0E1014] border border-[#111317]/25 p-3">
       <svg
-        viewBox="0 0 420 220"
+        viewBox="0 0 420 278"
         className="w-full h-auto block"
         role="img"
-        aria-label={`CyberForge infrastructure topology linking Ops ${opsPort}, FastAPI 8000, Postgres 5433, DVWA 8081, and Modern Range 8082`}
+        aria-label={`CyberForge infrastructure topology linking Ops ${opsPort}, FastAPI 8000, Postgres 5433, DVWA 8081, Modern Range 8082, and AI Range 8083`}
       >
         {/* Orthogonal Routing Bus */}
-        <path d="M 118 110 L 164 110" stroke="#F59E0B" strokeWidth="1.75" fill="none" />
+        <path d="M 118 139 L 164 139" stroke="#F59E0B" strokeWidth="1.75" fill="none" />
         <path
-          d="M 274 88 L 298 88 L 298 40 L 320 40"
+          d="M 274 114 L 298 114 L 298 38 L 320 38"
           stroke={pgColor}
           strokeWidth="1.75"
           strokeDasharray={dbConnected ? 'none' : '4 3'}
           fill="none"
         />
         <path
-          d="M 274 110 L 320 110"
+          d="M 274 130 L 304 130 L 304 104 L 320 104"
           stroke={dvwaColor}
           strokeWidth="1.75"
           strokeDasharray={dvwaStatus === 'ok' ? 'none' : '4 3'}
           fill="none"
         />
         <path
-          d="M 274 132 L 298 132 L 298 180 L 320 180"
+          d="M 274 148 L 304 148 L 304 170 L 320 170"
           stroke={modernColor}
           strokeWidth="1.75"
           strokeDasharray={modernStatus === 'ok' ? 'none' : '4 3'}
           fill="none"
         />
+        <path
+          d="M 274 164 L 298 164 L 298 236 L 320 236"
+          stroke={aiColor}
+          strokeWidth="1.75"
+          strokeDasharray={aiStatus === 'ok' ? 'none' : '4 3'}
+          fill="none"
+        />
 
         {/* Junction Nodes */}
-        <circle cx="141" cy="110" r="3" fill="#F59E0B" />
-        <circle cx="298" cy="40" r="3" fill={pgColor} />
-        <circle cx="298" cy="110" r="3" fill={dvwaColor} />
-        <circle cx="298" cy="180" r="3" fill={modernColor} />
+        <circle cx="141" cy="139" r="3" fill="#F59E0B" />
+        <circle cx="298" cy="38" r="3" fill={pgColor} />
+        <circle cx="304" cy="104" r="3" fill={dvwaColor} />
+        <circle cx="304" cy="170" r="3" fill={modernColor} />
+        <circle cx="298" cy="236" r="3" fill={aiColor} />
 
         {/* Node 1: Ops Portal */}
         <g>
           <rect
             x="8"
-            y="79"
+            y="108"
             width="110"
             height="62"
             rx="6"
@@ -271,11 +283,11 @@ function InfrastructureTopologySvg({
             stroke="rgba(245,158,11,0.55)"
             strokeWidth="1"
           />
-          <circle cx="22" cy="97" r="3.5" fill="#F59E0B" />
-          <text x="32" y="101" fill="#ECEFF4" fontSize="12" fontWeight="700">
+          <circle cx="22" cy="126" r="3.5" fill="#F59E0B" />
+          <text x="32" y="130" fill="#ECEFF4" fontSize="12" fontWeight="700">
             Ops Portal
           </text>
-          <text x="22" y="123" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="22" y="152" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             Ops :{opsPort}
           </text>
         </g>
@@ -284,7 +296,7 @@ function InfrastructureTopologySvg({
         <g>
           <rect
             x="164"
-            y="73"
+            y="102"
             width="110"
             height="74"
             rx="6"
@@ -292,14 +304,14 @@ function InfrastructureTopologySvg({
             stroke="rgba(236,239,244,0.28)"
             strokeWidth="1"
           />
-          <circle cx="178" cy="93" r="3.5" fill="#10B981" />
-          <text x="188" y="97" fill="#ECEFF4" fontSize="12" fontWeight="700">
+          <circle cx="178" cy="122" r="3.5" fill="#10B981" />
+          <text x="188" y="126" fill="#ECEFF4" fontSize="12" fontWeight="700">
             FastAPI
           </text>
-          <text x="178" y="117" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="178" y="146" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             API :8000
           </text>
-          <text x="178" y="135" fill="#94A3B8" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="178" y="164" fill="#94A3B8" fontSize="12" fontFamily="JetBrains Mono, monospace">
             7-ring auth
           </text>
         </g>
@@ -308,23 +320,23 @@ function InfrastructureTopologySvg({
         <g>
           <rect
             x="320"
-            y="10"
+            y="8"
             width="92"
-            height="60"
+            height="58"
             rx="6"
             fill="#151820"
             stroke={pgColor}
             strokeOpacity="0.65"
             strokeWidth="1"
           />
-          <circle cx="332" cy="26" r="3.5" fill={pgColor} />
-          <text x="341" y="30" fill="#ECEFF4" fontSize="12" fontWeight="700">
+          <circle cx="332" cy="24" r="3.5" fill={pgColor} />
+          <text x="341" y="28" fill="#ECEFF4" fontSize="12" fontWeight="700">
             Postgres
           </text>
-          <text x="332" y="46" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="44" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             db :5433
           </text>
-          <text x="332" y="62" fill={pgColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="59" fill={pgColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
             {pgLabel}
           </text>
         </g>
@@ -333,23 +345,23 @@ function InfrastructureTopologySvg({
         <g>
           <rect
             x="320"
-            y="80"
+            y="74"
             width="92"
-            height="60"
+            height="58"
             rx="6"
             fill="#151820"
             stroke={dvwaColor}
             strokeOpacity="0.65"
             strokeWidth="1"
           />
-          <circle cx="332" cy="96" r="3.5" fill={dvwaColor} />
-          <text x="341" y="100" fill="#ECEFF4" fontSize="12" fontWeight="700">
+          <circle cx="332" cy="90" r="3.5" fill={dvwaColor} />
+          <text x="341" y="94" fill="#ECEFF4" fontSize="12" fontWeight="700">
             DVWA
           </text>
-          <text x="332" y="116" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="110" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             web :8081
           </text>
-          <text x="332" y="132" fill={dvwaColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="125" fill={dvwaColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
             {dvwaSvgLabel}
           </text>
         </g>
@@ -358,24 +370,49 @@ function InfrastructureTopologySvg({
         <g>
           <rect
             x="320"
-            y="150"
+            y="140"
             width="92"
-            height="60"
+            height="58"
             rx="6"
             fill="#151820"
             stroke={modernColor}
             strokeOpacity="0.65"
             strokeWidth="1"
           />
-          <circle cx="332" cy="166" r="3.5" fill={modernColor} />
-          <text x="341" y="170" fill="#ECEFF4" fontSize="12" fontWeight="700">
+          <circle cx="332" cy="156" r="3.5" fill={modernColor} />
+          <text x="341" y="160" fill="#ECEFF4" fontSize="12" fontWeight="700">
             Modern
           </text>
-          <text x="332" y="186" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="176" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
             api :8082
           </text>
-          <text x="332" y="202" fill={modernColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
+          <text x="332" y="191" fill={modernColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
             {modernSvgLabel}
+          </text>
+        </g>
+
+        {/* Node 6: AI Range :8083 */}
+        <g>
+          <rect
+            x="320"
+            y="206"
+            width="92"
+            height="58"
+            rx="6"
+            fill="#151820"
+            stroke={aiColor}
+            strokeOpacity="0.65"
+            strokeWidth="1"
+          />
+          <circle cx="332" cy="222" r="3.5" fill={aiColor} />
+          <text x="341" y="226" fill="#ECEFF4" fontSize="12" fontWeight="700">
+            AI Range
+          </text>
+          <text x="332" y="242" fill="#CBD5E1" fontSize="12" fontFamily="JetBrains Mono, monospace">
+            ai :8083
+          </text>
+          <text x="332" y="257" fill={aiColor} fontSize="12" fontFamily="JetBrains Mono, monospace">
+            {aiSvgLabel}
           </text>
         </g>
       </svg>
@@ -423,6 +460,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
   const [rangesHealth, setRangesHealth] = useState({
     dvwa: { status: 'checking' },
     modern: { status: 'checking' },
+    ai: { status: 'checking' },
     overall_status: 'checking',
   });
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
@@ -483,6 +521,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
       apiFetch(rangesHealthPath).catch(() => ({
         dvwa: { status: 'offline', reachable: false, initialized: false },
         modern: { status: 'offline', reachable: false, initialized: false },
+        ai: { status: 'offline', reachable: false, initialized: false },
         overall_status: 'degraded',
       })),
     ]);
@@ -505,6 +544,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
           rangesRes || {
             dvwa: { status: 'offline', reachable: false, initialized: false },
             modern: { status: 'offline', reachable: false, initialized: false },
+            ai: { status: 'offline', reachable: false, initialized: false },
             overall_status: 'degraded',
           }
         );
@@ -547,6 +587,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
           rangesRes || {
             dvwa: { status: 'offline', reachable: false, initialized: false },
             modern: { status: 'offline', reachable: false, initialized: false },
+            ai: { status: 'offline', reachable: false, initialized: false },
             overall_status: 'degraded',
           }
         );
@@ -630,8 +671,10 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
     dbHealth?.status === 'checking' || dbHealth?.database === 'checking';
   const dvwaHealth = rangesHealth?.dvwa;
   const modernHealth = rangesHealth?.modern;
+  const aiHealth = rangesHealth?.ai;
   const dvwaStatus = deriveRangeStatus(dvwaHealth);
   const modernStatus = deriveRangeStatus(modernHealth);
+  const aiStatus = deriveRangeStatus(aiHealth);
 
   const maxWorkload = useMemo(() => {
     if (!moderators.length) return 1;
@@ -1296,6 +1339,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                 dbChecking={dbChecking}
                 dvwaStatus={dvwaStatus}
                 modernStatus={modernStatus}
+                aiStatus={aiStatus}
               />
 
               <div className="space-y-2 pt-1">
@@ -1351,6 +1395,23 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                     </Badge>
                   </div>
                   <CopyChip value={MODERN_URL} label={MODERN_URL} />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[13px]">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold text-[#4B5260] truncate">AI Range :8083</span>
+                    <Badge
+                      variant={
+                        aiStatus === 'ok'
+                          ? 'green'
+                          : aiStatus === 'setup_required' || aiStatus === 'checking'
+                            ? 'amber'
+                            : 'red'
+                      }
+                    >
+                      {getRangeBadgeText(aiStatus)}
+                    </Badge>
+                  </div>
+                  <CopyChip value={AI_URL} label={AI_URL} />
                 </div>
               </div>
 
@@ -1567,7 +1628,7 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                 Infrastructure &amp; Schema Ledger
               </h1>
               <p className="text-[14px] text-[#4B5260] mt-0.5">
-                Live telemetry across PostgreSQL :5433, FastAPI :8000, DVWA :8081, Modern Range :8082, and the 8 frozen relational tables.
+                Live telemetry across PostgreSQL :5433, FastAPI :8000, DVWA :8081, Modern Range :8082, AI Range :8083, and the 8 frozen relational tables.
               </p>
             </div>
 
@@ -1589,8 +1650,8 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
             </div>
           </div>
 
-          {/* 4 Service Telemetry Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 shrink-0">
+          {/* 5 Service Telemetry Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3 shrink-0">
             <SpotlightSurface accent="emerald" padding="p-3.5" className="flex items-center justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <div className="text-xs font-bold text-[#4B5260]">PostgreSQL :5433 (/health/db)</div>
@@ -1693,6 +1754,40 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                       : 'OFFLINE'}
               </Badge>
             </SpotlightSurface>
+
+            <SpotlightSurface accent="emerald" padding="p-3.5" className="flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="text-xs font-bold text-[#4B5260] flex items-center gap-2">
+                  <span>AI Range :8083 (/health/ranges)</span>
+                  {aiHealth?.cached && (
+                    <span className="font-mono text-[#92400E]">
+                      · Cached {aiHealth.cache_age_seconds ?? 0}s ago
+                    </span>
+                  )}
+                </div>
+                <div className="text-[15px] font-bold font-mono text-[#111317] truncate">
+                  Python AI/RAG/MCP · isolated
+                </div>
+                <CopyChip value={AI_URL} label={AI_URL} />
+              </div>
+              <Badge
+                variant={
+                  aiStatus === 'ok'
+                    ? 'green'
+                    : aiStatus === 'setup_required' || aiStatus === 'checking'
+                      ? 'amber'
+                      : 'red'
+                }
+              >
+                {aiStatus === 'ok'
+                  ? 'ONLINE'
+                  : aiStatus === 'setup_required'
+                    ? 'SETUP NEEDED'
+                    : aiStatus === 'checking'
+                      ? 'CHECKING'
+                      : 'OFFLINE'}
+              </Badge>
+            </SpotlightSurface>
           </div>
 
           {/* 8-Table Ledger + Embedded Darkroom Endpoint Sheet */}
@@ -1779,6 +1874,10 @@ export default function AdminConsole({ user, onSignOut, onOpenOverview }) {
                   <div className="p-2.5 rounded bg-[#161922] border border-white/10 flex items-center justify-between gap-2">
                     <span className="text-[#94A3B8]">Modern Range</span>
                     <span className="text-[#34D399]">127.0.0.1:8082 (modern_range_isolated)</span>
+                  </div>
+                  <div className="p-2.5 rounded bg-[#161922] border border-white/10 flex items-center justify-between gap-2">
+                    <span className="text-[#94A3B8]">AI Range</span>
+                    <span className="text-[#34D399]">127.0.0.1:8083 (ai_range_isolated)</span>
                   </div>
                 </div>
 

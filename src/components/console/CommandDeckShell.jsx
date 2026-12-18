@@ -87,8 +87,10 @@ export default function CommandDeckShell({
   const [dbHealth, setDbHealth] = useState('checking'); // 'checking' | 'ok' | 'error'
   const [dvwaHealth, setDvwaHealth] = useState('checking'); // 'checking' | 'ok' | 'setup_required' | 'offline'
   const [modernHealth, setModernHealth] = useState('checking'); // 'checking' | 'ok' | 'setup_required' | 'offline'
+  const [aiHealth, setAiHealth] = useState('checking'); // 'checking' | 'ok' | 'setup_required' | 'offline'
   const [dvwaBaseUrl, setDvwaBaseUrl] = useState('http://localhost:8081');
   const [modernBaseUrl, setModernBaseUrl] = useState('http://localhost:8082');
+  const [aiBaseUrl, setAiBaseUrl] = useState('http://localhost:8083');
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const telemetryRef = useRef(null);
   const filterRef = useRef(null);
@@ -119,7 +121,9 @@ export default function CommandDeckShell({
     async function checkHealth() {
       const [dbRes, rangesRes] = await Promise.allSettled([
         apiFetch('/health/db'),
-        apiFetch('/health/ranges').catch(() => apiFetch('/health/dvwa').then((dvwa) => ({ dvwa, modern: null }))),
+        apiFetch('/health/ranges').catch(() =>
+          apiFetch('/health/dvwa').then((dvwa) => ({ dvwa, modern: null, ai: null }))
+        ),
       ]);
       if (cancelled) return;
 
@@ -133,13 +137,17 @@ export default function CommandDeckShell({
       if (rangesRes.status === 'fulfilled' && rangesRes.value) {
         const dvwa = rangesRes.value.dvwa ?? rangesRes.value;
         const modern = rangesRes.value.modern ?? null;
+        const ai = rangesRes.value.ai ?? null;
         if (dvwa?.base_url) setDvwaBaseUrl(dvwa.base_url);
         if (modern?.base_url) setModernBaseUrl(modern.base_url);
+        if (ai?.base_url) setAiBaseUrl(ai.base_url);
         setDvwaHealth(deriveRangeState(dvwa));
         setModernHealth(modern ? deriveRangeState(modern) : 'offline');
+        setAiHealth(ai ? deriveRangeState(ai) : 'offline');
       } else {
         setDvwaHealth('offline');
         setModernHealth('offline');
+        setAiHealth('offline');
       }
     }
 
@@ -257,8 +265,9 @@ export default function CommandDeckShell({
     ];
   }, [commandGroups, navItems, onTabChange]);
 
-  const allRangesOk = dvwaHealth === 'ok' && modernHealth === 'ok';
-  const anyRangeChecking = dvwaHealth === 'checking' || modernHealth === 'checking';
+  const allRangesOk = dvwaHealth === 'ok' && modernHealth === 'ok' && aiHealth === 'ok';
+  const anyRangeChecking =
+    dvwaHealth === 'checking' || modernHealth === 'checking' || aiHealth === 'checking';
 
   const statusDot =
     dbHealth === 'error'
@@ -297,6 +306,8 @@ export default function CommandDeckShell({
   const dvwaStatusClass = formatRangeStatusClass(dvwaHealth);
   const modernStatusLabel = formatRangeStatusLabel(modernHealth);
   const modernStatusClass = formatRangeStatusClass(modernHealth);
+  const aiStatusLabel = formatRangeStatusLabel(aiHealth);
+  const aiStatusClass = formatRangeStatusClass(aiHealth);
 
   return (
     <div className="cf-archival-canvas min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden bg-[#F3EFE6] text-[#111317] flex flex-col w-full max-w-full overflow-x-clip">
@@ -514,10 +525,16 @@ export default function CommandDeckShell({
                         {modernStatusLabel}
                       </span>
                     </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#4B5260]">AI Range :8083</span>
+                      <span className={['font-mono text-xs font-semibold', aiStatusClass].join(' ')}>
+                        {aiStatusLabel}
+                      </span>
+                    </div>
                   </div>
                   <div
                     className="pt-2 border-t border-[#111317]/15 text-xs font-mono text-[#4B5260] truncate"
-                    title={`${resolvedApiEndpoint} · ${dvwaBaseUrl} · ${modernBaseUrl}`}
+                    title={`${resolvedApiEndpoint} · ${dvwaBaseUrl} · ${modernBaseUrl} · ${aiBaseUrl}`}
                   >
                     {resolvedApiEndpoint}
                   </div>

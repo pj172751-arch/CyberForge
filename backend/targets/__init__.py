@@ -1,5 +1,6 @@
 from .base import (
     ADAPTERS,
+    AiRangeAdapter,
     DvwaAdapter,
     ModernRangeAdapter,
     TargetAdapter,
@@ -10,6 +11,7 @@ from .base import (
 
 __all__ = [
     "ADAPTERS",
+    "AiRangeAdapter",
     "DvwaAdapter",
     "ModernRangeAdapter",
     "TargetAdapter",

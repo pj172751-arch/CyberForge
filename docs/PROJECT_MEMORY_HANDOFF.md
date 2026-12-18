@@ -1,23 +1,23 @@
-# CyberForge — Master Project Memory & Continuity Handoff (`HEAD: 076e4a5` -> Side Quest & M3A Pushed)
+# CyberForge — Master Project Memory & Continuity Handoff (`M3B Live · 24 Labs / 27 Courses`)
 
 > **Purpose of This File:** Complete, self-contained engineering memory so the founder and future sessions can resume immediately with zero lost architectural context, zero lost product ideas, exact verification telemetry, and detailed blueprints through **Milestone 4**.  
-> **Updated:** `2026-12-16` | **Baseline `HEAD`:** `076e4a5` on `origin/main`  
-> **Pushed Milestones:** **`M1` (`b8a410b`)** · **`M2A` (`693b9bb`)** · **`M3A` (`e9ac709`)** · **`Side Quest` (`076e4a5`)**  
-> **Active Next Candidates:** **`BRAND-SYS`** (Brand Spec + Upcoming Nano Banana React UI Upgrade Wave) · **`M3B`** (`cf-ai-range :8083` — OWASP LLM 2025 / RAG / MCP) · Parked **`M2B`** (`/` Editorial Landing Showcase)
+> **Updated:** `2026-12-18` | **Latest Verified Milestone:** **`M3B`** (`local · pending founder commit`) after **`9d86b77`** (`REV-1..5 + UX-1..5`)  
+> **Completed Milestones:** **`M1` (`b8a410b`)** · **`M2A` (`693b9bb`)** · **`M3A` (`e9ac709`)** · **`Side Quest` (`076e4a5`)** · **`DOCS-SYNC` (`33e04a2`)** · **`REV-1..5` + `UX-1..5` (`9d86b77`)** · **`M3B` (`local`)**  
+> **Next Active Candidate:** **`M2B`** (`/` Public Editorial Landing Page Showcase per `docs/plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md`) -> then **`M4`** (`ssrf_meta`, `ssti_jinja`, optional V2 schema, `FORGE-01`)
 
 ---
 
-## Executive Snapshot (`HEAD: 076e4a5`)
+## Executive Snapshot (`2026-12-18` Post-M3B)
 
-| Dimension | Exact Current State (`076e4a5`) |
+| Dimension | Exact Current State |
 | :--- | :--- |
 | **Database Schema (`backend/models.py`)** | **Strictly Frozen at 8 Tables** (`git diff --name-only backend/models.py` = empty `''`, `126` LOC): `admin`, `moderator`, `attacker`, `defender`, `challenges`, `attempts`, `defenses`, `alerts` |
-| **Pushed Engineering Milestones** | **`M1` (`b8a410b`)** Dual-Origin Zero-Trust & 14-Module Pedagogy · **`M2A` (`693b9bb`)** Modular Curriculum Engine & 4-Beat Studio · **`M3A` (`e9ac709`)** Isolated Modern REST/GraphQL Range (`:8082`) · **`Side Quest` (`076e4a5`)** Session Persistence (`remember_me`, 12h Ops TTL, RFC 9700 §4.14.2 5s leeway, Web Locks + `BroadcastChannel` `sessionSync.js`) & Full-Site Flow Cohesion |
-| **Docker & Live Stack (`7` Containers)** | `app_db` (Postgres 16 on `app_internal`), `dvwa_db` (MariaDB 10.4 on `range_isolated`), `dvwa` (`vulnerables/web-dvwa` zero-egress on `range_isolated`), `range_proxy` (`127.0.0.1:8081`), `modern_range` (non-root `10001:10001`, `read_only`, zero-egress on `modern_range_isolated`), `modern_range_proxy` (`127.0.0.1:8082`), `gateway` (`127.0.0.1:8080` Public / `127.0.0.1:8443` Ops) + FastAPI `:8000` |
-| **Backend & Frontend Verification** | `6` test files / **`38/38` unittest OK** (`test_curriculum_integrity.py`, `test_modern_range.py`, `test_pedagogy_engine.py`, `test_policy_gateway.py`, `test_route_auth_audit.py`, `test_target_sandbox_safety.py`); `npm run verify` (`oxlint 0/0` 42 files, `ZERO_LEAKS_OK`); `detect.mjs` (`[]`) |
-| **Extensible Curriculum Scope** | **`Paths -> Courses -> Modules` Academy Architecture:** `19` live verified baseline modules today across DVWA (`:8081`, 14 modules) + Modern REST/GraphQL (`:8082`, 5 modules) + Path 0 (`4` client micro-labs) + Path 4 Blind Mystery Capstones — **actively expanding** to `M3B` (`:8083`, 5 AI/LLM/RAG/MCP modules) & future structured courses (**NEVER capped at 19 modules**) |
-| **Visual / Brand Upgrade Queue** | **`Split Aperture Hex` & Design System North Star** codified in [BRAND_AND_DESIGN_SYSTEM.md](BRAND_AND_DESIGN_SYSTEM.md) — **frontend React UI & brand vector components are yet to be visually upgraded** in the queued **Nano Banana** UI wave (`BRAND-SYS`) |
-| **Parked Concept Dossier (`DO NOT DELETE`)** | `M2B` Public `/` Editorial Showcase & Option B Studio/Ops Flow Cohesion preserved in [2026-12-09-ux-flow-and-m2b-showcase-concept.md](plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md) + `docs/plans/assets/ux-flow-concept/` |
+| **Completed Milestones** | **`M1`** Dual-Origin Zero-Trust · **`M2A`** Modular Curriculum & 4-Beat Studio · **`M3A`** Modern REST/GraphQL (`:8082`) · **`Side Quest`** Session Persistence & Flow Cohesion · **`REV-1..5 + UX-1..5` (`9d86b77`)** Role-Native Courses, Headerless App Rail & Resizable Split · **`M3B` (`local`)** Engine 3 AI/RAG/MCP (`:8083`) + V2 Interactive AI X-Ray (`GlassBoxTraceView`) |
+| **Docker & Live Stack (`9` Containers)** | `app_db` (Postgres 16 on `app_internal`), `dvwa_db` + `dvwa` + `range_proxy :8081` (`range_isolated`), `modern_range` + `modern_range_proxy :8082` (`modern_range_isolated`), `ai_range` + `ai_range_proxy :8083` (`ai_range_isolated`), `gateway` (`:8080` Public / `:8443` Ops) + FastAPI `:8000` |
+| **Backend & Frontend Verification** | `8` test files / **`60/60` unittest OK** (`test_ai_sandbox_safety`, `test_ai_range`, `test_curriculum_integrity`, `test_modern_range`, `test_pedagogy_engine`, `test_policy_gateway`, `test_route_auth_audit`, `test_target_sandbox_safety`); `npm run verify` (`oxlint 0/0` 57 files, `ZERO_LEAKS_OK`); `detect.mjs` (`[]`); `AB_MATRIX 10/10` |
+| **Extensible Curriculum Scope** | **`Paths -> Courses -> Modules` + `27` Role Courses (`A00..A13`, `D00..D12`):** `24` live verified labs (`14` DVWA `:8081` + `5` Modern REST/GraphQL `:8082` + `5` AI/RAG/MCP/SOC `:8083`) + `4` Path 0 client micro-labs + 3-engine Blind Mystery Capstones |
+| **Visual / Brand State** | `Split Aperture Hex` `<BrandMark />`, Nano Banana Warm Archival Vellum & Obsidian Darkroom plates (`archival-header-plate.jpg`, `darkroom-blueprint-plate.jpg`, `ai-course-vellum-plate.jpg`, `ai-xray-darkroom-plate.jpg`), and V2 `GlassBoxTraceView` live |
+| **Next Blueprint (`DO NOT DELETE`)** | `M2B` Public `/` Editorial Landing Page & Studio/Ops Showcase preserved in [2026-12-09-ux-flow-and-m2b-showcase-concept.md](plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md) + `docs/plans/assets/ux-flow-concept/` |
 
 ---
 

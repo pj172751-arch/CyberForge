@@ -63,8 +63,10 @@ function useRangeHealth() {
     db: 'checking',
     dvwa: 'checking',
     modern: 'checking',
+    ai: 'checking',
     dvwaUrl: 'http://localhost:8081',
     modernUrl: 'http://localhost:8082',
+    aiUrl: 'http://localhost:8083',
   });
 
   useEffect(() => {
@@ -72,19 +74,24 @@ function useRangeHealth() {
     async function poll() {
       const [dbRes, rangesRes] = await Promise.allSettled([
         apiFetch('/health/db'),
-        apiFetch('/health/ranges').catch(() => apiFetch('/health/dvwa').then((dvwa) => ({ dvwa, modern: null }))),
+        apiFetch('/health/ranges').catch(() =>
+          apiFetch('/health/dvwa').then((dvwa) => ({ dvwa, modern: null, ai: null }))
+        ),
       ]);
       if (cancelled) return;
       const dbOk = dbRes.status === 'fulfilled' && dbRes.value?.status === 'ok' && dbRes.value?.database === 'connected';
       const rangesOk = rangesRes.status === 'fulfilled' && rangesRes.value;
       const dvwa = rangesOk ? rangesRes.value.dvwa ?? rangesRes.value : null;
       const modern = rangesOk ? rangesRes.value.modern ?? null : null;
+      const ai = rangesOk ? rangesRes.value.ai ?? null : null;
       setHealth((prev) => ({
         db: dbOk ? 'ok' : 'error',
         dvwa: rangesOk ? deriveRangeState(dvwa) : 'offline',
         modern: modern ? deriveRangeState(modern) : 'offline',
+        ai: ai ? deriveRangeState(ai) : 'offline',
         dvwaUrl: dvwa?.base_url || prev.dvwaUrl,
         modernUrl: modern?.base_url || prev.modernUrl,
+        aiUrl: ai?.base_url || prev.aiUrl,
       }));
     }
     poll();
@@ -258,8 +265,8 @@ export default function LearnerSidebarShell({
     return hasProfile ? navItems : [...navItems, { id: 'profile', label: 'Profile', icon: User }];
   }, [navItems]);
 
-  const allRangesOk = health.dvwa === 'ok' && health.modern === 'ok';
-  const anyChecking = health.dvwa === 'checking' || health.modern === 'checking';
+  const allRangesOk = health.dvwa === 'ok' && health.modern === 'ok' && health.ai === 'ok';
+  const anyChecking = health.dvwa === 'checking' || health.modern === 'checking' || health.ai === 'checking';
   const statusDot =
     health.db === 'error'
       ? 'bg-[#D92D20]'
@@ -279,6 +286,7 @@ export default function LearnerSidebarShell({
 
   const dvwaMeta = getRangeStatusMeta(health.dvwa);
   const modernMeta = getRangeStatusMeta(health.modern);
+  const aiMeta = getRangeStatusMeta(health.ai);
   const resolvedApiEndpoint =
     API_BASE || (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'Same-Origin BFF');
 
@@ -449,10 +457,14 @@ export default function LearnerSidebarShell({
                   <span className="text-[#4B5260]">Modern Range :8082</span>
                   <span className={['font-mono text-xs font-semibold', modernMeta.cls].join(' ')}>{modernMeta.label}</span>
                 </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#4B5260]">AI Range :8083</span>
+                  <span className={['font-mono text-xs font-semibold', aiMeta.cls].join(' ')}>{aiMeta.label}</span>
+                </div>
               </div>
               <div
                 className="pt-2 border-t border-[#111317]/15 text-xs font-mono text-[#4B5260] truncate"
-                title={`${resolvedApiEndpoint} · ${health.dvwaUrl} · ${health.modernUrl}`}
+                title={`${resolvedApiEndpoint} · ${health.dvwaUrl} · ${health.modernUrl} · ${health.aiUrl}`}
               >
                 {resolvedApiEndpoint}
               </div>

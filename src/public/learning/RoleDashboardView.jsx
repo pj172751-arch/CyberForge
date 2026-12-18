@@ -155,6 +155,15 @@ export default function RoleDashboardView({
     metrics.completedCourses === 0 &&
     typeof onOpenCalibration === 'function';
 
+  const aiSpotlightCourse = useMemo(() => {
+    const safeCourses = Array.isArray(courses) ? courses : [];
+    const liveAi = safeCourses.find(
+      (c) => !isUpcomingCourse(c) && String(c?.target_engine || '').trim().toLowerCase() === 'ai'
+    );
+    if (liveAi) return liveAi;
+    return safeCourses.find((c) => String(c?.target_engine || '').trim().toLowerCase() === 'ai') || null;
+  }, [courses]);
+
   function handleDismissCalibration() {
     writeCalibrationDismissed(user, true);
     setCalibrationDismissed(true);
@@ -380,6 +389,51 @@ export default function RoleDashboardView({
               >
                 <X className="w-4 h-4" weight="bold" />
               </button>
+            </div>
+          </div>
+        )}
+
+        {aiSpotlightCourse && (
+          <div className="relative bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-4 overflow-hidden">
+            <img
+              src="/assets/art/ai-course-vellum-plate.jpg"
+              alt=""
+              className="pointer-events-none select-none absolute right-0 top-0 h-full w-64 object-cover opacity-[0.16]"
+            />
+            <span aria-hidden="true" className="pointer-events-none select-none absolute top-1.5 left-2 font-mono text-xs leading-none text-[#111317]/30">+</span>
+            <span aria-hidden="true" className="pointer-events-none select-none absolute bottom-1.5 right-2 font-mono text-xs leading-none text-[#111317]/30">+</span>
+
+            <div className="relative z-10 space-y-1 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[#047857]/35 bg-[#047857]/10 text-[#047857] font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#047857]" />
+                  Engine 3 · AI &amp; Agents Live
+                </span>
+                <span className="font-bold text-[#111317]">{getCourseCode(aiSpotlightCourse)}</span>
+                <span className="px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-[#1C1F26]">
+                  AI Range :8083
+                </span>
+              </div>
+              <div className="text-base font-bold text-[#111317] text-balance">
+                {aiSpotlightCourse.title}
+              </div>
+              {aiSpotlightCourse.subtitle && (
+                <p className="text-[13.5px] text-[#4B5260] max-w-[65ch] text-pretty">
+                  {aiSpotlightCourse.subtitle}
+                </p>
+              )}
+            </div>
+
+            <div className="relative z-10 shrink-0">
+              <Button
+                variant={palette.buttonVariant}
+                size="sm"
+                onClick={() => onSelectCourse?.(aiSpotlightCourse)}
+                className="active:scale-[0.97]"
+              >
+                <span>Open {getCourseCode(aiSpotlightCourse)} AI Track</span>
+                <ArrowRight className="w-3.5 h-3.5" weight="bold" />
+              </Button>
             </div>
           </div>
         )}

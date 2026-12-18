@@ -49,8 +49,10 @@ export function formatDvwaUrl(pageRef) {
 
 export function formatTargetMeta(challenge, source = null, mysteryMode = false) {
   const pageRef = String(challenge?.dvwa_page_ref || '');
+  const isAi =
+    source?.target_engine === 'ai' || pageRef.startsWith('ai/');
   const isModern =
-    source?.target_engine === 'modern' || pageRef.startsWith('modern/');
+    !isAi && (source?.target_engine === 'modern' || pageRef.startsWith('modern/'));
 
   if (mysteryMode) {
     return {
@@ -60,6 +62,22 @@ export function formatTargetMeta(challenge, source = null, mysteryMode = false) 
       copyLabel: 'Copy Source',
       rangeBadge: 'Target Range',
       isModern,
+      isAi,
+      isMysteryBlind: true,
+      showDvwaLinks: false,
+    };
+  }
+
+  if (isAi) {
+    return {
+      languageLabel: 'Python (AI)',
+      tabLabel: 'Python (AI)',
+      tierFilename: (tier) => `${tier}.py`,
+      copyLabel: 'Copy Python',
+      rangeBadge: 'AI Range :8083',
+      isModern: false,
+      isAi: true,
+      isMysteryBlind: false,
       showDvwaLinks: false,
     };
   }
@@ -72,6 +90,8 @@ export function formatTargetMeta(challenge, source = null, mysteryMode = false) 
       copyLabel: 'Copy Python',
       rangeBadge: 'Modern Range :8082',
       isModern: true,
+      isAi: false,
+      isMysteryBlind: false,
       showDvwaLinks: false,
     };
   }
@@ -83,6 +103,8 @@ export function formatTargetMeta(challenge, source = null, mysteryMode = false) 
     copyLabel: 'Copy PHP',
     rangeBadge: 'DVWA :8081',
     isModern: false,
+    isAi: false,
+    isMysteryBlind: false,
     showDvwaLinks: true,
   };
 }

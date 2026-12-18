@@ -1039,7 +1039,7 @@ class PolicyGatewayTestCase(unittest.TestCase):
         self.assertFalse(sqli_row["completed"])
 
         # Mystery capstone: titles/modules/tracks masked, module list hidden.
-        capstone = next(c for c in body["courses"] if c["course_id"] == "a12_blind_capstone")
+        capstone = next(c for c in body["courses"] if c["course_id"] == "a13_blind_capstone")
         self.assertEqual(capstone["modules"], [])
         self.assertTrue(capstone["linked_labs"])
         for lab in capstone["linked_labs"]:
@@ -1076,7 +1076,7 @@ class PolicyGatewayTestCase(unittest.TestCase):
         self.assertEqual(d["mini_exam"]["passed"], False)
         self.assertEqual(d["course_code"], "A01")
 
-        cap_detail = att_client.get("/api/curriculum/courses/a12_blind_capstone", headers=pub).json()
+        cap_detail = att_client.get("/api/curriculum/courses/a13_blind_capstone", headers=pub).json()
         self.assertEqual(cap_detail["modules"], [])
         self.assertTrue(all(lab["module_key"] == "classified" for lab in cap_detail["linked_labs"]))
 

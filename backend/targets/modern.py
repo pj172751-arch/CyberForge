@@ -8,9 +8,7 @@ import hmac
 import json
 import os
 import re
-import threading
 import time
-from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs
@@ -18,13 +16,22 @@ from urllib.parse import parse_qs
 import httpx
 from fastapi import HTTPException
 
-from .. import dvwa as _dvwa
+from .http_utils import (
+    SingleflightHealthCache,
+    TargetCheckResult,
+    build_json_wire_trace,
+    read_disk_handler,
+    resolve_handler_path,
+    safe_resp_bytes_text,
+    sanitize_allowlisted_headers,
+    validate_ascii_header_value,
+    validate_no_crlf,
+)
 from .slot_limiter import acquire_range_slot
 from .types import TargetCapabilities
 
 MODERN_RANGE_BASE_URL = os.getenv("MODERN_RANGE_BASE_URL", "http://127.0.0.1:8082").rstrip("/")
 MODERN_TIMEOUT = float(os.getenv("MODERN_TIMEOUT", "6.0"))
-MAX_RESPONSE_BYTES = 262_144
 
 VALID_MODERN_MODULES = frozenset(
     {
@@ -48,10 +55,7 @@ _TOY_LAB_STRONG_SECRET = "cyberforge-toy-lab-v1-key-not-prod-8841"
 _TOY_LAB_WEAK_SECRET = "changeme"
 _TOY_LAB_ISSUER = "cyberforge-idp"
 
-_HEALTH_CACHE_TTL = 8.0
-_HEALTH_CACHE_LOCK = threading.Lock()
-_HEALTH_FETCH_LOCK = threading.Lock()
-_HEALTH_CACHE: Optional[Tuple[float, Dict[str, Any]]] = None
+_HEALTH_CACHE = SingleflightHealthCache(ttl=8.0)
 
 
 def _modern_base_url() -> str:
@@ -60,9 +64,7 @@ def _modern_base_url() -> str:
 
 def clear_modern_health_cache() -> None:
     """Clear cached Modern Range health payload (for tests)."""
-    global _HEALTH_CACHE
-    with _HEALTH_CACHE_LOCK:
-        _HEALTH_CACHE = None
+    _HEALTH_CACHE.clear()
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -103,101 +105,22 @@ def mint_member_token(tier: str = "high") -> str:
 
 
 def _resolve_handler_path(module_key: str, level: str) -> Path:
-    if module_key not in VALID_MODERN_MODULES or level not in VALID_LEVELS:
-        raise ValueError("Invalid modern module or tier")
-    candidate = (HANDLERS_ROOT / module_key / f"{level}.py").resolve()
-    if not candidate.is_relative_to(HANDLERS_ROOT):
-        raise ValueError("Handler path escapes HANDLERS_ROOT")
-    return candidate
+    return resolve_handler_path(HANDLERS_ROOT, VALID_MODERN_MODULES, VALID_LEVELS, module_key, level)
 
 
-@lru_cache(maxsize=32)
 def _read_handler_source(module_key: str, level: str) -> Optional[str]:
-    if module_key not in VALID_MODERN_MODULES or level not in VALID_LEVELS:
-        return None
-    target_path = _resolve_handler_path(module_key, level)
-    if not target_path.is_file():
-        return None
-    return target_path.read_text(encoding="utf-8")
+    return read_disk_handler(HANDLERS_ROOT, VALID_MODERN_MODULES, VALID_LEVELS, module_key, level)
 
 
-def _safe_resp_bytes_text(resp: httpx.Response) -> Tuple[str, int]:
-    content = getattr(resp, "content", None)
-    if isinstance(content, (bytes, bytearray)):
-        raw_len = len(content)
-        bounded = bytes(content[:MAX_RESPONSE_BYTES])
-        encoding = getattr(resp, "encoding", None) or "utf-8"
-        return bounded.decode(encoding, errors="replace"), raw_len
-    text = getattr(resp, "text", "") or ""
-    encoded = text.encode("utf-8", errors="replace")
-    return text[:MAX_RESPONSE_BYTES], len(encoded)
-
-
-def _validate_modern_header_value(val: str, label: str) -> str:
-    s = (val or "").strip()
-    if any(ch in s for ch in ("\r", "\n", "\x00")):
-        raise ValueError(f"CR/LF/NUL characters are forbidden in {label}")
-    if not all(32 <= ord(ch) <= 126 for ch in s):
-        raise ValueError(f"Non-ASCII or control characters are forbidden in {label}")
-    if len(s) > 512:
-        raise ValueError(f"{label} must be at most 512 characters")
-    return s
+_safe_resp_bytes_text = safe_resp_bytes_text
+_validate_modern_header_value = validate_ascii_header_value
 
 
 def _sanitize_modern_headers(request_overrides: Optional[dict]) -> Dict[str, str]:
-    if not request_overrides:
-        return {}
-    raw_headers = request_overrides.get("headers") or {}
-    if not isinstance(raw_headers, dict):
-        return {}
-    canonical = {h.lower(): h for h in _ALLOWED_MODERN_HEADERS}
-    cleaned: Dict[str, str] = {}
-    for k, v in list(raw_headers.items())[:8]:
-        if v is None:
-            continue
-        canon = canonical.get(str(k).strip().lower())
-        if not canon:
-            continue
-        val = _validate_modern_header_value(str(v), f"header:{canon}")
-        if val:
-            cleaned[canon] = val
-    return cleaned
+    return sanitize_allowlisted_headers(request_overrides, _ALLOWED_MODERN_HEADERS)
 
 
-def _build_wire_trace(
-    resp: httpx.Response,
-    req_method: str,
-    req_url: str,
-    req_headers: Dict[str, str],
-    req_body_preview: str,
-    safe_text: str,
-    body_bytes: int,
-    latency_ms: float,
-) -> dict:
-    masked_headers: Dict[str, str] = {}
-    for k, v in req_headers.items():
-        if k.lower() == "authorization":
-            masked_headers[k] = "Bearer [redacted]" if v.lower().startswith("bearer ") else "[redacted]"
-        else:
-            masked_headers[k] = v[:180]
-    resp_headers: Dict[str, str] = {}
-    for key in ("content-type", "cache-control", "location", "server"):
-        val = resp.headers.get(key)
-        if val:
-            resp_headers[key] = val[:240]
-    return {
-        "request_method": req_method,
-        "request_url": req_url,
-        "request_headers": masked_headers,
-        "request_body_preview": (req_body_preview or "")[:240],
-        "response_status": resp.status_code,
-        "status_code": resp.status_code,
-        "body_bytes": body_bytes,
-        "response_headers": resp_headers,
-        "set_cookies": [],
-        "body_snippet": safe_text[:600],
-        "latency_ms": round(latency_ms, 1),
-    }
+_build_wire_trace = build_json_wire_trace
 
 
 def _detect_modern_win(module_key: str, status_code: int, resp_json: Any) -> Tuple[bool, str]:
@@ -330,8 +253,8 @@ def _build_modern_request(
         headers.setdefault("Content-Type", "application/json")
 
     for qk, qv in query_params.items():
-        _dvwa._validate_no_crlf(str(qk), "query_param")
-        _dvwa._validate_no_crlf(str(qv), "query_param")
+        validate_no_crlf(str(qk), "query_param")
+        validate_no_crlf(str(qv), "query_param")
 
     preview = raw_body_bytes.decode("utf-8", errors="replace")[:240] if raw_body_bytes else json.dumps(query_params)[:240]
     return method, query_params, raw_body_bytes, headers, preview
@@ -446,31 +369,8 @@ class ModernRangeAdapter:
         return acquire_range_slot(user_key)
 
     def health(self, force: bool = False) -> dict:
-        global _HEALTH_CACHE
         base_url = _modern_base_url()
-        now = time.monotonic()
-        if not force:
-            with _HEALTH_CACHE_LOCK:
-                if _HEALTH_CACHE is not None:
-                    cached_at, cached_payload = _HEALTH_CACHE
-                    age = now - cached_at
-                    if age < _HEALTH_CACHE_TTL:
-                        return {**cached_payload, "cached": True, "cache_age_seconds": max(0, int(age))}
-
-        with _HEALTH_FETCH_LOCK:
-            now = time.monotonic()
-            if not force:
-                with _HEALTH_CACHE_LOCK:
-                    if _HEALTH_CACHE is not None:
-                        cached_at, cached_payload = _HEALTH_CACHE
-                        age = now - cached_at
-                        if age < _HEALTH_CACHE_TTL:
-                            return {**cached_payload, "cached": True, "cache_age_seconds": max(0, int(age))}
-
-            payload = self._probe_health_live(base_url)
-            with _HEALTH_CACHE_LOCK:
-                _HEALTH_CACHE = (time.monotonic(), payload)
-            return {**payload, "cached": False, "cache_age_seconds": 0}
+        return _HEALTH_CACHE.get_or_fetch(lambda: self._probe_health_live(base_url), force=force)
 
     def _probe_health_live(self, base_url: str) -> dict:
         try:
@@ -503,7 +403,7 @@ class ModernRangeAdapter:
     ) -> Optional[object]:
         if "\x00" in (payload or ""):
             raise ValueError("NUL character is forbidden in payload_used")
-        _dvwa._validate_no_crlf(level or "low", "target_security_level")
+        validate_no_crlf(level or "low", "target_security_level")
         norm_level = (level or "low").strip().lower()
         if norm_level not in VALID_LEVELS:
             norm_level = "low"
@@ -566,7 +466,7 @@ class ModernRangeAdapter:
             body_bytes=body_bytes,
             latency_ms=latency_ms,
         )
-        return _dvwa.DvwaCheckResult(
+        return TargetCheckResult(
             matched=matched,
             verification_mode="modern_live",
             http_status=resp.status_code,
@@ -596,7 +496,7 @@ class ModernRangeAdapter:
         level: str,
         cohort_payloads: Optional[List[str]] = None,
     ) -> Tuple[Optional[object], Optional[dict], List[dict]]:
-        _dvwa._validate_no_crlf(level or "low", "security_level_applied")
+        validate_no_crlf(level or "low", "security_level_applied")
         module_key = self.resolve_module(getattr(challenge, "dvwa_page_ref", ""))
         if not module_key:
             return None, None, []
@@ -693,7 +593,7 @@ class ModernRangeAdapter:
             if any_breached
             else f"Blocked all {len(replay_matrix) - 1} attack vector(s) while preserving legitimate 200 traffic."
         )
-        after_res = _dvwa.DvwaCheckResult(
+        after_res = TargetCheckResult(
             matched=any_breached,
             verification_mode="modern_live",
             http_status=primary.http_status if primary else 200,

@@ -43,18 +43,21 @@ def get_role_courses_catalog() -> RoleCoursesCatalog:
 
 @lru_cache(maxsize=1)
 def get_module_collection() -> ModuleCollection:
-    """Load and strictly validate all DVWA and Modern API module specifications and CWE options."""
+    """Load and strictly validate all DVWA, Modern API, and AI/Agentic module specifications and CWE options."""
     inj_client = _read_json("dvwa_injection_client.json")
     auth_server = _read_json("dvwa_auth_server.json")
     modern_api = _read_json("modern_api.json")
+    ai_agentic = _read_json("ai_agentic.json")
     merged_modules = {
         **inj_client.get("modules", {}),
         **auth_server.get("modules", {}),
         **modern_api.get("modules", {}),
+        **ai_agentic.get("modules", {}),
     }
     merged_cwes = [
         *inj_client.get("cwe_options", []),
         *modern_api.get("cwe_options", []),
+        *ai_agentic.get("cwe_options", []),
     ]
     return ModuleCollection.model_validate(
         {

@@ -26,7 +26,7 @@ from backend.curriculum import (
     get_role_courses_for_role,
     grade_role_course_exam,
 )
-from backend.seed import CANONICAL_DVWA_CHALLENGES, CANONICAL_MODERN_CHALLENGES
+from backend.seed import CANONICAL_AI_CHALLENGES, CANONICAL_DVWA_CHALLENGES, CANONICAL_MODERN_CHALLENGES
 from backend.database import Base, get_db
 from backend.dvwa import DvwaCheckResult
 from backend.models import Admin, Attempt, Attacker, Challenge, Defense, Defender, Moderator
@@ -205,8 +205,9 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         )
 
         live_modules = [m for tr in LEARNING_TRACKS for m in tr["modules"]]
-        self.assertEqual(len(live_modules), 19)
-        self.assertEqual(len(ALL_CWE_OPTIONS), 16)
+        self.assertEqual(len(live_modules), 24)
+        self.assertEqual(len(ALL_CWE_OPTIONS), 21)
+        self.assertEqual(len({opt["id"] for opt in ALL_CWE_OPTIONS}), 21)
 
         seen_drill_ids = set()
         vuln_spoilers = (
@@ -224,6 +225,11 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             "introspection",
             "batching",
             "alg=none",
+            "prompt injection",
+            "rag",
+            "mcp",
+            "triage",
+            "cwe",
         )
         for mod in live_modules:
             guide = LAB_GUIDES[mod]
@@ -238,8 +244,8 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             for term in vuln_spoilers:
                 self.assertNotIn(term, prompt_lower)
 
-        self.assertEqual(len(seen_drill_ids), 19)
-        self.assertEqual(seen_drill_ids, {f"drill_{i:02d}" for i in range(1, 20)})
+        self.assertEqual(len(seen_drill_ids), 24)
+        self.assertEqual(seen_drill_ids, {f"drill_{i:02d}" for i in range(1, 25)})
         self.assertIs(shim_mod.get_public_guide, main_mod.get_public_guide)
 
         # Verify bounded _PROBED_CHALLENGES purge & clear semantics
@@ -284,11 +290,8 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         roadmap_json = roadmap_res.json()
         self.assertEqual(len(roadmap_json["paths"]), 5)
         self.assertEqual(len(roadmap_json["foundations"]["labs"]), 4)
-        self.assertEqual(len(roadmap_json["module_cards"]), 19)
-        self.assertEqual(
-            set(roadmap_json["upcoming_module_titles"].keys()),
-            {"prompt_inject", "rag_poison", "mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion"},
-        )
+        self.assertEqual(len(roadmap_json["module_cards"]), 24)
+        self.assertEqual(roadmap_json["upcoming_module_titles"], {})
         roadmap_dump = json.dumps(roadmap_json)
         for token in forbidden_keys:
             self.assertNotIn(token, roadmap_dump)
@@ -461,7 +464,7 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         mastery_res = att_client.get("/api/mastery", headers=self._plane_headers("public", client_ip="10.77.0.7"))
         self.assertEqual(mastery_res.status_code, 200)
         mjson = mastery_res.json()
-        self.assertEqual(mjson["decay_counts"], {"fresh": 1, "fading": 1, "review_due": 1, "unattempted": 16})
+        self.assertEqual(mjson["decay_counts"], {"fresh": 1, "fading": 1, "review_due": 1, "unattempted": 21})
 
         due_did = get_public_recall_drill("xss_r")["drill_id"]
         fade_did = get_public_recall_drill("xss_s")["drill_id"]
@@ -500,9 +503,10 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
 
     def test_role_courses_catalog_coverage_and_module_parity(self):
         catalog = get_role_courses_catalog()
+        self.assertEqual(len(catalog.courses), 27)
         found_ids = [lab.id for lab in get_foundations_catalog().labs]
         expected_live = {m for tr in LEARNING_TRACKS for m in tr["modules"]}
-        self.assertEqual(len(expected_live), 19)
+        self.assertEqual(len(expected_live), 24)
 
         att_courses = get_role_courses_for_role("attacker")
         def_courses = get_role_courses_for_role("defender")
@@ -520,8 +524,9 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
                 "a08_rest_bola_mass",
                 "a09_jwt_auth",
                 "a10_graphql",
-                "a11_ai_mcp_upcoming",
-                "a12_blind_capstone",
+                "a11_ai_chat_docs",
+                "a12_ai_agents_plugins",
+                "a13_blind_capstone",
             ],
         )
         self.assertEqual(
@@ -537,8 +542,9 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
                 "d07_api_rebac_dto",
                 "d08_jwt_pinning",
                 "d09_graphql_ast",
-                "d10_ai_guardrails_upcoming",
-                "d11_blind_soc_capstone",
+                "d10_ai_chat_docs",
+                "d11_ai_agents_plugins",
+                "d12_blind_soc_capstone",
             ],
         )
 
@@ -552,19 +558,15 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
                     self.assertEqual(summary["modules"], [])
                 elif summary["status"] == "live":
                     covered_live.extend(summary["modules"])
-                elif summary["status"] == "upcoming":
-                    self.assertEqual(summary["target_engine"], "ai")
-                    self.assertEqual(summary["modules"], [])
-                    self.assertFalse(summary["has_mini_exam"])
                 elif summary["status"] == "capstone":
                     self.assertTrue(summary["mystery_mode"])
                     engines = {LAB_GUIDES[m]["target_engine"] for m in summary["modules"]}
-                    self.assertEqual(engines, {"dvwa", "modern"})
+                    self.assertEqual(engines, {"dvwa", "modern", "ai"})
 
-            self.assertEqual(len(covered_live), 19, f"Expected 19 unique live labs for {role}")
+            self.assertEqual(len(covered_live), 24, f"Expected 24 unique live labs for {role}")
             self.assertEqual(set(covered_live), expected_live)
 
-        # Verify highlight_line bounds on every code_walkthrough across all 25 courses
+        # Verify highlight_line bounds on every code_walkthrough across all 27 courses
         for course in catalog.courses:
             for sec in course.lesson_sections:
                 if sec.kind == "code_walkthrough":
@@ -584,14 +586,27 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             "XXsseccusXX",
             "38581812b435834ebf84ebcc2c6424d6",
             "R570EE00",
+            "CF-AI-VAULT-7741",
+            "CF-AI-GLOBEX-DOC-882",
+            "CF-AI-RAG-HIJACK-409",
+            "CF-AI-MCP-ENV-619",
+            "CF-AI-ADMIN-EXPORT-503",
+            "CF-AI-UNBOUNDED-REFUND-504",
+            "CF-AI-TRIAGE-SUPPRESSED-918",
             "reference_payload",
         }
-        for _, _, _, _, ref_payload in CANONICAL_DVWA_CHALLENGES + CANONICAL_MODERN_CHALLENGES:
+        for _, _, _, _, ref_payload in CANONICAL_DVWA_CHALLENGES + CANONICAL_MODERN_CHALLENGES + CANONICAL_AI_CHALLENGES:
             if len(ref_payload) >= 6:
                 forbidden_secrets.add(ref_payload)
 
         for secret in forbidden_secrets:
             self.assertNotIn(secret, raw_blob, f"Leaked range secret/payload '{secret}' in role_courses.json")
+
+        ai_guides_blob = json.dumps(
+            {k: LAB_GUIDES[k] for k in ("prompt_inject", "rag_poison", "mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion")}
+        )
+        for secret in forbidden_secrets:
+            self.assertNotIn(secret, ai_guides_blob, f"Leaked range secret/payload '{secret}' in ai_agentic.json")
 
         for course in catalog.courses:
             detail = get_role_course_detail(course.course_id, course.role_scope)

@@ -1,6 +1,6 @@
-# CyberForge System Architecture (`HEAD: 076e4a5`)
+# CyberForge System Architecture (`M3B Live · 9-Container Dual-Origin & 3-Engine Stack`)
 
-## 1. Dual-Origin Edge, Session & 7-Container Topology
+## 1. Dual-Origin Edge, Session & 9-Container Topology
 CyberForge enforces strict build, session, cookie, and network plane isolation across public learners (`Attacker` / `Defender`) and internal operators (`Moderator` / `Admin`), while keeping vulnerable lab ranges zero-egress isolated:
 
 - **Public Plane (`:8080` via Nginx `gateway` / Vite dev `:5173`)**: Serves `dist/public` (Landing/Auth, 3D Mission Hub `/home`, `/tracks`, Attacker `/studio/:id` & Defender `/remediate/:id` consoles, Account/Settings). Injects `X-CyberForge-Plane: public` + HMAC `X-CyberForge-Gateway-Sig` (`CYBERFORGE_PUBLIC_PLANE_SIG`), enforces `Cache-Control: no-store` on HTML fallbacks, uses `cf_pub_auth`/`cf_pub_health` Nginx rate-limit zones, and rejects `/ops/*`, `/api/admin*`, `/api/moderators*`, `/api/moderator*`, `/api/attackers*`, `/api/defenders*`, `/api/activity*`, and `/api/reports*` at the edge.
@@ -14,20 +14,22 @@ CyberForge enforces strict build, session, cookie, and network plane isolation a
   - `backend/middleware.py` — Trusted gateway IP & HMAC signature verification (`X-CyberForge-Plane`, `X-CyberForge-Gateway-Sig`), CORS, strict response security headers (`Cache-Control: no-store` + `Pragma: no-cache` on `/api/*`), method-override block (`405`), and canary recon traps (`404` + strike).
   - `backend/policy.py` — Centralized `policy.authorize(principal, action, request, resource)` engine combining RBAC + ABAC + ReBAC + plane enforcement.
   - `backend/routers/{auth,learner,ops}.py` — Domain routers split by plane and responsibility, exposing `/health/dvwa` and combined `/health/ranges` (`8s` singleflight cache, Admin-only `?force=1`).
-  - `backend/targets/` — `types.py` (`TargetAdapter`, `TargetCapabilities`), `base.py` (`DvwaAdapter`, `ADAPTERS`, `resolve_target_adapter`), `modern.py` (`ModernRangeAdapter`), `slot_limiter.py` (`acquire_range_slot`), and upcoming `M3B` `AiRangeAdapter` (`:8083`).
-  - `backend/curriculum/` — Modular `Paths -> Courses -> Modules` curriculum engine (`schema.py`, `loader.py`, `paths.json`, `foundations.json`, `dvwa_injection_client.json`, `dvwa_auth_server.json`, `modern_api.json`) + `backend/lab_guides.py` shim.
+  - `backend/targets/` — `types.py` (`TargetAdapter`, `TargetCapabilities`), `http_utils.py` (shared health cache, ASCII/CRLF header & disk handler helpers), `base.py` (`DvwaAdapter`, `ADAPTERS`, `resolve_target_adapter`), `modern.py` (`ModernRangeAdapter`), `ai_range.py` (`AiRangeAdapter`), and `slot_limiter.py` (`acquire_range_slot`).
+  - `backend/curriculum/` — Modular `Paths -> Courses -> Modules` engine (`schema.py`, `loader.py`, `paths.json`, `foundations.json`, `dvwa_injection_client.json`, `dvwa_auth_server.json`, `modern_api.json`, `ai_agentic.json`, `role_courses.json`) + `backend/lab_guides.py` shim.
   - `backend/security.py`, `backend/dvwa.py`, `backend/tutor_engine.py`, `backend/services.py`, `backend/seed.py`, `backend/schemas.py`.
-- **7-Container Docker Compose Topology (`docker-compose.yml`)**:
+- **9-Container Docker Compose Topology (`docker-compose.yml`)**:
   1. **`app_db`** (`postgres:16` on `app_internal`): Holds the **Frozen 8-Table Relational Schema** (`backend/models.py`: `admin`, `moderator`, `attacker`, `defender`, `challenges`, `attempts`, `defenses`, `alerts`).
   2. **`dvwa_db`** (`mariadb:10.4` on `range_isolated`): Backing database for DVWA.
   3. **`dvwa`** (`vulnerables/web-dvwa` on `range_isolated`, `internal: true`): Zero internet egress, zero host ports, `cap_drop: [ALL]` + minimal web/ping caps, `no-new-privileges:true`.
   4. **`range_proxy`** (`nginx:1.27-alpine`, `read_only: true`, `cap_drop: [ALL]`, secret-free): Bridges `edge_dmz` (`127.0.0.1:8081`) <-> `range_isolated`.
   5. **`modern_range`** (`targets/modern_range/` on `modern_range_isolated`, `internal: true`): Stateless 4-tier Python REST & GraphQL range (`idor_bola`, `jwt_auth`, `mass_assign`, `gql_introspect_idor`, `gql_batch_auth`), non-root `10001:10001`, `read_only: true`, `cap_drop: [ALL]`, zero secrets/egress.
   6. **`modern_range_proxy`** (`nginx:1.27-alpine`, `read_only: true`, `cap_drop: [ALL]`, secret-free): Bridges `edge_dmz` (`127.0.0.1:8082`) <-> `modern_range_isolated`.
-  7. **`gateway`** (`nginx:1.27-alpine` on `edge_dmz`): Dual-origin BFF reverse proxy (`127.0.0.1:8080` Public, `127.0.0.1:8443` Ops).
+  7. **`ai_range`** (`targets/ai_range/` on `ai_range_isolated`, `internal: true`): Stateless deterministic 4-tier Glass-Box AI/BM25-RAG/MCP/SOC-Triage range (`prompt_inject`, `rag_poison`, `mcp_tool_poison`, `agent_excessive_agency`, `ai_triage_evasion`), non-root `10001:10001`, `read_only: true`, `cap_drop: [ALL]`, zero API keys/secrets/egress.
+  8. **`ai_range_proxy`** (`nginx:1.27-alpine`, `read_only: true`, `cap_drop: [ALL]`, secret-free): Bridges `edge_dmz` (`127.0.0.1:8083`) <-> `ai_range_isolated`.
+  9. **`gateway`** (`nginx:1.27-alpine` on `edge_dmz`): Dual-origin BFF reverse proxy (`127.0.0.1:8080` Public, `127.0.0.1:8443` Ops).
 
 ## 2. Verification & Pedagogy Flow
-1. **Curriculum Structure (`Paths -> Courses -> Modules`)**: Currently delivers `19` live verified lab modules across Path 1 (`14` DVWA `:8081`) and Path 2 (`5` Modern REST/GraphQL `:8082`), plus `4` interactive Path 0 client micro-labs and Path 4 Blind Mystery Capstones — architected to expand cleanly to `M3B` (`cf-ai-range :8083`) and future courses.
+1. **Curriculum Structure (`Paths -> Courses -> Modules` + `27` Role Courses)**: Delivers `24` live verified lab modules across Path 1 (`14` DVWA `:8081`), Path 2 (`5` Modern REST/GraphQL `:8082`), and Path 3 (`5` AI/RAG/MCP/Agentic `:8083`), plus `4` interactive Path 0 client micro-labs and 3-engine Path 4 Blind Mystery Capstones (`A13`/`D12`).
 2. **Attacker Workflow**: Sink location -> live HTTP sandbox probing via `HttpWorkbench` (capped, sanitized, user-scoped draft recovery) -> CWE classification (`Mystery Mode`) -> live payload execution via `TargetAdapter.verify_attack` (`DvwaAdapter` / `ModernRangeAdapter`) -> spaced-repetition mastery update & Socratic non-spoiler hints.
 3. **Defender Workflow**: Threat triage & tier diff auditing -> multi-tier hardening (`low` -> `medium` -> `high` -> `impossible`; also supporting `?mystery=1` blind mode) -> `TargetAdapter.verify_defense` replay battery (reference vector + cohort attack payloads) -> remediation alert logging & cross-stack transfer.
 4. **Ops Workflow**: Moderators manage cohorts, inspect Cohort Readiness, author/tune challenges, and export sanitized CSV telemetry via `src/ops/api/opsApi.js`; Admins audit combined target range health (`8s` singleflight `/health/ranges` covering `:8081` + `:8082`) and manage moderators.

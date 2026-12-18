@@ -14,12 +14,31 @@ from fastapi.testclient import TestClient
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 MODERN_RANGE_DIR = REPO_ROOT / "targets" / "modern_range"
 HANDLERS_DIR = MODERN_RANGE_DIR / "handlers"
+_RANGE_MOD_PREFIXES = ("app", "fixtures", "pipeline", "handlers")
 
-if str(MODERN_RANGE_DIR) not in sys.path:
-    sys.path.insert(0, str(MODERN_RANGE_DIR))
 
-import app as modern_app  # noqa: E402
-import fixtures as modern_fixtures  # noqa: E402
+def _load_modern_range_modules():
+    saved_path = list(sys.path)
+    saved_mods = {
+        k: sys.modules.pop(k)
+        for k in list(sys.modules)
+        if k in _RANGE_MOD_PREFIXES or k.startswith("handlers.")
+    }
+    try:
+        sys.path.insert(0, str(MODERN_RANGE_DIR))
+        import app as loaded_app  # noqa: PLC0415
+        import fixtures as loaded_fixtures  # noqa: PLC0415
+
+        return loaded_app, loaded_fixtures
+    finally:
+        for k in list(sys.modules):
+            if k in _RANGE_MOD_PREFIXES or k.startswith("handlers."):
+                sys.modules.pop(k, None)
+        sys.modules.update(saved_mods)
+        sys.path[:] = saved_path
+
+
+modern_app, modern_fixtures = _load_modern_range_modules()
 
 FORBIDDEN_IMPORT_ROOTS = frozenset(
     {
@@ -47,7 +66,21 @@ TIERS = ("low", "medium", "high", "impossible")
 
 
 def _load_handler(module_key: str, tier: str):
-    return importlib.import_module(f"handlers.{module_key}.{tier}")
+    saved_path = list(sys.path)
+    saved_mods = {
+        k: sys.modules.pop(k)
+        for k in list(sys.modules)
+        if k in _RANGE_MOD_PREFIXES or k.startswith("handlers.")
+    }
+    try:
+        sys.path.insert(0, str(MODERN_RANGE_DIR))
+        return importlib.import_module(f"handlers.{module_key}.{tier}")
+    finally:
+        for k in list(sys.modules):
+            if k in _RANGE_MOD_PREFIXES or k.startswith("handlers."):
+                sys.modules.pop(k, None)
+        sys.modules.update(saved_mods)
+        sys.path[:] = saved_path
 
 
 class TargetSandboxSafetyTestCase(unittest.TestCase):

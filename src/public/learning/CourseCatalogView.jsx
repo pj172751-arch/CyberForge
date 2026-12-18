@@ -5,6 +5,7 @@ import { ArchivalArtBackdrop, SkeletonHandoff, TabPillGlide } from '../../compon
 import {
   formatEngineLabel,
   getCourseCode,
+  getCourseIndustryTag,
   getCourseLabCounts,
   getNextUnfinishedLab,
   getRolePalette,
@@ -28,6 +29,8 @@ function CourseCard({ course, role, onSelectCourse, onLaunchLab }) {
   const levelLabel = LEVEL_LABELS[level] || 'Beginner';
   const upcoming = isUpcomingCourse(course);
   const engineLabel = formatEngineLabel(course);
+  const industryTag = getCourseIndustryTag(course);
+  const isAiCourse = String(course?.target_engine || '').trim().toLowerCase() === 'ai';
   const { completedLabs, totalLabs } = getCourseLabCounts(course);
   const examPassed = isCourseExamPassed(course);
   const completed = isCourseCompleted(course);
@@ -127,9 +130,21 @@ function CourseCard({ course, role, onSelectCourse, onLaunchLab }) {
           <span className="inline-flex items-center px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-xs font-mono font-medium text-[#1C1F26]">
             {levelLabel}
           </span>
-          <span className="inline-flex items-center px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-xs font-mono font-medium text-[#1C1F26]">
+          <span
+            className={[
+              'inline-flex items-center px-2 py-0.5 rounded border text-xs font-mono font-medium',
+              isAiCourse && !upcoming
+                ? 'border-[#047857]/35 bg-[#047857]/10 text-[#047857]'
+                : 'border-[#111317]/15 bg-[#F3EFE6] text-[#1C1F26]',
+            ].join(' ')}
+          >
             {engineLabel}
           </span>
+          {industryTag && industryTag !== engineLabel && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-xs font-mono font-medium text-[#1C1F26]">
+              {industryTag}
+            </span>
+          )}
           <span
             className={[
               'inline-flex items-center gap-1 px-2 py-0.5 rounded border text-xs font-mono font-semibold tabular-nums',

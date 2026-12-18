@@ -77,14 +77,13 @@ import CourseHub from '../../public/learning/CourseHub';
 import FocusBreadcrumbBar from '../../public/learning/FocusBreadcrumbBar';
 import ResizableSplitPane from '../../public/learning/ResizableSplitPane';
 import StudioDarkroomPane from '../../public/learning/StudioDarkroomPane';
+import {
+  findNextTrackChallenge,
+  getRemediationGuidance,
+  SECURITY_LEVELS,
+} from '../../public/learning/learningUtils';
 import { useCourseDetail, useFocusSidebarOpen } from '../../public/learning/useCourseData';
 
-const SECURITY_LEVELS = [
-  { value: 'low', label: 'Low', badge: 'red', description: 'Baseline handler with minimal input checks or output escaping.' },
-  { value: 'medium', label: 'Medium', badge: 'amber', description: 'Partial blocklist filtering and basic sanitization prior to execution.' },
-  { value: 'high', label: 'High', badge: 'cobalt', description: 'Strict server-side validation, tighter type checks, and anti-CSRF controls.' },
-  { value: 'impossible', label: 'Impossible', badge: 'green', description: 'Parameterized queries, explicit allowlists, and defense-in-depth hardening.' },
-];
 const LEVEL_BADGE_VARIANT = { low: 'red', medium: 'amber', high: 'cobalt', impossible: 'green' };
 const HARDENING_STATUS_FILTERS = [
   { id: 'all', label: 'All' },
@@ -103,76 +102,27 @@ const ALERT_TYPE_FILTERS = [
   { id: 'DEFENSE', label: 'Defenses' },
 ];
 const PAGE_SIZE = 8;
-const REMEDIATION_PLAYBOOKS = [
-  { match: ['sql'], bullets: ['Bind user parameters with prepared statements (PDO / parameterized queries) instead of interpolating strings into SQL.', 'Enforce strict integer/allowlist casting and suppress raw database error output in production responses.'] },
-  { match: ['xss', 'cross-site scripting'], bullets: ['Apply context-aware HTML/attribute/JS output encoding (e.g., htmlspecialchars with ENT_QUOTES) before rendering user input.', 'Deploy a restrictive Content-Security-Policy (CSP) and HttpOnly session cookies to block inline script execution.'] },
-  { match: ['command', 'exec', 'rce'], bullets: ['Avoid invoking shell interpreters; pass validated arguments directly to native APIs or sanitize with escapeshellarg.', 'Enforce strict IP/hostname allowlist regex validation and drop shell metacharacters (;, &, |, backticks).'] },
-  { match: ['csrf', 'forgery'], bullets: ['Require unpredictable per-session anti-CSRF synchronizer tokens on every state-changing form and validate server-side.', 'Set SameSite=Strict/Lax on session cookies and verify current credentials for sensitive account mutations.'] },
-  { match: ['inclusion', 'traversal', 'lfi'], bullets: ['Replace dynamic file path parameters with an explicit server-side allowlist mapping IDs to fixed template files.', 'Canonicalize paths, block directory traversal sequences, and disable allow_url_include in PHP configuration.'] },
-  { match: ['upload'], bullets: ['Validate file MIME magic bytes and image dimensions server-side instead of trusting Content-Type or extensions.', 'Rename uploaded files to random hashes and store them outside executable web roots.'] },
-  { match: ['brute', 'auth', 'captcha'], bullets: ['Enforce per-account/IP rate limiting, progressive backoff, and anti-CSRF tokens on login handlers.', 'Protect authentication flows with CAPTCHA challenges and parameterized credential lookups.'] },
-  { match: ['session'], bullets: ['Generate cryptographically random session identifiers instead of predictable sequential integers or hashes.', 'Bind cookies with HttpOnly, Secure, and SameSite flags and rotate session IDs on privilege boundaries.'] },
-  { match: ['csp', 'bypass', 'javascript'], bullets: ['Eliminate unsafe-inline and overly broad script whitelist domains in Content-Security-Policy headers.', 'Enforce server-side integrity validation instead of relying on client-side tokens or predictable nonces.'] },
-];
 
 const DEFENDER_TIER_SET = new Set(['low', 'medium', 'high', 'impossible']);
-
-function readInitialDefenderTier(search) {
-  const raw = String(new URLSearchParams(search || '').get('tier') || '').trim().toLowerCase();
+const readInitialDefenderTier = (s) => {
+  const raw = String(new URLSearchParams(s || '').get('tier') || '').trim().toLowerCase();
   return DEFENDER_TIER_SET.has(raw) ? raw : '';
-}
-
-function readInitialMystery(search) {
-  const raw = new URLSearchParams(search || '').get('mystery');
-  return raw === '1' || raw === 'true';
-}
-
-function buildDefenderLabSearch(tier, mystery, courseId = null) {
-  return buildLabSearch({
-    tier,
-    mystery,
-    courseId,
-    tiers: DEFENDER_TIER_SET,
-  });
-}
-
-function getRemediationGuidance(vulnerabilityType) {
-  const normalized = (vulnerabilityType || '').toLowerCase();
-  const matched = REMEDIATION_PLAYBOOKS.find((entry) =>
-    entry.match.some((keyword) => normalized.includes(keyword))
-  );
-  if (matched) return matched.bullets;
-  return [
-    'Enforce strict server-side input validation with explicit type checks and allowlists.',
-    'Raise target security to High or Impossible and verify that the reference attack vector is blocked.',
-  ];
-}
-
-function getLevelBadgeVariant(level) {
-  return LEVEL_BADGE_VARIANT[(level || '').trim().toLowerCase()] || 'neutral';
-}
-
-function getAlertBadgeVariant(alertType) {
+};
+const readInitialMystery = (s) => ['1', 'true'].includes(new URLSearchParams(s || '').get('mystery'));
+const buildDefenderLabSearch = (tier, mystery, courseId = null) =>
+  buildLabSearch({ tier, mystery, courseId, tiers: DEFENDER_TIER_SET });
+const getLevelBadgeVariant = (level) => LEVEL_BADGE_VARIANT[(level || '').trim().toLowerCase()] || 'neutral';
+const getAlertBadgeVariant = (alertType) => {
   const upper = String(alertType || '').toUpperCase();
-  if (upper.includes('EXPLOIT') || upper.includes('RECON')) return 'red';
-  if (upper.includes('DEFENSE') || upper.includes('VERIFIED')) return 'green';
-  return 'amber';
-}
-
+  return upper.includes('EXPLOIT') || upper.includes('RECON') ? 'red' : upper.includes('DEFENSE') || upper.includes('VERIFIED') ? 'green' : 'amber';
+};
 let nextDefenderToastId = 0;
-
-function findInitialTarget(challengeList, defenseList) {
-  if (!Array.isArray(challengeList) || challengeList.length === 0) return null;
-  const verifiedIds = new Set(
-    (defenseList || []).filter((item) => item.verified).map((item) => item.challenge_id)
-  );
-  return challengeList.find((ch) => !verifiedIds.has(ch.challenge_id)) || challengeList[0];
-}
-
-function initialLevelForChallenge(challengeId, defenseList) {
-  const latest = (defenseList || []).find((d) => d.challenge_id === challengeId);
-  return latest?.security_level_applied || 'low';
-}
+const findInitialTarget = (list, defs) => {
+  if (!Array.isArray(list) || !list.length) return null;
+  const ids = new Set((defs || []).filter((i) => i.verified).map((i) => i.challenge_id));
+  return list.find((ch) => !ids.has(ch.challenge_id)) || list[0];
+};
+const initialLevelForChallenge = (id, defs) => (defs || []).find((d) => d.challenge_id === id)?.security_level_applied || 'low';
 
 export default function DefenderConsole({
   user,
@@ -720,48 +670,16 @@ export default function DefenderConsole({
   ]);
 
   const handleSelectNextPending = useCallback(() => {
-    if (challenges.length === 0) return;
-    const liveCourses = [
-      ...(Array.isArray(roadmap?.courses)
-        ? roadmap.courses.filter(
-            (c) =>
-              c.status === 'live' &&
-              c.target_engine !== 'client' &&
-              c.path_id !== 'path_4_capstones'
-          )
-        : []),
-      ...(tracks || []),
-    ];
-    const lastCourseId = getLastCourse(user);
-    const orderedCourses = lastCourseId
-      ? [
-          ...liveCourses.filter((c) => c.track_id === lastCourseId),
-          ...liveCourses.filter((c) => c.track_id !== lastCourseId),
-        ]
-      : liveCourses;
-    const moduleToChallenge = new Map();
-    for (const ch of challenges) {
-      for (const seg of String(ch.dvwa_page_ref || '').toLowerCase().split(/[/?]+/).filter(Boolean)) {
-        if (!moduleToChallenge.has(seg)) moduleToChallenge.set(seg, ch);
-      }
-    }
-    for (const course of orderedCourses) {
-      for (const mod of course.modules || []) {
-        const match = moduleToChallenge.get(String(mod).toLowerCase());
-        if (
-          match &&
-          match.challenge_id !== selectedChallengeId &&
-          !defenseSummaryByChallenge.get(match.challenge_id)?.verified
-        ) {
-          selectChallenge(match);
-          return;
-        }
-      }
-    }
     const nextPending =
-      challenges.find((ch) => !defenseSummaryByChallenge.get(ch.challenge_id)?.verified) ||
-      challenges[0];
-    selectChallenge(nextPending);
+      findNextTrackChallenge({
+        challenges,
+        roadmap,
+        tracks,
+        lastCourseId: getLastCourse(user),
+        selectedChallengeId,
+        isDone: (id) => Boolean(defenseSummaryByChallenge.get(id)?.verified),
+      }) || challenges[0];
+    if (nextPending) selectChallenge(nextPending);
   }, [challenges, roadmap, tracks, user, selectedChallengeId, defenseSummaryByChallenge, selectChallenge]);
 
   function resetTargetFilters() {
@@ -1269,7 +1187,11 @@ export default function DefenderConsole({
                     ) : (
                       <>
                         <CopyChip
-                          value={targetMeta.isModern ? selectedChallenge.dvwa_page_ref : activeUrl}
+                          value={
+                            targetMeta.isModern || targetMeta.isAi
+                              ? selectedChallenge.dvwa_page_ref
+                              : activeUrl
+                          }
                           label={selectedChallenge.dvwa_page_ref}
                         />
                         {targetMeta.showDvwaLinks && (
@@ -1854,7 +1776,9 @@ export default function DefenderConsole({
                   vulnerableLines={vulnerableLines}
                   codeFontSize={userPrefs?.codeFontSize ?? 13}
                   codeLineWrap={Boolean(userPrefs?.codeLineWrap)}
+                  targetStage={afterLevel}
                   wireTrace={displayedResult?.wire_trace}
+                  replayMatrix={displayedResult?.replay_matrix}
                   sinkVisualizerProps={{
                     mode: 'defend',
                     moduleKey: isBlindMystery ? null : challengeSource?.module_key,

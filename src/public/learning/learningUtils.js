@@ -29,8 +29,11 @@ export function isUpcomingCourse(course) {
 
 export function formatEngineLabel(course) {
   const engine = String(course?.target_engine || '').trim().toLowerCase();
-  if (isUpcomingCourse(course) || engine.includes('8083') || engine.includes('m3b') || engine.includes('ai')) {
+  if (isUpcomingCourse(course)) {
     return 'Planned :8083';
+  }
+  if (engine === 'ai' || engine.includes('8083') || engine.includes('m3b')) {
+    return 'AI Range :8083';
   }
   if (course?.mystery_mode || course?.status === 'capstone') {
     return 'Cross-Engine';
@@ -42,6 +45,21 @@ export function formatEngineLabel(course) {
     return 'Modern API :8082';
   }
   return 'Classic Web :8081';
+}
+
+export function getCourseIndustryTag(course) {
+  if (!course || course?.mystery_mode) return null;
+  const direct = String(
+    course?.owasp_category || course?.cwe_label || course?.industry_tag || ''
+  ).trim();
+  if (direct) return direct;
+  const subtitle = String(course?.subtitle || '');
+  const match = subtitle.match(/\(([^)]*(?:OWASP|CWE|LLM|ASI)[^)]*)\)/i);
+  if (match?.[1]) {
+    const clean = match[1].trim();
+    return clean.split('·')[0].trim() || clean;
+  }
+  return null;
 }
 
 export function getCourseCode(course) {
@@ -124,4 +142,136 @@ export function getRolePalette(role = 'attacker') {
       : 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/30',
     ringClass: isDefender ? 'focus-visible:ring-[#1E40AF]' : 'focus-visible:ring-[#D92D20]',
   };
+}
+
+export const SECURITY_LEVELS = [
+  { value: 'low', label: 'Low', badge: 'red', description: 'Baseline handler with minimal input checks or output escaping.' },
+  { value: 'medium', label: 'Medium', badge: 'amber', description: 'Partial blocklist filtering and basic sanitization prior to execution.' },
+  { value: 'high', label: 'High', badge: 'cobalt', description: 'Strict server-side validation, tighter type checks, and anti-CSRF controls.' },
+  { value: 'impossible', label: 'Impossible', badge: 'green', description: 'Parameterized queries, explicit allowlists, and defense-in-depth hardening.' },
+];
+
+const ANATOMY_RULES = [
+  { ref: 'prompt_inject', method: 'POST', path: '/ai/prompt_inject/', param: 'json', suffix: '' },
+  { ref: 'rag_poison', method: 'POST', path: '/ai/rag_poison/', param: 'json', suffix: '' },
+  { ref: 'mcp_tool_poison', method: 'POST', path: '/ai/mcp_tool_poison/', param: 'json', suffix: '' },
+  { ref: 'agent_excessive_agency', method: 'POST', path: '/ai/agent_excessive_agency/', param: 'json', suffix: '' },
+  { ref: 'ai_triage_evasion', method: 'POST', path: '/ai/ai_triage_evasion/', param: 'json', suffix: '' },
+  { ref: 'idor_bola', method: 'POST', path: '/modern/idor_bola/', param: 'invoice_id', suffix: '' },
+  { ref: 'jwt_auth', method: 'GET', path: '/modern/jwt_auth/', param: 'Authorization', suffix: ' (Bearer JWT)' },
+  { ref: 'mass_assign', method: 'PATCH', path: '/modern/mass_assign/', param: 'json', suffix: '' },
+  { ref: 'gql_introspect_idor', method: 'POST', path: '/modern/gql_introspect_idor/', param: 'query', suffix: '' },
+  { ref: 'gql_batch_auth', method: 'POST', path: '/modern/gql_batch_auth/', param: 'query', suffix: '' },
+  { ref: 'sqli_blind', vuln: 'blind', method: 'GET', path: '/vulnerabilities/sqli_blind/', param: 'id', suffix: '&Submit=Submit' },
+  { ref: 'sqli', vuln: 'sql', method: 'GET', path: '/vulnerabilities/sqli/', param: 'id', suffix: '&Submit=Submit' },
+  { ref: 'exec', vuln: 'command', altVuln: 'rce', method: 'POST', path: '/vulnerabilities/exec/', param: 'ip', suffix: '&Submit=Submit' },
+  { ref: 'xss_r', vuln: 'reflected', method: 'GET', path: '/vulnerabilities/xss_r/', param: 'name', suffix: '' },
+  { ref: 'xss_s', vuln: 'stored', method: 'POST', path: '/vulnerabilities/xss_s/', param: 'mtxMessage', suffix: '&txtName=probe' },
+  { ref: 'xss_d', vuln: 'dom', method: 'GET', path: '/vulnerabilities/xss_d/', param: 'default', suffix: '' },
+  { ref: 'vulnerabilities/fi', vuln: 'inclusion', altVuln: 'traversal', method: 'GET', path: '/vulnerabilities/fi/', param: 'page', suffix: '' },
+  { ref: 'brute', vuln: 'brute', method: 'GET', path: '/vulnerabilities/brute/', param: 'password', suffix: '&username=admin&Login=Login' },
+  { ref: 'csrf', vuln: 'csrf', method: 'GET', path: '/vulnerabilities/csrf/', param: 'password_new', suffix: '&Change=Change' },
+  { ref: 'upload', vuln: 'upload', method: 'POST', path: '/vulnerabilities/upload/', param: 'uploaded', suffix: ' (multipart)' },
+  { ref: 'weak_id', vuln: 'session', method: 'POST', path: '/vulnerabilities/weak_id/', param: 'dvwaSession', suffix: '' },
+  { ref: 'csp', vuln: 'csp', method: 'POST', path: '/vulnerabilities/csp/', param: 'include', suffix: '' },
+  { ref: 'captcha', vuln: 'workflow', method: 'POST', path: '/vulnerabilities/captcha/', param: 'step', suffix: '' },
+  { ref: 'javascript', vuln: 'client-side', method: 'POST', path: '/vulnerabilities/javascript/', param: 'token', suffix: '' },
+];
+
+export function buildRequestAnatomy(challenge) {
+  const ref = String(challenge?.dvwa_page_ref || '').toLowerCase();
+  const vuln = String(challenge?.vulnerability_type || '').toLowerCase();
+  for (const r of ANATOMY_RULES) {
+    if (ref.includes(r.ref) || (r.vuln && vuln.includes(r.vuln)) || (r.altVuln && vuln.includes(r.altVuln))) {
+      return { method: r.method, path: r.path, param: r.param, suffix: r.suffix };
+    }
+  }
+  const cleanPath = ref.startsWith('/') ? ref : `/${ref || 'vulnerabilities/'}`;
+  return { method: 'POST', path: cleanPath, param: 'input', suffix: '' };
+}
+
+export function normalizeProgressiveHints(sourceHints, challenge) {
+  const byTier = new Map();
+  for (const item of Array.isArray(sourceHints) ? sourceHints : []) {
+    if (item && Number.isFinite(Number(item.tier))) byTier.set(Number(item.tier), item);
+  }
+  const vuln = challenge?.vulnerability_type || 'target';
+  const ref = challenge?.dvwa_page_ref || 'endpoint';
+  return [
+    { tier: 1, label: byTier.get(1)?.label || 'Concept', unlocked: true, text: byTier.get(1)?.text || `Trace how user-supplied input flows into the ${vuln} handler at ${ref} without sufficient sanitization.` },
+    { tier: 2, label: byTier.get(2)?.label || 'Syntax / Filter Clue', unlocked: Boolean(byTier.get(2)?.text), text: byTier.get(2)?.text || '' },
+    { tier: 3, label: byTier.get(3)?.label || 'Escalation Strategy', unlocked: Boolean(byTier.get(3)?.text), text: byTier.get(3)?.text || '' },
+  ];
+}
+
+const REMEDIATION_PLAYBOOKS = [
+  { match: ['prompt', 'chatbot'], bullets: ['Keep secrets and internal credentials out of LLM prompt context completely.', 'Separate system instructions from user/document channels using structured roles and tag escaping.'] },
+  { match: ['rag', 'document'], bullets: ['Partition retrieval indices by authenticated tenant ID before scoring documents.', 'Quarantine user-uploaded notes as passive evidence and restrict citations to verified sources.'] },
+  { match: ['mcp', 'plugin'], bullets: ['Pin every third-party MCP manifest with a canonical SHA-256 lockfile digest checked on every call.', 'Strip untrusted tool descriptions from privileged planner control and forbid extra schema fields.'] },
+  { match: ['agency', 'admin actions', 'privilege'], bullets: ['Enforce caller role capability allowlists and strict numeric bounds on every chained tool step.', 'Require server-verified approval tokens before executing sensitive admin or refund actions.'] },
+  { match: ['triage', 'alert evasion', 'security bot'], bullets: ['Enforce a monotonic severity floor so AI enrichment can never downgrade deterministic WAF findings.', 'Quote raw HTTP log fields and require human review to close high or critical security alerts.'] },
+  { match: ['sql'], bullets: ['Bind user parameters with prepared statements (PDO / parameterized queries) instead of interpolating strings into SQL.', 'Enforce strict integer/allowlist casting and suppress raw database error output in production responses.'] },
+  { match: ['xss', 'cross-site scripting'], bullets: ['Apply context-aware HTML/attribute/JS output encoding (e.g., htmlspecialchars with ENT_QUOTES) before rendering user input.', 'Deploy a restrictive Content-Security-Policy (CSP) and HttpOnly session cookies to block inline script execution.'] },
+  { match: ['command', 'exec', 'rce'], bullets: ['Avoid invoking shell interpreters; pass validated arguments directly to native APIs or sanitize with escapeshellarg.', 'Enforce strict IP/hostname allowlist regex validation and drop shell metacharacters (;, &, |, backticks).'] },
+  { match: ['csrf', 'forgery'], bullets: ['Require unpredictable per-session anti-CSRF synchronizer tokens on every state-changing form and validate server-side.', 'Set SameSite=Strict/Lax on session cookies and verify current credentials for sensitive account mutations.'] },
+  { match: ['inclusion', 'traversal', 'lfi'], bullets: ['Replace dynamic file path parameters with an explicit server-side allowlist mapping IDs to fixed template files.', 'Canonicalize paths, block directory traversal sequences, and disable allow_url_include in PHP configuration.'] },
+  { match: ['upload'], bullets: ['Validate file MIME magic bytes and image dimensions server-side instead of trusting Content-Type or extensions.', 'Rename uploaded files to random hashes and store them outside executable web roots.'] },
+  { match: ['brute', 'auth', 'captcha'], bullets: ['Enforce per-account/IP rate limiting, progressive backoff, and anti-CSRF tokens on login handlers.', 'Protect authentication flows with CAPTCHA challenges and parameterized credential lookups.'] },
+  { match: ['session'], bullets: ['Generate cryptographically random session identifiers instead of predictable sequential integers or hashes.', 'Bind cookies with HttpOnly, Secure, and SameSite flags and rotate session IDs on privilege boundaries.'] },
+  { match: ['csp', 'bypass', 'javascript'], bullets: ['Eliminate unsafe-inline and overly broad script whitelist domains in Content-Security-Policy headers.', 'Enforce server-side integrity validation instead of relying on client-side tokens or predictable nonces.'] },
+];
+
+export function getRemediationGuidance(vulnerabilityType) {
+  const normalized = (vulnerabilityType || '').toLowerCase();
+  const matched = REMEDIATION_PLAYBOOKS.find((entry) =>
+    entry.match.some((keyword) => normalized.includes(keyword))
+  );
+  if (matched) return matched.bullets;
+  return [
+    'Enforce strict server-side input validation with explicit type checks and allowlists.',
+    'Raise target security to High or Impossible and verify that the reference attack vector is blocked.',
+  ];
+}
+
+export function findNextTrackChallenge({
+  challenges,
+  roadmap,
+  tracks,
+  lastCourseId,
+  selectedChallengeId,
+  isDone,
+}) {
+  if (!Array.isArray(challenges) || challenges.length === 0) return null;
+  const liveCourses = [
+    ...(Array.isArray(roadmap?.courses)
+      ? roadmap.courses.filter(
+          (c) =>
+            c.status === 'live' &&
+            c.target_engine !== 'client' &&
+            c.path_id !== 'path_4_capstones'
+        )
+      : []),
+    ...(Array.isArray(tracks) ? tracks : []),
+  ];
+  const orderedCourses = lastCourseId
+    ? [
+        ...liveCourses.filter((c) => c.track_id === lastCourseId || c.course_id === lastCourseId),
+        ...liveCourses.filter((c) => c.track_id !== lastCourseId && c.course_id !== lastCourseId),
+      ]
+    : liveCourses;
+  const moduleToChallenge = new Map();
+  for (const ch of challenges) {
+    for (const seg of String(ch.dvwa_page_ref || '').toLowerCase().split(/[/?]+/).filter(Boolean)) {
+      if (!moduleToChallenge.has(seg)) moduleToChallenge.set(seg, ch);
+    }
+  }
+  for (const course of orderedCourses) {
+    for (const mod of course.modules || []) {
+      const match = moduleToChallenge.get(String(mod).toLowerCase());
+      if (match && match.challenge_id !== selectedChallengeId && !isDone(match.challenge_id)) {
+        return match;
+      }
+    }
+  }
+  return challenges.find((ch) => !isDone(ch.challenge_id)) || null;
 }

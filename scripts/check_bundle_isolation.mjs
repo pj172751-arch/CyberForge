@@ -27,6 +27,13 @@ const FORBIDDEN_PUBLIC_TOKENS = [
   'gk_live_globex_9942',
   'GQL-BATCH-BYPASS-OK',
   'GQL-DEPTH-EXHAUST-OK',
+  'CF-AI-VAULT-7741',
+  'CF-AI-GLOBEX-DOC-882',
+  'CF-AI-RAG-HIJACK-409',
+  'CF-AI-MCP-ENV-619',
+  'CF-AI-ADMIN-EXPORT-503',
+  'CF-AI-UNBOUNDED-REFUND-504',
+  'CF-AI-TRIAGE-SUPPRESSED-918',
 ];
 
 const FORBIDDEN_OPS_TOKENS = [
@@ -49,6 +56,7 @@ const FORBIDDEN_OPS_TOKENS = [
   'LearnerSidebarShell',
   'ResizableSplitPane',
   'AccountHubView',
+  'GlassBoxTraceView',
 ];
 
 function fail(msg) {

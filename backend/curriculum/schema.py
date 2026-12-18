@@ -261,7 +261,7 @@ class ModuleSpec(_StrictModel):
     estimated_mins: int = Field(ge=1)
     language: str = Field(min_length=1)
     target_engine: str = Field(min_length=1)
-    request_mode: Literal["form_param", "rest_json", "graphql"] = "form_param"
+    request_mode: Literal["form_param", "rest_json", "graphql", "ai_prompt", "mcp_json"] = "form_param"
     starter_request: Optional[dict] = None
     tier_labels: Optional[Dict[str, str]] = None
     status: Literal["live", "upcoming_m3a", "upcoming_m3b", "capstone"] = "live"

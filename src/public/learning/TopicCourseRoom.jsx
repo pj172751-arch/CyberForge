@@ -27,6 +27,7 @@ import CourseMiniExam from './CourseMiniExam';
 import {
   formatEngineLabel,
   getCourseCode,
+  getCourseIndustryTag,
   getCourseLabs,
   getLabDisplayTitle,
   getRolePalette,
@@ -446,6 +447,9 @@ function LiveLabPane({
   const solvedTiers = Array.isArray(lab?.solved_tiers) ? lab.solved_tiers : [];
   const verifiedCount = Number(lab?.verified_count);
   const currentTier = lab?.current_tier || (solvedTiers.length > 0 ? solvedTiers[solvedTiers.length - 1] : null);
+  const labTags = !blinded
+    ? [lab?.owasp_category, lab?.cwe_label].filter(Boolean)
+    : [];
 
   return (
     <article className="bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg p-6 space-y-6">
@@ -455,7 +459,15 @@ function LiveLabPane({
             <Cube className={['w-4 h-4', palette.accentText].join(' ')} weight="bold" />
             <span>Focus Live Lab</span>
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {labTags.map((tag) => (
+              <span
+                key={tag}
+                className="px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-xs font-mono text-[#1C1F26]"
+              >
+                {tag}
+              </span>
+            ))}
             {lab?.difficulty && (
               <span className="px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-xs font-mono text-[#1C1F26]">
                 {lab.difficulty}
@@ -628,9 +640,94 @@ function TopicCourseRoomInner({
   const nextCourseTitle =
     courseDetail?.next_course?.title || courseDetail?.next_course_title || '';
   const upcoming = isUpcomingCourse(courseDetail);
+  const isAiCourse = String(courseDetail?.target_engine || '').trim().toLowerCase() === 'ai';
+  const industryTag = getCourseIndustryTag(courseDetail);
 
   return (
     <>
+      {/* Rauno-style Geometric Course Header & Unit Tick-and-Block Strip */}
+      <header className="relative mb-5 rounded-lg border border-[#D8D2C5] bg-[#FAF8F3] px-5 py-4 space-y-3 overflow-hidden">
+        {isAiCourse && (
+          <>
+            <img
+              src="/assets/art/ai-course-vellum-plate.jpg"
+              alt=""
+              className="pointer-events-none select-none absolute right-0 top-0 h-full w-72 object-cover opacity-[0.16]"
+            />
+            <span aria-hidden="true" className="pointer-events-none select-none absolute top-1.5 left-2 font-mono text-xs leading-none text-[#111317]/30">+</span>
+            <span aria-hidden="true" className="pointer-events-none select-none absolute top-1.5 right-2 font-mono text-xs leading-none text-[#111317]/30">+</span>
+            <span aria-hidden="true" className="pointer-events-none select-none absolute bottom-1.5 left-2 font-mono text-xs leading-none text-[#111317]/30">+</span>
+            <span aria-hidden="true" className="pointer-events-none select-none absolute bottom-1.5 right-2 font-mono text-xs leading-none text-[#111317]/30">+</span>
+          </>
+        )}
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className={['px-2 py-0.5 rounded border text-xs font-mono font-bold', palette.accentPill].join(' ')}>
+              {getCourseCode(courseDetail)}
+            </span>
+            <span className="text-base font-bold text-[#111317] text-balance truncate">
+              {courseDetail.title}
+            </span>
+            {industryTag && (
+              <span className="px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-xs font-mono text-[#1C1F26]">
+                {industryTag}
+              </span>
+            )}
+          </div>
+          <span className="text-xs font-mono tabular-nums text-[#4B5260] shrink-0">
+            {completedCount}/{units.length} units · {progressPct}%
+          </span>
+        </div>
+
+        {units.length > 0 && (
+          <div
+            role="tablist"
+            aria-label="Course unit progress"
+            className="relative z-10 grid gap-1.5 pt-1"
+            style={{ gridTemplateColumns: `repeat(${units.length}, minmax(0, 1fr))` }}
+          >
+            {units.map((unit, idx) => {
+              const isActive = activeUnit?.id === unit.id;
+              const isDone = completedSet.has(unit.id);
+              return (
+                <button
+                  key={unit.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => selectUnit(unit.id)}
+                  title={`${idx + 1}. ${unit.title}`}
+                  className={[
+                    'group min-w-0 flex flex-col gap-1 text-left focus-visible:outline-none focus-visible:ring-2 rounded-sm active:scale-[0.98]',
+                    palette.ringClass,
+                  ].join(' ')}
+                >
+                  <span
+                    className={[
+                      'block h-2.5 w-full rounded-[2px] border',
+                      isActive
+                        ? 'bg-[#111317] border-[#111317]'
+                        : isDone
+                          ? 'bg-[#047857] border-[#047857]'
+                          : 'bg-[#EAE4D7] border-[#111317]/20 group-hover:border-[#111317]/45',
+                    ].join(' ')}
+                  />
+                  <span
+                    className={[
+                      'text-xs font-mono truncate leading-tight',
+                      isActive ? 'font-bold text-[#111317]' : 'text-[#4B5260] group-hover:text-[#111317]',
+                    ].join(' ')}
+                  >
+                    {String(idx + 1).padStart(2, '0')} {unit.title}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </header>
+
       {/* Mobile collapsible syllabus header */}
       <div className="lg:hidden mb-4 bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg px-4 py-3 flex items-center justify-between gap-3">
         <button

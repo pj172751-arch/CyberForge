@@ -373,7 +373,7 @@ class ChallengeSourceResponse(BaseModel):
     mystery_classified: bool = False
     solved_tiers: list[str] = []
     verified: bool = False
-    request_mode: Literal["form_param", "rest_json", "graphql"] = "form_param"
+    request_mode: Literal["form_param", "rest_json", "graphql", "ai_prompt", "mcp_json"] = "form_param"
     starter_request: Optional[dict] = None
     tier_labels: Optional[dict[str, str]] = None
 
@@ -394,6 +394,7 @@ class RangesHealthResponse(BaseModel):
 
     dvwa: DvwaHealthResponse
     modern: DvwaHealthResponse
+    ai: Optional[DvwaHealthResponse] = None
     overall_status: Literal["ok", "degraded"]
 
 
@@ -516,7 +517,7 @@ class AttemptResponse(BaseModel):
     timestamp: datetime.datetime
     score_earned: int
     target_security_level: str = "low"
-    verification_mode: Optional[Literal["dvwa_live", "modern_live", "simulated_workflow", "heuristic_fallback"]] = None
+    verification_mode: Optional[Literal["dvwa_live", "modern_live", "ai_live", "simulated_workflow", "heuristic_fallback"]] = None
     dvwa_http_status: Optional[int] = None
     dvwa_security_level: Optional[str] = None
     evidence: Optional[str] = None
@@ -554,7 +555,7 @@ class DefenseResponse(BaseModel):
     verified: bool
     timestamp: datetime.datetime
     score_earned: int
-    verification_mode: Optional[Literal["dvwa_live", "modern_live", "simulated_workflow", "heuristic_fallback"]] = None
+    verification_mode: Optional[Literal["dvwa_live", "modern_live", "ai_live", "simulated_workflow", "heuristic_fallback"]] = None
     dvwa_http_status: Optional[int] = None
     dvwa_security_level: Optional[str] = None
     evidence: Optional[str] = None
@@ -639,7 +640,7 @@ class ProbeResponse(BaseModel):
     challenge_id: int
     target_security_level: str
     dvwa_http_status: Optional[int] = None
-    verification_mode: Literal["dvwa_live", "modern_live", "simulated_workflow", "heuristic_fallback"] = "dvwa_live"
+    verification_mode: Literal["dvwa_live", "modern_live", "ai_live", "simulated_workflow", "heuristic_fallback"] = "dvwa_live"
     evidence: str
     wire_trace: Optional[dict] = None
     diagnostic: Optional[dict] = None

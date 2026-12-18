@@ -64,6 +64,7 @@ from ..services import (
     scope_challenges_for_actor,
 )
 from ..targets import resolve_target_adapter
+from ..targets.ai_range import sanitize_ai_trace_for_mystery, sanitize_mystery_evidence
 from ..tutor_engine import (
     compute_decay_status,
     compute_mastery_profile,
@@ -682,11 +683,44 @@ def locate_challenge_sink(
     )
 
 
+def _maybe_redact_mystery_result(
+    db: Session,
+    current_user: AuthenticatedUser,
+    challenge_id: int,
+    wire_trace: Optional[dict],
+    evidence: str,
+    http_status: Optional[int],
+    matched: bool,
+    mystery: bool,
+) -> tuple[Optional[dict], str, bool]:
+    if not mystery:
+        return wire_trace, evidence, False
+    if has_mystery_classified(current_user.role, current_user.id, challenge_id):
+        return wire_trace, evidence, False
+    if current_user.role == "attacker":
+        solved_before = (
+            db.query(Attempt.attempt_id)
+            .filter(
+                Attempt.attacker_id == current_user.id,
+                Attempt.challenge_id == challenge_id,
+                Attempt.status == "success",
+            )
+            .first()
+            is not None
+        )
+        if solved_before:
+            return wire_trace, evidence, False
+    redacted_trace = sanitize_ai_trace_for_mystery(wire_trace)
+    redacted_evidence = sanitize_mystery_evidence(evidence, http_status=http_status, matched=matched)
+    return redacted_trace, redacted_evidence, True
+
+
 @router.post("/api/challenges/{challenge_id}/probe", response_model=ProbeResponse, tags=["Attacker"])
 def probe_challenge(
     challenge_id: int,
     probe_in: ProbeRequest,
     request: Request,
+    mystery: bool = Query(default=False),
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -725,20 +759,30 @@ def probe_challenge(
         )
 
     mark_challenge_probed(current_user.role, current_user.id, challenge_id)
-    diagnostic = diagnose_attempt(
-        module_key,
-        req_level,
-        probe_in.payload_used,
+    wire_trace, evidence, mystery_active = _maybe_redact_mystery_result(
+        db,
+        current_user,
+        challenge_id,
         dvwa_res.wire_trace,
         dvwa_res.evidence,
+        dvwa_res.http_status,
+        dvwa_res.matched,
+        mystery,
+    )
+    diagnostic = diagnose_attempt(
+        None if mystery_active else module_key,
+        req_level,
+        probe_in.payload_used,
+        wire_trace,
+        evidence,
     )
     return ProbeResponse(
         challenge_id=challenge_id,
         target_security_level=req_level,
         dvwa_http_status=dvwa_res.http_status,
         verification_mode=dvwa_res.verification_mode,
-        evidence=dvwa_res.evidence,
-        wire_trace=dvwa_res.wire_trace,
+        evidence=evidence,
+        wire_trace=wire_trace,
         diagnostic=diagnostic,
     )
 
@@ -824,6 +868,7 @@ def list_attempts(
 def submit_attempt(
     attempt_in: AttemptCreate,
     request: Request,
+    mystery: bool = Query(default=False),
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -860,13 +905,22 @@ def submit_attempt(
         dvwa_result = _run_attack(adapter, challenge, attempt_in.payload_used, req_level, overrides)
 
     wire_trace = None
+    mystery_active = False
     if dvwa_result is not None:
         is_success = dvwa_result.matched
         verification_mode = dvwa_result.verification_mode
         dvwa_http_status = dvwa_result.http_status
         dvwa_security_level = dvwa_result.security_level
-        evidence = dvwa_result.evidence
-        wire_trace = dvwa_result.wire_trace
+        wire_trace, evidence, mystery_active = _maybe_redact_mystery_result(
+            db,
+            current_user,
+            challenge.challenge_id,
+            dvwa_result.wire_trace,
+            dvwa_result.evidence,
+            dvwa_result.http_status,
+            dvwa_result.matched,
+            mystery,
+        )
     elif module_key is not None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -884,7 +938,13 @@ def submit_attempt(
 
     diagnostic = None
     if not is_success:
-        diagnostic = diagnose_attempt(module_key, req_level, attempt_in.payload_used, wire_trace, evidence)
+        diagnostic = diagnose_attempt(
+            None if mystery_active else module_key,
+            req_level,
+            attempt_in.payload_used,
+            wire_trace,
+            evidence,
+        )
 
     attempt_status = "success" if is_success else "failed"
 

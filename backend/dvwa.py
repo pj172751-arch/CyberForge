@@ -6,7 +6,6 @@ import re
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
 from functools import lru_cache
 from typing import Dict, Iterator, List, Optional, Tuple
 from urllib.parse import parse_qs, urljoin, urlparse
@@ -14,44 +13,34 @@ from urllib.parse import parse_qs, urljoin, urlparse
 import httpx
 from fastapi import HTTPException
 
+from .targets.http_utils import (
+    MAX_RESPONSE_BYTES,
+    SingleflightHealthCache,
+    TargetCheckResult,
+    safe_resp_bytes_text,
+    validate_no_crlf,
+)
 from .targets.slot_limiter import _USER_RANGE_SEMS, acquire_range_slot
 
 DVWA_BASE_URL = os.getenv("DVWA_BASE_URL", "http://127.0.0.1:8081").rstrip("/")
 DVWA_USERNAME = os.getenv("DVWA_USERNAME", "admin")
 DVWA_PASSWORD = os.getenv("DVWA_PASSWORD", "password")
 DVWA_TIMEOUT = float(os.getenv("DVWA_TIMEOUT", "6.0"))
-MAX_DVWA_RESPONSE_BYTES = 262_144
+MAX_DVWA_RESPONSE_BYTES = MAX_RESPONSE_BYTES
 
 _USER_DVWA_SEMS = _USER_RANGE_SEMS
 _XSS_S_LOCK = threading.Lock()
 
 _HEALTH_CACHE_TTL = 8.0
-_HEALTH_CACHE_LOCK = threading.Lock()
-_HEALTH_FETCH_LOCK = threading.Lock()
-_HEALTH_CACHE: Optional[Tuple[float, Dict[str, object]]] = None
+_HEALTH_CACHE = SingleflightHealthCache(ttl=_HEALTH_CACHE_TTL)
 
 acquire_dvwa_slot = acquire_range_slot
-
-
-def _validate_no_crlf(value: str, field_name: str = "payload") -> str:
-    """Reject CR/LF/NUL characters in user-controlled values sent to DVWA."""
-    if not isinstance(value, str):
-        raise ValueError(f"{field_name} must be a string")
-    if "\r" in value or "\n" in value or "\x00" in value:
-        raise ValueError(f"Invalid control characters (CR/LF/NUL) in {field_name}")
-    return value
+_validate_no_crlf = validate_no_crlf
 
 
 def _safe_resp_text(resp: httpx.Response) -> str:
     """Return response text bounded to MAX_DVWA_RESPONSE_BYTES to avoid memory bloat."""
-    content = getattr(resp, "content", None)
-    if isinstance(content, (bytes, bytearray)) and len(content) > MAX_DVWA_RESPONSE_BYTES:
-        encoding = getattr(resp, "encoding", None) or "utf-8"
-        return bytes(content[:MAX_DVWA_RESPONSE_BYTES]).decode(encoding, errors="replace")
-    text = getattr(resp, "text", "") or ""
-    if len(text.encode("utf-8", errors="replace")) > MAX_DVWA_RESPONSE_BYTES:
-        return text[:MAX_DVWA_RESPONSE_BYTES]
-    return text
+    return safe_resp_bytes_text(resp, MAX_DVWA_RESPONSE_BYTES)[0]
 
 
 def _follow_safe_internal_redirect(
@@ -119,14 +108,7 @@ _GUESTBOOK_RE = re.compile(
 )
 
 
-@dataclass
-class DvwaCheckResult:
-    matched: bool
-    verification_mode: str
-    http_status: Optional[int]
-    security_level: str
-    evidence: str
-    wire_trace: Optional[dict] = None
+DvwaCheckResult = TargetCheckResult
 
 
 def _mask_cookie_header(raw_cookie: str) -> str:
@@ -313,9 +295,7 @@ def _create_dvwa_session(
 
 def clear_dvwa_health_cache() -> None:
     """Clear cached DVWA health response (for tests)."""
-    global _HEALTH_CACHE
-    with _HEALTH_CACHE_LOCK:
-        _HEALTH_CACHE = None
+    _HEALTH_CACHE.clear()
 
 
 def _probe_dvwa_health_live(base_url: str, timeout: float) -> Dict[str, object]:
@@ -364,32 +344,10 @@ def _probe_dvwa_health_live(base_url: str, timeout: float) -> Dict[str, object]:
 
 def check_dvwa_health(force: bool = False) -> Dict[str, object]:
     """Probe DVWA reachability with a singleflight 8s TTL cache (bypassed only by admin ?force=1)."""
-    global _HEALTH_CACHE
-    now = time.monotonic()
-    if not force:
-        with _HEALTH_CACHE_LOCK:
-            if _HEALTH_CACHE is not None:
-                cached_at, cached_payload = _HEALTH_CACHE
-                age = now - cached_at
-                if age < _HEALTH_CACHE_TTL:
-                    return {**cached_payload, "cached": True, "cache_age_seconds": max(0, int(age))}
-
-    with _HEALTH_FETCH_LOCK:
-        now = time.monotonic()
-        if not force:
-            with _HEALTH_CACHE_LOCK:
-                if _HEALTH_CACHE is not None:
-                    cached_at, cached_payload = _HEALTH_CACHE
-                    age = now - cached_at
-                    if age < _HEALTH_CACHE_TTL:
-                        return {**cached_payload, "cached": True, "cache_age_seconds": max(0, int(age))}
-
-        base_url = _get_base_url()
-        timeout = min(_get_timeout(), 3.0)
-        fresh = _probe_dvwa_health_live(base_url, timeout)
-        with _HEALTH_CACHE_LOCK:
-            _HEALTH_CACHE = (time.monotonic(), fresh)
-        return {**fresh, "cached": False, "cache_age_seconds": 0}
+    return _HEALTH_CACHE.get_or_fetch(
+        lambda: _probe_dvwa_health_live(_get_base_url(), min(_get_timeout(), 3.0)),
+        force=force,
+    )
 
 
 @lru_cache(maxsize=64)

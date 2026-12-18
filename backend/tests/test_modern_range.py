@@ -35,11 +35,31 @@ from backend.tests.helpers import (
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 MODERN_RANGE_DIR = REPO_ROOT / "targets" / "modern_range"
-if str(MODERN_RANGE_DIR) not in sys.path:
-    sys.path.insert(0, str(MODERN_RANGE_DIR))
+_RANGE_MOD_PREFIXES = ("app", "fixtures", "pipeline", "handlers")
 
-import app as modern_range_app  # noqa: E402
-import fixtures as modern_fixtures  # noqa: E402
+
+def _load_modern_range_modules():
+    saved_path = list(sys.path)
+    saved_mods = {
+        k: sys.modules.pop(k)
+        for k in list(sys.modules)
+        if k in _RANGE_MOD_PREFIXES or k.startswith("handlers.")
+    }
+    try:
+        sys.path.insert(0, str(MODERN_RANGE_DIR))
+        import app as loaded_app  # noqa: PLC0415
+        import fixtures as loaded_fixtures  # noqa: PLC0415
+
+        return loaded_app, loaded_fixtures
+    finally:
+        for k in list(sys.modules):
+            if k in _RANGE_MOD_PREFIXES or k.startswith("handlers."):
+                sys.modules.pop(k, None)
+        sys.modules.update(saved_mods)
+        sys.path[:] = saved_path
+
+
+modern_range_app, modern_fixtures = _load_modern_range_modules()
 
 
 class _CapturingModernClient:
@@ -176,19 +196,19 @@ class ModernRangeAdapterTestCase(unittest.TestCase):
             modern_mod._resolve_handler_path("../../etc", "low")
 
     def test_seed_idempotency_adds_five_modern_challenges(self):
-        self.assertEqual(self.all_challenges_count, 19)
+        self.assertEqual(self.all_challenges_count, 24)
         self.assertEqual(set(self.modern_challenges.keys()), set(modern_mod.VALID_MODERN_MODULES))
 
-        # Simulate pre-M3A Postgres database with only the 14 DVWA challenges
+        # Simulate database missing the 5 Modern challenges (14 DVWA + 5 AI = 19 remain)
         with self.TestingSessionLocal() as db:
             db.query(Challenge).filter(Challenge.dvwa_page_ref.like("modern/%")).delete(synchronize_session=False)
             db.commit()
-            self.assertEqual(db.query(Challenge).count(), 14)
+            self.assertEqual(db.query(Challenge).count(), 19)
 
         seed_mod.align_legacy_challenge_refs()
         seed_mod.align_legacy_challenge_refs()
         with self.TestingSessionLocal() as db:
-            self.assertEqual(db.query(Challenge).count(), 19)
+            self.assertEqual(db.query(Challenge).count(), 24)
 
     def test_fail_closed_503_when_modern_range_offline(self):
         att_client, att_login = self._login("att_m3a", "public", client_ip="10.90.0.2")

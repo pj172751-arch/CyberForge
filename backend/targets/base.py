@@ -1,6 +1,7 @@
 from typing import Dict, List, Optional
 
 from .. import dvwa as _dvwa
+from .ai_range import AiRangeAdapter
 from .modern import ModernRangeAdapter
 from .slot_limiter import _GLOBAL_RANGE_SEM, _USER_RANGE_SEMS, acquire_range_slot
 from .types import TargetAdapter, TargetCapabilities
@@ -61,6 +62,7 @@ class DvwaAdapter:
 ADAPTERS: Dict[str, TargetAdapter] = {
     "dvwa": DvwaAdapter(),
     "modern": ModernRangeAdapter(),
+    "ai": AiRangeAdapter(),
 }
 
 
@@ -69,11 +71,14 @@ def resolve_target_adapter(target_ref: Optional[str]) -> TargetAdapter:
     clean = (target_ref or "").strip().lower()
     if clean.startswith("modern/") and "modern" in ADAPTERS:
         return ADAPTERS["modern"]
+    if clean.startswith("ai/") and "ai" in ADAPTERS:
+        return ADAPTERS["ai"]
     return ADAPTERS["dvwa"]
 
 
 __all__ = [
     "ADAPTERS",
+    "AiRangeAdapter",
     "DvwaAdapter",
     "ModernRangeAdapter",
     "TargetAdapter",

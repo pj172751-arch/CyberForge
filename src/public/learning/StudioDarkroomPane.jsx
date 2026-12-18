@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Code, Globe, Lightning } from '@phosphor-icons/react';
 import { SkeletonHandoff, TabPillGlide } from '../../components/ui/microSpells';
 import {
@@ -6,6 +6,7 @@ import {
   LiveSinkVisualizer,
   SinkCodeViewer,
 } from '../../components/console/LabVisualizer';
+import GlassBoxTraceView from './GlassBoxTraceView';
 
 const SOURCE_TIERS = [
   { id: 'low', label: 'Low' },
@@ -38,6 +39,8 @@ export default function StudioDarkroomPane({
   codeFontSize = 13,
   codeLineWrap = false,
   wireTrace = null,
+  legitimateCheck = null,
+  replayMatrix = null,
   sinkVisualizerProps = {},
   sourceTitle = '',
   emptySourceMessage = '',
@@ -45,10 +48,31 @@ export default function StudioDarkroomPane({
   lineMissText = '',
 }) {
   const isDefender = role === 'defender';
+  const isMysteryBlind = Boolean(targetMeta?.isMysteryBlind);
+  const hasAiTrace = Boolean(wireTrace?.ai_trace);
+  const showAiXrayTab = !isMysteryBlind && (Boolean(targetMeta?.isAi) || hasAiTrace);
+  const renderAiXray = hasAiTrace || (!isMysteryBlind && Boolean(targetMeta?.isAi));
+  const lastAiTraceRef = useRef(null);
+
+  useEffect(() => {
+    const trace = wireTrace?.ai_trace || null;
+    if (trace && trace !== lastAiTraceRef.current) {
+      lastAiTraceRef.current = trace;
+      onRightSubTabChange?.('sink');
+    } else if (!trace) {
+      lastAiTraceRef.current = null;
+    }
+  }, [wireTrace?.ai_trace, onRightSubTabChange]);
+
   const tabItems = [
     { id: 'source', label: targetMeta.tabLabel, icon: Code },
     { id: 'wire', label: 'Live HTTP Wire', icon: Globe },
-    { id: 'sink', label: 'Sink Dataflow', icon: Lightning },
+    {
+      id: 'sink',
+      label: showAiXrayTab ? 'AI X-Ray' : 'Sink Dataflow',
+      icon: Lightning,
+      badge: hasAiTrace && rightSubTab !== 'sink' ? '•' : undefined,
+    },
   ];
   const allowLineAudit = isDefender ? sourceTier === 'low' : true;
   const showLineFeedback =
@@ -56,6 +80,15 @@ export default function StudioDarkroomPane({
   const lineConfirmed = Boolean(
     challengeSource?.sink_located || locateFeedback?.correct || locateFeedback?.sink_located
   );
+
+  const resolvedLegitimateCheck =
+    legitimateCheck ||
+    (Array.isArray(replayMatrix)
+      ? (() => {
+          const leg = replayMatrix.find((v) => v?.id === 'legitimate_check');
+          return leg ? { passed: !leg.exploited } : null;
+        })()
+      : null);
 
   return (
     <section className="flex-1 min-w-0 max-w-full cf-darkroom rounded-lg bg-[#0E1014] text-[#ECEFF4] border border-[#111317] flex flex-col lg:min-h-0 overflow-hidden">
@@ -187,11 +220,20 @@ export default function StudioDarkroomPane({
 
         {rightSubTab === 'wire' && <HttpWireInspector wireTrace={wireTrace} role={role} />}
 
-        {rightSubTab === 'sink' && (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
-            <LiveSinkVisualizer {...sinkVisualizerProps} />
-          </div>
-        )}
+        {rightSubTab === 'sink' &&
+          (renderAiXray ? (
+            <GlassBoxTraceView
+              wireTrace={wireTrace}
+              role={role}
+              targetStage={targetStage || 'low'}
+              isBlindMystery={isMysteryBlind}
+              legitimateCheck={resolvedLegitimateCheck}
+            />
+          ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+              <LiveSinkVisualizer {...sinkVisualizerProps} />
+            </div>
+          ))}
       </div>
     </section>
   );

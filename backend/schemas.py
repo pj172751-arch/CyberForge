@@ -730,7 +730,52 @@ class ActivityItemResponse(BaseModel):
     timestamp: datetime.datetime
 
 
-# --- Platform Stats (Admin) ---
+# --- Platform Stats & Governance Dossier (Admin) ---
+class DossierTraineeSummary(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: int
+    username: str
+    email: str
+    score: int = 0
+    activity_count: int = 0
+
+
+class DossierChallengeSummary(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    challenge_id: int
+    title: str
+    vulnerability_type: str
+    difficulty: str
+    target_engine: Literal["dvwa", "modern", "ai"] = "dvwa"
+
+
+class DossierAuditItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    alert_id: int
+    alert_type: str
+    message: str
+    timestamp: datetime.datetime
+
+
+class ModeratorDossierResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    moderator: ModeratorResponse
+    assigned_attackers_count: int = 0
+    assigned_defenders_count: int = 0
+    unassigned_attackers_count: int = 0
+    unassigned_defenders_count: int = 0
+    assigned_attackers: list[DossierTraineeSummary] = Field(default_factory=list)
+    assigned_defenders: list[DossierTraineeSummary] = Field(default_factory=list)
+    unassigned_attackers: list[DossierTraineeSummary] = Field(default_factory=list)
+    unassigned_defenders: list[DossierTraineeSummary] = Field(default_factory=list)
+    authored_challenges: list[DossierChallengeSummary] = Field(default_factory=list)
+    recent_governance_actions: list[DossierAuditItem] = Field(default_factory=list)
+
+
 class PlatformStatsResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -742,3 +787,6 @@ class PlatformStatsResponse(BaseModel):
     total_attempts: int
     total_defenses: int
     total_alerts: int
+    unassigned_trainees_count: int = 0
+    governance_audits_count: int = 0
+    recon_blocked_count: int = 0

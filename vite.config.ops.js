@@ -127,6 +127,11 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist/ops',
       emptyOutDir: true,
+      modulePreload: {
+        resolveDependencies(_filename, deps) {
+          return deps.filter((dep) => !dep.includes('charts-vendor') && !dep.includes('ops-charts'));
+        },
+      },
       rolldownOptions: {
         input: resolve(__dirname, 'ops.html'),
         output: {
@@ -136,6 +141,16 @@ export default defineConfig(({ mode }) => {
                 name: 'react-vendor',
                 test: /node_modules[\\/](react|react-dom|scheduler|react-router)/,
                 priority: 30,
+              },
+              {
+                name: 'charts-vendor',
+                test: /node_modules[\\/](recharts|d3-|victory-vendor|decimal\.js-light|@reduxjs|redux|es-toolkit|lodash)/,
+                priority: 25,
+              },
+              {
+                name: 'ops-charts',
+                test: /src[\\/]ops[\\/]components[\\/]OpsCharts/,
+                priority: 20,
               },
               {
                 name: 'icons-vendor',

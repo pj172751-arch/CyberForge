@@ -124,6 +124,7 @@ ALLOWED_ROUTES_BY_ROLE: Dict[str, Tuple[str, ...]] = {
     ),
     "moderator": (
         "/moderator/overview",
+        "/moderator/readiness",
         "/moderator/challenges",
         "/moderator/attackers",
         "/moderator/defenders",
@@ -134,6 +135,7 @@ ALLOWED_ROUTES_BY_ROLE: Dict[str, Tuple[str, ...]] = {
     "admin": (
         "/admin/overview",
         "/admin/moderators",
+        "/admin/audit",
         "/admin/infrastructure",
         "/admin/profile",
         "/admin/settings",
@@ -243,6 +245,11 @@ def authorize(
                 )
 
 
+def utc_now_naive() -> datetime.datetime:
+    """Return a timezone-naive UTC timestamp compatible with existing SQLAlchemy DateTime columns."""
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
 def record_governance_audit(
     db: Session,
     action: str,
@@ -256,7 +263,7 @@ def record_governance_audit(
         challenge_id=challenge_id,
         alert_type="GOVERNANCE_AUDIT",
         message=f"[{action}] {actor.role}:{actor.username} (#{actor.id}) — {message}",
-        timestamp=datetime.datetime.utcnow(),
+        timestamp=utc_now_naive(),
     )
     db.add(audit_alert)
     if commit:

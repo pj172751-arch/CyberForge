@@ -14,6 +14,14 @@ const FORBIDDEN_PUBLIC_TOKENS = [
   '/api/reports/export',
   'ModeratorConsole',
   'AdminConsole',
+  'AdminWorkspace',
+  'ModeratorWorkspace',
+  'OpsSidebarShell',
+  'OpsLoginView',
+  'OpsAccountPanel',
+  'OpsCharts',
+  'HairlineDitherVeil',
+  'recharts',
   'OpsApp',
   'hidd3n_valu3',
   'DEFENSE_REPLAY_BATTERY',
@@ -159,7 +167,7 @@ function checkStaticPlaneImports() {
       }
     }
   }
-  const forbiddenImportRe = /(?:from\s+['"]|import\s*\(\s*['"])([^'"]*(?:opsApi|opsRoutes|\/ops\/|ModeratorConsole|AdminConsole)[^'"]*)['"]/g;
+  const forbiddenImportRe = /(?:from\s+['"]|import\s*\(\s*['"])([^'"]*(?:opsApi|opsRoutes|\/ops\/|ModeratorConsole|AdminConsole|AdminWorkspace|ModeratorWorkspace|OpsSidebarShell|OpsLoginView|OpsAccountPanel|OpsCharts|HairlineDitherVeil|recharts)[^'"]*)['"]/g;
   for (const filePath of publicTargets) {
     if (!fs.existsSync(filePath)) continue;
     const text = fs.readFileSync(filePath, 'utf8');

@@ -7,6 +7,7 @@ function normalizePath(pathname) {
 
 const MODERATOR_TABS = new Set([
   'overview',
+  'readiness',
   'challenges',
   'attackers',
   'defenders',
@@ -18,6 +19,7 @@ const MODERATOR_TABS = new Set([
 const ADMIN_TABS = new Set([
   'overview',
   'moderators',
+  'audit',
   'infrastructure',
   'profile',
   'settings',
@@ -145,18 +147,22 @@ export function getOpsDocumentTitle(pathname, role) {
   switch (info.tab) {
     case 'overview':
       return `${prefix} Overview — CyberForge Ops`;
+    case 'readiness':
+      return 'Skill Gaps & Readiness — CyberForge Ops';
     case 'challenges':
-      return 'Challenges — CyberForge Ops';
+      return 'Lab Studio — CyberForge Ops';
     case 'attackers':
-      return 'Attackers — CyberForge Ops';
+      return 'Red Team Roster — CyberForge Ops';
     case 'defenders':
-      return 'Defenders — CyberForge Ops';
+      return 'Blue Team Roster — CyberForge Ops';
     case 'activity':
-      return 'Activity Log — CyberForge Ops';
+      return 'Live Feed & Reports — CyberForge Ops';
     case 'moderators':
-      return 'Moderators — CyberForge Ops';
+      return 'Staff & Instructors — CyberForge Ops';
+    case 'audit':
+      return 'Security Audit Log — CyberForge Ops';
     case 'infrastructure':
-      return 'Infrastructure — CyberForge Ops';
+      return 'Servers & Data Health — CyberForge Ops';
     case 'profile':
       return 'Operator Profile — CyberForge Ops';
     case 'settings':

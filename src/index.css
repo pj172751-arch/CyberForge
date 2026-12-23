@@ -45,6 +45,64 @@ code, pre, kbd, .font-mono {
   letter-spacing: -0.015em;
 }
 
+/* Scoped Ops Governance Plane Typography (:8443 only — :8080 stays untouched) */
+.ops-plane,
+.ops-plane .font-sans {
+  font-family: 'Geist', system-ui, -apple-system, sans-serif;
+}
+
+.ops-plane code,
+.ops-plane pre,
+.ops-plane kbd,
+.ops-plane .font-mono {
+  font-family: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-plane .font-editorial {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+/* Hairline UI subtle engraved privacy shield pattern */
+.cf-dither-veil {
+  background-color: #EAE4D7;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(17, 19, 23, 0.08),
+    rgba(17, 19, 23, 0.08) 1px,
+    transparent 1px,
+    transparent 5px
+  );
+}
+
+/* Hairline UI architectural corner registration ticks */
+.cf-hairline-ticks {
+  position: relative;
+}
+.cf-hairline-ticks::before,
+.cf-hairline-ticks::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  pointer-events: none;
+  border-color: rgba(17, 19, 23, 0.28);
+}
+.cf-hairline-ticks::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1px solid rgba(17, 19, 23, 0.34);
+  border-left: 1px solid rgba(17, 19, 23, 0.34);
+}
+.cf-hairline-ticks::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 1px solid rgba(17, 19, 23, 0.34);
+  border-right: 1px solid rgba(17, 19, 23, 0.34);
+}
+
 .cf-kinetic-char {
   display: inline-block;
   will-change: transform, opacity;
@@ -332,12 +390,17 @@ input:-webkit-autofill:active {
 
 /* Hide native select dropdown arrows cleanly when paired with custom icon */
 select {
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  appearance: none;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: none !important;
+}
+select::picker-icon {
+  display: none !important;
+  content: none !important;
 }
 select::-ms-expand {
-  display: none;
+  display: none !important;
 }
 
 /* Custom thin archival scrollbars */
@@ -373,4 +436,21 @@ select::-ms-expand {
 }
 .cf-no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Tactile press curve & crisp editorial deceleration (`oil-motion-effect`) */
+.cf-tactile-press {
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cf-tactile-press:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-tactile-press {
+    transition: opacity 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+  }
+  .cf-tactile-press:active {
+    transform: none;
+  }
 }

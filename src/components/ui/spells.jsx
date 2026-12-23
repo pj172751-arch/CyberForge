@@ -70,71 +70,6 @@ export function SpotlightSurface({
   );
 }
 
-function checkReducedMotion() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-export function AnimatedTicker({
-  value = 0,
-  duration = 550,
-  suffix = '',
-  className = '',
-}) {
-  const numericTarget = Number.isFinite(Number(value)) ? Number(value) : 0;
-  const reducedMotion = checkReducedMotion();
-  const [displayValue, setDisplayValue] = useState(numericTarget);
-  const currentRef = useRef(numericTarget);
-
-  useEffect(() => {
-    if (reducedMotion || duration <= 0) {
-      currentRef.current = numericTarget;
-      return undefined;
-    }
-
-    const startValue = currentRef.current;
-    if (startValue === numericTarget) return undefined;
-
-    let rafId = 0;
-    let startTime = null;
-    const isInteger = Number.isInteger(numericTarget) && Number.isInteger(startValue);
-
-    function step(timestamp) {
-      if (startTime === null) startTime = timestamp;
-      const elapsed = timestamp - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const next = startValue + (numericTarget - startValue) * eased;
-      const formatted = isInteger ? Math.round(next) : Number(next.toFixed(1));
-      currentRef.current = formatted;
-      setDisplayValue(formatted);
-      if (progress < 1) {
-        rafId = window.requestAnimationFrame(step);
-      } else {
-        currentRef.current = numericTarget;
-        setDisplayValue(numericTarget);
-      }
-    }
-
-    rafId = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [numericTarget, duration, reducedMotion]);
-
-  const shown = reducedMotion || duration <= 0 ? numericTarget : displayValue;
-  const formattedText = Number.isInteger(shown)
-    ? shown.toLocaleString()
-    : shown.toLocaleString(undefined, { maximumFractionDigits: 1 });
-
-  return (
-    <span className={['font-mono tabular-nums', className].filter(Boolean).join(' ')}>
-      {formattedText}
-      {suffix}
-    </span>
-  );
-}
-
 export function SlideOverInspector({
   open,
   onClose,
@@ -144,16 +79,33 @@ export function SlideOverInspector({
   footer,
   children,
 }) {
+  const triggerRef = useRef(null);
+  const closeBtnRef = useRef(null);
+
   useEffect(() => {
-    if (!open) return undefined;
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose?.();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    if (open) {
+      triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const frame = window.requestAnimationFrame(() => {
+        closeBtnRef.current?.focus?.();
+      });
+      const handleKeyDown = (event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          onClose?.();
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+      return () => {
+        window.cancelAnimationFrame(frame);
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    }
+    const prev = triggerRef.current;
+    if (prev && prev.isConnected) {
+      triggerRef.current = null;
+      prev.focus?.();
+    }
+    return undefined;
   }, [open, onClose]);
 
   if (!open) return null;
@@ -189,6 +141,7 @@ export function SlideOverInspector({
             )}
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={() => onClose?.()}
             aria-label="Close inspector"

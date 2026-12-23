@@ -112,7 +112,7 @@ class PedagogyEngineTestCase(unittest.TestCase):
             sec._refresh_families.clear()
 
         with self.TestingSessionLocal() as db:
-            now = datetime.datetime.utcnow()
+            now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
             pw = hash_password("CyberForge#2026!")
             self.admin = Admin(username="admin_ped", email="admin_ped@cyberforge.dev", password=pw, created_at=now)
             db.add(self.admin)

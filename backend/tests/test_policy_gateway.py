@@ -1114,6 +1114,125 @@ class PolicyGatewayTestCase(unittest.TestCase):
         self.assertTrue(all(c["role_scope"] == "defender" and not c["exam_passed"] for c in def_row["courses"]))
         clear_pedagogy_state()
 
+    def test_ops_v2_dossier_readiness_audit_and_double_join_rebac(self):
+        import warnings
+        import datetime
+
+        self.assertIn("/admin/audit", policy_mod.ALLOWED_ROUTES_BY_ROLE["admin"])
+        self.assertIn("/moderator/readiness", policy_mod.ALLOWED_ROUTES_BY_ROLE["moderator"])
+        self.assertNotIn("/admin/audit", policy_mod.ALLOWED_ROUTES_BY_ROLE["moderator"])
+        self.assertNotIn("/moderator/readiness", policy_mod.ALLOWED_ROUTES_BY_ROLE["admin"])
+
+        admin_client, admin_login = self._login("root_admin", "ops", "10.65.0.1")
+        mod_a_client, _ = self._login("mod_alpha", "ops", "10.65.0.2")
+        att_client, _ = self._login("att_alpha", "public", "10.65.0.3")
+
+        ops_hdr = {
+            **self._plane_headers("ops"),
+            "Origin": "http://127.0.0.1:8443",
+            "Sec-Fetch-Site": "same-origin",
+            "X-CyberForge-CSRF": admin_login["csrf_token"],
+        }
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", DeprecationWarning)
+            created = admin_client.post(
+                "/api/moderators",
+                json={
+                    "username": "mod_gamma",
+                    "email": "mod_gamma@cyberforge.dev",
+                    "password": "X9!ForgeValid#2026",
+                },
+                headers=ops_hdr,
+            )
+            self.assertEqual(created.status_code, 201)
+            new_mod_id = created.json()["moderator_id"]
+
+            updated = admin_client.put(
+                f"/api/moderators/{new_mod_id}",
+                json={"username": "mod_gamma_v2"},
+                headers=ops_hdr,
+            )
+            self.assertEqual(updated.status_code, 200)
+
+            reassigned = admin_client.put(
+                f"/api/attackers/{self.att_unassigned.attacker_id}",
+                json={"moderator_id": new_mod_id},
+                headers=ops_hdr,
+            )
+            self.assertEqual(reassigned.status_code, 200)
+
+        utcnow_warns = [w for w in caught if "utcnow" in str(w.message)]
+        self.assertEqual(utcnow_warns, [], f"Unexpected utcnow warnings: {utcnow_warns}")
+
+        dossier_res = admin_client.get(f"/api/moderators/{self.mod_a.moderator_id}/dossier", headers=ops_hdr)
+        self.assertEqual(dossier_res.status_code, 200)
+        dossier = dossier_res.json()
+        self.assertEqual(dossier["moderator"]["username"], "mod_alpha")
+        self.assertEqual(dossier["assigned_attackers_count"], 1)
+        self.assertEqual(dossier["assigned_defenders_count"], 1)
+        self.assertEqual(dossier["authored_challenges"][0]["target_engine"], "dvwa")
+
+        # Non-admin & public plane denied on dossier.
+        self.assertEqual(
+            mod_a_client.get(f"/api/moderators/{self.mod_a.moderator_id}/dossier", headers=self._plane_headers("ops")).status_code,
+            403,
+        )
+        self.assertEqual(
+            att_client.get(f"/api/moderators/{self.mod_a.moderator_id}/dossier", headers=self._plane_headers("public")).status_code,
+            403,
+        )
+
+        # Stats carry governance + unassigned counts; activity records moderator create/update & assignment.
+        stats = admin_client.get("/api/admin/stats", headers=ops_hdr).json()
+        self.assertGreaterEqual(stats["governance_audits_count"], 3)
+        self.assertGreaterEqual(stats["recon_blocked_count"], 1)
+        self.assertEqual(stats["unassigned_trainees_count"], 0)
+
+        admin_activity = admin_client.get("/api/activity", headers=ops_hdr).json()
+        gov_msgs = [item["subtitle"] for item in admin_activity if item["status"] == "GOVERNANCE_AUDIT"]
+        self.assertTrue(any("Deployed moderator" in m and "mod_gamma" in m for m in gov_msgs))
+        self.assertTrue(any("Updated moderator" in m and "mod_gamma_v2" in m for m in gov_msgs))
+        self.assertTrue(any("Assigned attacker" in m and "att_selfreg" in m for m in gov_msgs))
+
+        # Cohort readiness exposes target_engine + vulnerability_type.
+        readiness = mod_a_client.get("/api/moderator/cohort-readiness", headers=self._plane_headers("ops")).json()
+        self.assertTrue(all("target_engine" in row and "vulnerability_type" in row for row in readiness["challenges"]))
+
+        # Double-join ReBAC guard: unassigned trainee attempt on Mod B private lab must NOT leak to Mod A.
+        with self.TestingSessionLocal() as db:
+            att_free_2 = Attacker(
+                moderator_id=None,
+                username="att_unassigned_probe",
+                email="att_free_probe@cyberforge.local",
+                password=hash_password("CyberForge#2026!"),
+                created_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+            )
+            db.add(att_free_2)
+            db.flush()
+            db.add(
+                Attempt(
+                    attacker_id=att_free_2.attacker_id,
+                    challenge_id=self.ch_b.challenge_id,
+                    payload_used="[tier:low] <script>alert(9)</script>",
+                    status="success",
+                    timestamp=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+                    score_earned=50,
+                )
+            )
+            db.commit()
+            free2_id = att_free_2.attacker_id
+
+        mod_a_attempts = mod_a_client.get(
+            f"/api/attempts?attacker_id={free2_id}",
+            headers=self._plane_headers("ops"),
+        )
+        self.assertEqual(mod_a_attempts.status_code, 200)
+        self.assertFalse(
+            any(row["challenge_id"] == self.ch_b.challenge_id for row in mod_a_attempts.json()),
+            "Moderator A must not observe unassigned trainee attempts on Moderator B private challenges",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

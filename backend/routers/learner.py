@@ -27,7 +27,7 @@ from ..dvwa import (
     verify_defense as _raw_verify_defense,
 )
 from ..models import Alert, Attempt, Attacker, Challenge, Defense, Defender
-from ..policy import Action, authorize
+from ..policy import Action, authorize, utc_now_naive
 from ..schemas import (
     AlertResponse,
     AttemptCreate,
@@ -137,7 +137,7 @@ def _get_user_decay_state(
             if ts is not None:
                 last_verified_by_cid[cid] = ts
 
-    now_utc = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    now_utc = utc_now_naive()
     decay_map: dict[str, str] = {}
     decay_counts = {"fresh": 0, "fading": 0, "review_due": 0, "unattempted": 0}
     for tr in LEARNING_TRACKS:
@@ -839,7 +839,8 @@ def list_attempts(
     q = db.query(Attempt, Challenge.title).join(Challenge, Attempt.challenge_id == Challenge.challenge_id)
     if current_user.role == "moderator":
         q = q.join(Attacker, Attempt.attacker_id == Attacker.attacker_id).filter(
-            (Attacker.moderator_id == current_user.id) | (Attacker.moderator_id.is_(None))
+            (Attacker.moderator_id == current_user.id) | (Attacker.moderator_id.is_(None)),
+            (Challenge.moderator_id == current_user.id) | (Challenge.moderator_id.is_(None)),
         )
     if effective_attacker_id is not None:
         q = q.filter(Attempt.attacker_id == effective_attacker_id)
@@ -983,7 +984,7 @@ def submit_attempt(
 
     score = 0 if (not is_success or already_solved_tier) else int(round(base_points * multiplier))
 
-    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    now = utc_now_naive()
     stored_payload = encode_tier_payload(attempt_in.payload_used, req_level)
     attempt = Attempt(
         attacker_id=current_user.id,
@@ -1043,7 +1044,8 @@ def list_defenses(
     q = db.query(Defense, Challenge.title).join(Challenge, Defense.challenge_id == Challenge.challenge_id)
     if current_user.role == "moderator":
         q = q.join(Defender, Defense.defender_id == Defender.defender_id).filter(
-            (Defender.moderator_id == current_user.id) | (Defender.moderator_id.is_(None))
+            (Defender.moderator_id == current_user.id) | (Defender.moderator_id.is_(None)),
+            (Challenge.moderator_id == current_user.id) | (Challenge.moderator_id.is_(None)),
         )
     if effective_defender_id is not None:
         q = q.filter(Defense.defender_id == effective_defender_id)
@@ -1234,7 +1236,7 @@ def submit_defense(
     else:
         score = 0 if prior_any else 25
 
-    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    now = utc_now_naive()
     defense = Defense(
         defender_id=current_user.id,
         challenge_id=defense_in.challenge_id,

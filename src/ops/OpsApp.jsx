@@ -2,19 +2,20 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import {
   ArrowsClockwise,
-  CheckCircle,
   Clock,
-  Eye,
-  EyeSlash,
-  LockKey,
-  ShieldCheck,
-  WarningCircle,
   WifiSlash,
 } from '@phosphor-icons/react';
+import BrandMark from '../components/ui/BrandMark';
 import { Button } from '../components/ui/primitives';
 import { RouteFeedback } from '../components/ui/RouteFeedback';
+import OpsLoginView from './components/OpsLoginView';
 import { setUnauthorizedHandler, tryRefreshSession } from '../shared/api/client';
-import { clearUserSessionDrafts, subscribeAuthSync } from '../shared/api/sessionSync';
+import {
+  applyCalmMotionPreference,
+  clearUserSessionDrafts,
+  getUserPrefs,
+  subscribeAuthSync,
+} from '../shared/api/sessionSync';
 import {
   clearCurrentUser,
   fetchSessionUser,
@@ -27,39 +28,11 @@ import {
   sanitizeOpsNextPath,
 } from '../utils/opsRoutes';
 
-const loadAdminConsole = () => import('../components/console/AdminConsole');
-const loadModeratorConsole = () => import('../components/console/ModeratorConsole');
+const loadAdminWorkspace = () => import('./admin/AdminWorkspace');
+const loadModeratorWorkspace = () => import('./moderator/ModeratorWorkspace');
 
-const AdminConsole = lazy(loadAdminConsole);
-const ModeratorConsole = lazy(loadModeratorConsole);
-
-function CyberForgeOpsMark() {
-  return (
-    <svg
-      width="28"
-      height="28"
-      viewBox="0 0 28 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <polygon
-        points="14,2 25,8.25 25,19.75 14,26 3,19.75 3,8.25"
-        stroke="#111317"
-        strokeWidth="1.75"
-        fill="#FAF8F3"
-      />
-      <polygon
-        points="14,6 21,10 21,18 14,22 7,18 7,10"
-        stroke="#B45309"
-        strokeWidth="1.5"
-        fill="none"
-      />
-      <path d="M14 10L17.5 12V16L14 18L10.5 16V12L14 10Z" fill="#B45309" />
-    </svg>
-  );
-}
+const AdminWorkspace = lazy(loadAdminWorkspace);
+const ModeratorWorkspace = lazy(loadModeratorWorkspace);
 
 function parseExpiresAtMs(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -102,6 +75,7 @@ export default function OpsApp() {
 
   useEffect(() => {
     currentUserRef.current = currentUser;
+    applyCalmMotionPreference(Boolean(getUserPrefs(currentUser)?.calmMotion));
   }, [currentUser]);
 
   const updateAccessExpiresAt = useCallback((value) => {
@@ -394,148 +368,20 @@ export default function OpsApp() {
   const signedOutNotice = activeAuthNotice === 'signed_out';
 
   const opsLoginElement = (
-    <div className="min-h-[100dvh] w-full bg-[#F3EFE6] text-[#111317] flex flex-col justify-between p-6 sm:p-10 font-sans">
-      <header className="w-full max-w-xl mx-auto flex items-center justify-between gap-3 pb-4 border-b border-[#111317]/15">
-        <div className="inline-flex items-center gap-2.5">
-          <CyberForgeOpsMark />
-          <span className="text-sm font-bold tracking-[0.12em] uppercase text-[#111317]">
-            CyberForge
-          </span>
-        </div>
-        <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[#B45309]/10 border border-[#B45309]/35 text-xs font-mono font-semibold text-[#92400E]">
-          INTERNAL GOVERNANCE PORTAL · OPS PLANE
-        </span>
-      </header>
-
-      <main className="my-auto py-8 w-full max-w-xl mx-auto">
-        <section className="bg-[#FAF8F3] border border-[#111317]/20 rounded-lg overflow-hidden">
-          <div className="px-6 py-5 border-b border-[#111317]/15 bg-[#EAE4D7]/55 flex items-center justify-between gap-3">
-            <div className="space-y-1">
-              <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#111317]">
-                Governance Console Sign In
-              </h1>
-              <p className="text-[14px] text-[#4B5260]">
-                Restricted to provisioned Administrators and Range Moderators.
-              </p>
-            </div>
-            <div className="w-10 h-10 rounded-md bg-[#B45309]/10 border border-[#B45309]/35 flex items-center justify-center text-[#B45309] shrink-0">
-              <LockKey className="w-5 h-5" weight="bold" />
-            </div>
-          </div>
-
-          <div className="p-6 space-y-4">
-            {signedOutNotice && !authError && (
-              <div
-                role="status"
-                className="p-3 rounded-md bg-[#047857]/10 border border-[#047857]/35 text-[#047857] text-sm font-medium flex items-start gap-2.5"
-              >
-                <CheckCircle className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" weight="bold" />
-                <span>Signed out cleanly — session cookies cleared.</span>
-              </div>
-            )}
-
-            {sessionExpiredNotice && !authError && (
-              <div
-                role="status"
-                className="p-3 rounded-md bg-[#B45309]/10 border border-[#B45309]/35 text-[#92400E] text-sm font-medium flex items-start gap-2.5"
-              >
-                <Clock className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" weight="bold" />
-                <span>Your governance session expired. Re-authenticate to continue.</span>
-              </div>
-            )}
-
-            {logoutUnconfirmedNotice && !authError && (
-              <div
-                role="status"
-                className="p-3 rounded-md bg-[#B45309]/10 border border-[#B45309]/35 text-[#92400E] text-sm font-medium flex items-start gap-2.5"
-              >
-                <WarningCircle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" weight="bold" />
-                <span>Server sign-out could not be confirmed — close this browser window on shared machines.</span>
-              </div>
-            )}
-
-            {authError && (
-              <div
-                role="alert"
-                className="p-3 rounded-md bg-[#C81E1E]/10 border border-[#C81E1E]/35 text-[#B91C1C] text-sm font-medium flex items-start gap-2.5"
-              >
-                <WarningCircle className="w-4 h-4 text-[#C81E1E] shrink-0 mt-0.5" weight="bold" />
-                <span>{authError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
-              <div>
-                <label
-                  htmlFor="cf-ops-email"
-                  className="block text-[14px] font-semibold text-[#111317] mb-1.5"
-                >
-                  Operator Username or Email
-                </label>
-                <input
-                  id="cf-ops-email"
-                  type="text"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  placeholder="admin@cyberforge.dev"
-                  autoComplete="username"
-                  className="w-full h-11 px-3.5 text-[15px] text-[#111317] bg-[#FAF8F3] border border-[#111317]/25 rounded-md focus:outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] transition-colors placeholder:text-[#4B5260]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="cf-ops-password"
-                  className="block text-[14px] font-semibold text-[#111317] mb-1.5"
-                >
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="cf-ops-password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    maxLength={256}
-                    placeholder="Enter governance passphrase"
-                    autoComplete="current-password"
-                    className="w-full h-11 px-3.5 pr-11 text-[15px] text-[#111317] bg-[#FAF8F3] border border-[#111317]/25 rounded-md focus:outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] transition-colors placeholder:text-[#4B5260]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded text-[#4B5260] hover:text-[#111317] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]"
-                  >
-                    {showPassword ? <EyeSlash className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full h-11 rounded-md bg-[#B45309] hover:bg-[#92400E] text-[#FAF8F3] font-semibold text-[15px] transition-colors active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF8F3]"
-              >
-                {isSubmitting ? 'Verifying governance clearance...' : 'Sign In to Ops Plane'}
-              </button>
-            </form>
-
-            <div className="pt-3 border-t border-[#111317]/15 flex items-center gap-2 text-xs font-mono text-[#4B5260]">
-              <ShieldCheck className="w-4 h-4 text-[#B45309] shrink-0" weight="bold" />
-              <span>Self-registration is disabled on the internal governance plane.</span>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <footer className="w-full max-w-xl mx-auto pt-4 border-t border-[#111317]/15 flex items-center justify-between text-xs font-mono text-[#4B5260]">
-        <span>CyberForge Ops BFF</span>
-        <span>Signed Plane Verification Active</span>
-      </footer>
-    </div>
+    <OpsLoginView
+      email={email}
+      onEmailChange={setEmail}
+      password={password}
+      onPasswordChange={setPassword}
+      showPassword={showPassword}
+      onToggleShowPassword={() => setShowPassword((prev) => !prev)}
+      onSubmit={handleSubmit}
+      isSubmitting={isSubmitting}
+      authError={authError}
+      signedOutNotice={signedOutNotice}
+      sessionExpiredNotice={sessionExpiredNotice}
+      logoutUnconfirmedNotice={logoutUnconfirmedNotice}
+    />
   );
 
   let routedContent = null;
@@ -544,7 +390,7 @@ export default function OpsApp() {
       <div className="min-h-[100dvh] w-full bg-[#F3EFE6] text-[#111317] flex items-center justify-center p-6 font-sans">
         <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-lg bg-[#FAF8F3] border border-[#111317]/15">
           <div className="inline-flex items-center gap-2.5 text-sm font-bold tracking-[0.12em] uppercase text-[#111317]">
-            <CyberForgeOpsMark />
+            <BrandMark size={26} accent="#B45309" />
             <span>CyberForge Ops</span>
           </div>
           <div className="inline-flex items-center gap-2 text-sm font-mono text-[#4B5260]">
@@ -559,7 +405,7 @@ export default function OpsApp() {
       <div className="min-h-[100dvh] w-full bg-[#F3EFE6] text-[#111317] flex items-center justify-center p-6 font-sans">
         <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-lg bg-[#FAF8F3] border border-[#111317]/15">
           <div className="inline-flex items-center gap-2.5 text-sm font-bold tracking-[0.12em] uppercase text-[#111317]">
-            <CyberForgeOpsMark />
+            <BrandMark size={26} accent="#B45309" />
             <span>CyberForge Ops</span>
           </div>
           <div className="inline-flex items-center gap-2 text-sm font-mono text-[#4B5260]">
@@ -649,7 +495,7 @@ export default function OpsApp() {
         <Route
           path="/admin/*"
           element={
-            <AdminConsole
+            <AdminWorkspace
               user={currentUser}
               capabilities={capabilities}
               onSignOut={handleLogout}
@@ -696,7 +542,7 @@ export default function OpsApp() {
         <Route
           path="/moderator/*"
           element={
-            <ModeratorConsole
+            <ModeratorWorkspace
               user={currentUser}
               capabilities={capabilities}
               onSignOut={handleLogout}
@@ -740,7 +586,7 @@ export default function OpsApp() {
           <div className="min-h-[100dvh] w-full bg-[#F3EFE6] text-[#111317] flex items-center justify-center p-6 font-sans">
             <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-lg bg-[#FAF8F3] border border-[#111317]/15">
               <div className="inline-flex items-center gap-2.5 text-sm font-bold tracking-[0.12em] uppercase text-[#111317]">
-                <CyberForgeOpsMark />
+                <BrandMark size={26} accent="#B45309" />
                 <span>CyberForge Ops</span>
               </div>
               <div className="inline-flex items-center gap-2 text-sm font-mono text-[#4B5260]">

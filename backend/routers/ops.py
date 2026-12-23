@@ -1,6 +1,6 @@
 import csv
-import datetime
 import io
+import re
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -12,7 +12,7 @@ from ..auth import hash_password
 from ..database import get_db
 from ..targets import resolve_target_adapter
 from ..models import Admin, Alert, Attempt, Attacker, Challenge, Defense, Defender, Moderator
-from ..policy import Action, authorize, record_governance_audit
+from ..policy import Action, authorize, record_governance_audit, utc_now_naive
 from ..schemas import (
     ActivityItemResponse,
     AttackerCreate,
@@ -24,7 +24,11 @@ from ..schemas import (
     DefenderCreate,
     DefenderResponse,
     DefenderUpdate,
+    DossierAuditItem,
+    DossierChallengeSummary,
+    DossierTraineeSummary,
     ModeratorCreate,
+    ModeratorDossierResponse,
     ModeratorResponse,
     ModeratorUpdate,
     PlatformStatsResponse,
@@ -228,6 +232,119 @@ def list_moderators(
     return [_build_moderator_response(m, challenge_counts, attacker_counts, defender_counts) for m in mods]
 
 
+def _summarize_dossier_trainees(
+    rows: list,
+    id_attr: str,
+    stats_map: dict[int, tuple[int, int]],
+) -> List[DossierTraineeSummary]:
+    """Convert Attacker or Defender ORM rows into compact dossier summaries."""
+    summaries = []
+    for row in rows:
+        uid = getattr(row, id_attr)
+        count, score = stats_map.get(uid, (0, 0))
+        summaries.append(
+            DossierTraineeSummary(
+                id=uid,
+                username=row.username,
+                email=row.email,
+                score=score,
+                activity_count=count,
+            )
+        )
+    return summaries
+
+
+@router.get("/api/moderators/{moderator_id}/dossier", response_model=ModeratorDossierResponse, tags=["Admin"])
+def get_moderator_dossier(
+    moderator_id: int,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return an Admin-only read-only staffing, lab, and audit dossier for one Moderator."""
+    authorize(current_user, Action.MODERATOR_READ, request)
+    mod = db.query(Moderator).filter(Moderator.moderator_id == moderator_id).first()
+    if not mod:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Moderator not found")
+    authorize(current_user, Action.MODERATOR_READ, request, resource=mod)
+
+    authored_challenges = (
+        db.query(Challenge)
+        .filter(Challenge.moderator_id == moderator_id)
+        .order_by(Challenge.challenge_id.asc())
+        .all()
+    )
+    assigned_att = db.query(Attacker).filter(Attacker.moderator_id == moderator_id).order_by(Attacker.attacker_id.asc()).all()
+    assigned_def = db.query(Defender).filter(Defender.moderator_id == moderator_id).order_by(Defender.defender_id.asc()).all()
+    unassigned_att = db.query(Attacker).filter(Attacker.moderator_id.is_(None)).order_by(Attacker.attacker_id.asc()).all()
+    unassigned_def = db.query(Defender).filter(Defender.moderator_id.is_(None)).order_by(Defender.defender_id.asc()).all()
+
+    att_stats = {
+        r[0]: (int(r[1]), int(r[2] or 0))
+        for r in db.query(Attempt.attacker_id, func.count(Attempt.attempt_id), func.coalesce(func.sum(Attempt.score_earned), 0))
+        .group_by(Attempt.attacker_id)
+        .all()
+    }
+    def_stats = {
+        r[0]: (int(r[1]), int(r[2] or 0))
+        for r in db.query(Defense.defender_id, func.count(Defense.defense_id), func.coalesce(func.sum(Defense.score_earned), 0))
+        .group_by(Defense.defender_id)
+        .all()
+    }
+
+    mod_ref = f"moderator:{mod.username}"
+    mod_id_pattern = re.compile(rf"(?:moderator\s+#|to\s+#|from\s+moderator\s+#|\(#){moderator_id}\b")
+    mod_name_token = f"({mod.username})"
+    gov_alerts = (
+        db.query(Alert)
+        .filter(Alert.alert_type == "GOVERNANCE_AUDIT")
+        .order_by(Alert.timestamp.desc(), Alert.alert_id.desc())
+        .limit(100)
+        .all()
+    )
+    matched_actions = [
+        DossierAuditItem(
+            alert_id=a.alert_id,
+            alert_type=a.alert_type,
+            message=a.message,
+            timestamp=a.timestamp,
+        )
+        for a in gov_alerts
+        if mod_ref in a.message or mod_name_token in a.message or bool(mod_id_pattern.search(a.message))
+    ][:15]
+
+    return ModeratorDossierResponse(
+        moderator=ModeratorResponse(
+            moderator_id=mod.moderator_id,
+            admin_id=mod.admin_id,
+            username=mod.username,
+            email=mod.email,
+            created_at=mod.created_at,
+            challenges_count=len(authored_challenges),
+            accounts_managed=len(assigned_att) + len(assigned_def),
+        ),
+        assigned_attackers_count=len(assigned_att),
+        assigned_defenders_count=len(assigned_def),
+        unassigned_attackers_count=len(unassigned_att),
+        unassigned_defenders_count=len(unassigned_def),
+        assigned_attackers=_summarize_dossier_trainees(assigned_att, "attacker_id", att_stats)[:50],
+        assigned_defenders=_summarize_dossier_trainees(assigned_def, "defender_id", def_stats)[:50],
+        unassigned_attackers=_summarize_dossier_trainees(unassigned_att, "attacker_id", att_stats)[:50],
+        unassigned_defenders=_summarize_dossier_trainees(unassigned_def, "defender_id", def_stats)[:50],
+        authored_challenges=[
+            DossierChallengeSummary(
+                challenge_id=ch.challenge_id,
+                title=ch.title,
+                vulnerability_type=ch.vulnerability_type,
+                difficulty=ch.difficulty,
+                target_engine=resolve_target_adapter(ch.dvwa_page_ref).engine_id,
+            )
+            for ch in authored_challenges
+        ],
+        recent_governance_actions=matched_actions,
+    )
+
+
 @router.post("/api/moderators", response_model=ModeratorResponse, status_code=status.HTTP_201_CREATED, tags=["Admin"])
 def create_moderator(
     mod_in: ModeratorCreate,
@@ -248,9 +365,17 @@ def create_moderator(
         username=username,
         email=email,
         password=hash_password(mod_in.password),
-        created_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+        created_at=utc_now_naive(),
     )
     db.add(new_mod)
+    db.flush()
+    record_governance_audit(
+        db,
+        Action.MODERATOR_WRITE.value,
+        current_user,
+        f"Deployed moderator #{new_mod.moderator_id} ({new_mod.username})",
+        commit=False,
+    )
     db.commit()
     db.refresh(new_mod)
     return _build_moderator_response(new_mod, {}, {}, {})
@@ -275,6 +400,13 @@ def update_moderator(
         mod.admin_id = mod_in.admin_id
 
     apply_account_updates(db, mod, Moderator, "moderator_id", moderator_id, mod_in)
+    record_governance_audit(
+        db,
+        Action.MODERATOR_WRITE.value,
+        current_user,
+        f"Updated moderator #{mod.moderator_id} ({mod.username})",
+        commit=False,
+    )
     db.commit()
     db.refresh(mod)
 
@@ -397,7 +529,7 @@ def create_attacker(
         username=username,
         email=email,
         password=hash_password(attacker_in.password),
-        created_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+        created_at=utc_now_naive(),
     )
     db.add(new_attacker)
     db.commit()
@@ -428,6 +560,7 @@ def update_attacker(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attacker not found")
     authorize(current_user, Action.OPERATOR_WRITE, request, resource=attacker)
 
+    prev_mod_id = attacker.moderator_id
     if attacker_in.moderator_id is not None:
         if current_user.role == "moderator" and attacker_in.moderator_id != current_user.id:
             record_security_strike(get_client_ip(request), weight=2, reason="rebac_reassign_other_moderator")
@@ -439,6 +572,14 @@ def update_attacker(
         attacker.moderator_id = attacker_in.moderator_id
 
     apply_account_updates(db, attacker, Attacker, "attacker_id", attacker_id, attacker_in)
+    if attacker_in.moderator_id is not None and attacker_in.moderator_id != prev_mod_id:
+        record_governance_audit(
+            db,
+            Action.OPERATOR_WRITE.value,
+            current_user,
+            f"Assigned attacker #{attacker.attacker_id} ({attacker.username}) from moderator #{prev_mod_id} to #{attacker.moderator_id}",
+            commit=False,
+        )
     db.commit()
     db.refresh(attacker)
 
@@ -558,7 +699,7 @@ def create_defender(
         username=username,
         email=email,
         password=hash_password(defender_in.password),
-        created_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+        created_at=utc_now_naive(),
     )
     db.add(new_defender)
     db.commit()
@@ -589,6 +730,7 @@ def update_defender(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Defender not found")
     authorize(current_user, Action.OPERATOR_WRITE, request, resource=defender)
 
+    prev_mod_id = defender.moderator_id
     if defender_in.moderator_id is not None:
         if current_user.role == "moderator" and defender_in.moderator_id != current_user.id:
             record_security_strike(get_client_ip(request), weight=2, reason="rebac_reassign_other_moderator")
@@ -600,6 +742,14 @@ def update_defender(
         defender.moderator_id = defender_in.moderator_id
 
     apply_account_updates(db, defender, Defender, "defender_id", defender_id, defender_in)
+    if defender_in.moderator_id is not None and defender_in.moderator_id != prev_mod_id:
+        record_governance_audit(
+            db,
+            Action.OPERATOR_WRITE.value,
+            current_user,
+            f"Assigned defender #{defender.defender_id} ({defender.username}) from moderator #{prev_mod_id} to #{defender.moderator_id}",
+            commit=False,
+        )
     db.commit()
     db.refresh(defender)
 
@@ -843,6 +993,10 @@ def get_platform_stats(
 ):
     """Platform-wide totals and metrics for Admin dashboard."""
     authorize(current_user, Action.ADMIN_STATS_READ, request)
+    unassigned_att = db.query(Attacker).filter(Attacker.moderator_id.is_(None)).count()
+    unassigned_def = db.query(Defender).filter(Defender.moderator_id.is_(None)).count()
+    gov_audits = db.query(Alert).filter(Alert.alert_type == "GOVERNANCE_AUDIT").count()
+    recon_blocked = db.query(Alert).filter(Alert.alert_type == "RECON_BLOCKED").count()
     return PlatformStatsResponse(
         admins_count=db.query(Admin).count(),
         moderators_count=db.query(Moderator).count(),
@@ -852,6 +1006,9 @@ def get_platform_stats(
         total_attempts=db.query(Attempt).count(),
         total_defenses=db.query(Defense).count(),
         total_alerts=db.query(Alert).count(),
+        unassigned_trainees_count=unassigned_att + unassigned_def,
+        governance_audits_count=gov_audits,
+        recon_blocked_count=recon_blocked,
     )
 
 
@@ -909,13 +1066,16 @@ def get_moderator_cohort_readiness(
 
     items = []
     for ch in challenges:
+        adapter = resolve_target_adapter(ch.dvwa_page_ref)
         a = att_stats.get(ch.challenge_id, {"red_attempts": 0, "red_solves": 0})
         d = def_stats.get(ch.challenge_id, {"blue_attempts": 0, "blue_verified": 0, "medium_trap_failures": 0})
         items.append(
             {
                 "challenge_id": ch.challenge_id,
                 "title": ch.title,
-                "module_key": resolve_target_adapter(ch.dvwa_page_ref).resolve_module(ch.dvwa_page_ref),
+                "vulnerability_type": ch.vulnerability_type,
+                "target_engine": adapter.engine_id,
+                "module_key": adapter.resolve_module(ch.dvwa_page_ref),
                 "difficulty": ch.difficulty,
                 "red_attempts": a["red_attempts"],
                 "red_solves": a["red_solves"],

@@ -43,6 +43,7 @@ PUBLIC_AUTH_ALLOWLIST = frozenset(
 OPS_ROUTE_SPECS = [
     ("GET", "/api/admin/stats", None),
     ("GET", "/api/moderators", None),
+    ("GET", "/api/moderators/1/dossier", None),
     ("POST", "/api/moderators", {"username": "probe_mod", "email": "probe_m@example.com", "password": "CyberForge#Probe99!"}),
     ("PUT", "/api/moderators/1", {"username": "probe_mod"}),
     ("DELETE", "/api/moderators/1", None),

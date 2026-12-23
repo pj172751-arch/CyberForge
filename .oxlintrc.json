@@ -29,7 +29,7 @@
           {
             "patterns": [
               {
-                "group": ["**/ops/**", "**/opsApi*", "**/opsRoutes*", "**/ModeratorConsole*", "**/AdminConsole*"],
+                "group": ["**/ops/**", "**/opsApi*", "**/opsRoutes*", "**/ModeratorConsole*", "**/AdminConsole*", "**/OpsCharts*", "**/HairlineDitherVeil*", "recharts"],
                 "message": "Public-plane files must never import Ops-plane code."
               }
             ]
@@ -45,7 +45,7 @@
           {
             "patterns": [
               {
-                "group": ["**/ops/**", "**/public/**", "**/opsApi*", "**/learnerApi*", "**/opsRoutes*", "**/publicRoutes*"],
+                "group": ["**/ops/**", "**/public/**", "**/opsApi*", "**/learnerApi*", "**/opsRoutes*", "**/publicRoutes*", "**/OpsCharts*", "**/HairlineDitherVeil*", "recharts"],
                 "message": "Shared utilities must never import plane-specific modules."
               }
             ]

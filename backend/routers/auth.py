@@ -1,4 +1,3 @@
-import datetime
 import logging
 import secrets
 
@@ -11,7 +10,7 @@ from ..auth import dummy_verify_password, hash_password, verify_password
 from ..database import get_db
 from ..dvwa import check_dvwa_health
 from ..models import Admin, Attempt, Attacker, Challenge, Defense, Defender, Moderator
-from ..policy import Action, authorize, build_bff_session_context, is_role_allowed_on_plane
+from ..policy import Action, authorize, build_bff_session_context, is_role_allowed_on_plane, utc_now_naive
 from ..schemas import (
     AccountDeleteRequest,
     AuthUserResponse,
@@ -21,7 +20,7 @@ from ..schemas import (
     RangesHealthResponse,
     RegisterRequest,
 )
-from ..targets import AiRangeAdapter, DvwaAdapter, ModernRangeAdapter
+from ..targets import ADAPTERS
 from ..security import (
     COOKIE_SECURE,
     ROLE_MODELS,
@@ -99,9 +98,9 @@ def health_ranges_check(request: Request, force: bool = Query(default=False)):
     """Combined DVWA + Modern + AI Range reachability probe with 8s singleflight cache (admin-only ?force=1)."""
     _enforce_health_rate_limit(request)
     bypass_cache = bool(force) and is_ops_admin_request(request)
-    dvwa_health = DvwaAdapter().health(force=bypass_cache)
-    modern_health = ModernRangeAdapter().health(force=bypass_cache)
-    ai_health = AiRangeAdapter().health(force=bypass_cache)
+    dvwa_health = ADAPTERS["dvwa"].health(force=bypass_cache)
+    modern_health = ADAPTERS["modern"].health(force=bypass_cache)
+    ai_health = ADAPTERS["ai"].health(force=bypass_cache)
     overall = (
         "ok"
         if (dvwa_health.get("reachable") and modern_health.get("reachable") and ai_health.get("reachable"))
@@ -227,7 +226,7 @@ def register(req: RegisterRequest, request: Request, response: Response, db: Ses
         username=username,
         email=email,
         password=hash_password(req.password),
-        created_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+        created_at=utc_now_naive(),
     )
     db.add(new_user)
     db.commit()

@@ -1,8 +1,8 @@
 # CyberForge — Master Project Memory & Continuity Handoff (`M3B Live · 24 Labs / 27 Courses`)
 
 > **Purpose of This File:** Complete, self-contained engineering memory so the founder and future sessions can resume immediately with zero lost architectural context, zero lost product ideas, exact verification telemetry, and detailed blueprints through **Milestone 4**.  
-> **Updated:** `2026-12-18` | **Latest Verified Milestone:** **`M3B`** (`local · pending founder commit`) after **`9d86b77`** (`REV-1..5 + UX-1..5`)  
-> **Completed Milestones:** **`M1` (`b8a410b`)** · **`M2A` (`693b9bb`)** · **`M3A` (`e9ac709`)** · **`Side Quest` (`076e4a5`)** · **`DOCS-SYNC` (`33e04a2`)** · **`REV-1..5` + `UX-1..5` (`9d86b77`)** · **`M3B` (`local`)**  
+> **Updated:** `2026-12-23` | **Latest Verified Milestone:** **`M3B`** (`e8b16ea`) · **`OPS-V2` + `OPS-V2.1`** (`local · pending founder commit`)  
+> **Completed Milestones:** **`M1` (`b8a410b`)** · **`M2A` (`693b9bb`)** · **`M3A` (`e9ac709`)** · **`Side Quest` (`076e4a5`)** · **`DOCS-SYNC` (`33e04a2`)** · **`REV-1..5` + `UX-1..5` (`9d86b77`)** · **`M3B` (`e8b16ea`)**  
 > **Next Active Candidate:** **`M2B`** (`/` Public Editorial Landing Page Showcase per `docs/plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md`) -> then **`M4`** (`ssrf_meta`, `ssti_jinja`, optional V2 schema, `FORGE-01`)
 
 ---

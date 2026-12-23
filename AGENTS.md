@@ -7,7 +7,7 @@
 - **Extensible Curriculum & Targets:** `Paths -> Courses -> Modules` engine (`backend/curriculum/`) + `27` role-native courses (`A00..A13`, `D00..D12`) + `TargetAdapter` (`backend/targets/base.py`). **24 live verified range labs** (`14` Classic Web PHP on `:8081` + `5` Modern REST/GraphQL API on `:8082` + `5` AI/RAG/MCP/SOC on `:8083`), `4` Path 0 micro-labs, and 3-engine Blind Mystery Capstones — ready for `M2B` landing showcase and future courses.
 
 ## 2. Mandatory Execution Loop
-`Brainstorm -> Design/Spec -> /swarm Critique (@psych-questioner + @bar-raiser + @cto-architect + @edtech-architect) -> /grill-me Alignment -> Incremental Implementation (Ponytail Discipline) -> 7 Permanent Gates + A/B & Dual-Origin Browser E2E -> Looping Swarm Sign-Off ([cto-ship-approved] + [psych-pass] + [bar-raised-pass]) -> Authorized Commit/Push`.
+`Brainstorm -> Design/Spec (oil-ux flow audit) -> /swarm Critique (@psych-questioner + @bar-raiser + @cto-architect + @edtech-architect) -> /grill-me / grill-with-docs Alignment (/wait-what plain-English reset) -> Incremental Implementation (Ponytail + oil-motion-effect) -> 7 Permanent Gates + motion_check.mjs + A/B & Dual-Origin Browser E2E -> Looping Swarm Sign-Off ([cto-ship-approved] + [psych-pass] + [bar-raised-pass]) -> Authorized Commit/Push -> Post-Milestone Hygiene (improve-codebase-architecture / retro)`.
 
 ## 3. Always / Ask First / Never Guardrails
 - **Always:** Follow the Mandatory Execution Loop; invoke `/swarm` (`@psych-questioner` + `@bar-raiser` mandatory) on architecture, security, UX, or curriculum work; read `docs/PROJECT_MEMORY_HANDOFF.md` on session resume; hash passwords with `bcrypt`; pass all 7 Permanent Gates before completion.
@@ -20,7 +20,7 @@
 3. **Edge Ops-Block Regex Parity:** `gateway.conf.template` vs `vite.config.js` verified by Gates 1 & 2.
 4. **8-Table Schema Freeze:** `git diff --name-only backend/models.py` is empty.
 5. **Static Import Plane Firewall:** `.oxlintrc.json` + `checkStaticPlaneImports()` block `src/ops/**` in public/shared code.
-6. **Compile & Hygiene:** `py_compile` + `oxlint` (`0` warnings / `0` errors) + `detect.mjs` (`[]`).
+6. **Compile & Hygiene:** `py_compile` + `oxlint` (`0` warnings / `0` errors) + `detect.mjs` (`[]`) + `motion_check.mjs` (`node --experimental-websocket ... --audit`, `0` hard motion errors `✗`).
 7. **Live Container Isolation & E2E:** Dual-origin `:8080` / `:8443` Playwright E2E + `internal: true` zero-egress range check.
 
 ## 5. Progressive-Disclosure Routing Table

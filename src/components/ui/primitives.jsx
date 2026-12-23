@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   CaretDown,
   CheckCircle,
@@ -105,16 +105,33 @@ export function Modal({
   size = 'md',
   children,
 }) {
+  const triggerRef = useRef(null);
+  const closeBtnRef = useRef(null);
+
   useEffect(() => {
-    if (!open) return undefined;
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose?.();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    if (open) {
+      triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const frame = window.requestAnimationFrame(() => {
+        closeBtnRef.current?.focus?.();
+      });
+      const handleKeyDown = (event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          onClose?.();
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+      return () => {
+        window.cancelAnimationFrame(frame);
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    }
+    const prev = triggerRef.current;
+    if (prev && prev.isConnected) {
+      triggerRef.current = null;
+      prev.focus?.();
+    }
+    return undefined;
   }, [open, onClose]);
 
   if (!open) return null;
@@ -152,6 +169,7 @@ export function Modal({
             )}
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={() => onClose?.()}
             aria-label="Close modal"
@@ -220,16 +238,23 @@ export const Input = React.forwardRef(function Input(
 });
 
 export const Select = React.forwardRef(function Select(
-  { className = '', error = false, children, ...props },
+  { className = '', error = false, children, style, ...props },
   ref
 ) {
   return (
     <div className="relative">
       <select
         ref={ref}
+        style={{
+          appearance: 'none',
+          WebkitAppearance: 'none',
+          MozAppearance: 'none',
+          backgroundImage: 'none',
+          ...style,
+        }}
         className={[
           CONTROL_BASE,
-          'h-10 pl-3.5 pr-9 appearance-none cursor-pointer',
+          'h-10 pl-3.5 pr-9 appearance-none bg-none cursor-pointer',
           error
             ? 'border-[#D92D20] focus:border-[#D92D20] focus:ring-[#D92D20]'
             : 'border-[#111317]/25 focus:border-[#111317] focus:ring-[#111317]',

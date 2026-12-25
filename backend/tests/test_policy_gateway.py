@@ -387,6 +387,7 @@ class PolicyGatewayTestCase(unittest.TestCase):
                 "email": "sneaky@cyberforge.io",
                 "password": "ValidPassword#2026",
                 "role": "attacker",
+                "accepted_terms": True,
             },
             headers={
                 **self._plane_headers("ops"),
@@ -436,6 +437,76 @@ class PolicyGatewayTestCase(unittest.TestCase):
             },
         )
         self.assertEqual(refresh_ok.status_code, 200)
+
+    def test_register_rejects_missing_or_false_terms(self):
+        pub_headers = {
+            **self._plane_headers("public"),
+            "Origin": "http://127.0.0.1:8080",
+            "Sec-Fetch-Site": "same-origin",
+        }
+        with self.TestingSessionLocal() as db:
+            before_count = db.query(Attacker).count()
+
+        omitted = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "no_terms_user",
+                "email": "noterms@cyberforge.io",
+                "password": "ValidPassword#2026",
+                "role": "attacker",
+            },
+            headers=pub_headers,
+        )
+        self.assertEqual(omitted.status_code, 422)
+
+        declined = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "false_terms_user",
+                "email": "falseterms@cyberforge.io",
+                "password": "ValidPassword#2026",
+                "role": "attacker",
+                "accepted_terms": False,
+            },
+            headers=pub_headers,
+        )
+        self.assertEqual(declined.status_code, 422)
+
+        with self.TestingSessionLocal() as db:
+            self.assertEqual(db.query(Attacker).count(), before_count)
+
+    def test_register_accepts_terms_and_logs_governance_audit(self):
+        pub_headers = {
+            **self._plane_headers("public"),
+            "Origin": "http://127.0.0.1:8080",
+            "Sec-Fetch-Site": "same-origin",
+        }
+        res = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "terms_ok_user",
+                "email": "termsok@cyberforge.io",
+                "password": "ValidPassword#2026",
+                "role": "attacker",
+                "accepted_terms": True,
+            },
+            headers=pub_headers,
+        )
+        self.assertEqual(res.status_code, 201)
+        created_id = res.json()["user"]["id"]
+
+        with self.TestingSessionLocal() as db:
+            audit_row = (
+                db.query(Alert)
+                .filter(
+                    Alert.alert_type == "GOVERNANCE_AUDIT",
+                    Alert.message.like(f"%[TERMS_ACCEPTED] user_id={created_id}%"),
+                )
+                .first()
+            )
+            self.assertIsNotNone(audit_row)
+            self.assertIn("policy_version=2026-12-demo", audit_row.message)
+            self.assertIn("role=attacker", audit_row.message)
 
     def test_trusted_gateway_ip_anti_spoofing(self):
         untrusted_req = SimpleNamespace(
@@ -829,12 +900,15 @@ class PolicyGatewayTestCase(unittest.TestCase):
         self.assertEqual(c1.get("/api/auth/me", headers=pub_headers).status_code, 200)
 
         # 3rd grace attempt (>2 grace uses) revokes entire family + records weight-2 strike
+        fam1 = sec.decode_jwt(r0_cookie, expected_type="refresh", expected_plane="public")["fam"]
         tab_excess = TestClient(main_mod.app)
         tab_excess.cookies.set("cyberforge_pub_refresh", r0_cookie, domain="testserver.local", path="/api/auth")
         tab_excess.cookies.set("cyberforge_pub_csrf", csrf0, domain="testserver.local", path="/")
         excess_res = tab_excess.post("/api/auth/refresh", headers={**pub_headers, "X-CyberForge-CSRF": csrf0})
         self.assertEqual(excess_res.status_code, 401)
         self.assertIn("token reuse", excess_res.json()["detail"].lower())
+        with sec._revocation_lock:
+            self.assertIsNone(sec._refresh_families[fam1]["last_tokens"])
         with sec._jail_lock:
             self.assertTrue(any(w >= 2 for _, w in sec._ip_strikes.get(ip_leeway, [])))
         self.assertEqual(c1.get("/api/auth/me", headers=pub_headers).status_code, 401)
@@ -866,8 +940,11 @@ class PolicyGatewayTestCase(unittest.TestCase):
         c3_headers = {**pub_headers, "X-Real-IP": ip_logout}
         ref3 = c3.post("/api/auth/refresh", headers={**c3_headers, "X-CyberForge-CSRF": l3["csrf_token"]})
         self.assertEqual(ref3.status_code, 200)
+        fam3 = sec.decode_jwt(r3_0, expected_type="refresh", expected_plane="public")["fam"]
         logout_res = c3.post("/api/auth/logout", headers={**c3_headers, "X-CyberForge-CSRF": ref3.json()["csrf_token"]})
         self.assertEqual(logout_res.status_code, 200)
+        with sec._revocation_lock:
+            self.assertIsNone(sec._refresh_families[fam3]["last_tokens"])
         after_logout = TestClient(main_mod.app)
         after_logout.cookies.set("cyberforge_pub_refresh", r3_0, domain="testserver.local", path="/api/auth")
         after_logout.cookies.set("cyberforge_pub_csrf", l3["csrf_token"], domain="testserver.local", path="/")

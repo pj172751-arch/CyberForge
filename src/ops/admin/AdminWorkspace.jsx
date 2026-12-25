@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
   Gear,
@@ -13,15 +13,16 @@ import { apiFetch } from '../../shared/api/client';
 import { getUserPrefs, PREFS_UPDATED_EVENT } from '../../shared/api/sessionSync';
 import { adminPathForTab, classifyOpsPath, getOpsDocumentTitle } from '../../utils/opsRoutes';
 import { RouteFeedback } from '../../components/ui/RouteFeedback';
-import { AlertBanner } from '../../components/ui/primitives';
+import { AlertBanner, SkeletonRows } from '../../components/ui/primitives';
 import { TactileToast } from '../../components/ui/spells';
 import OpsSidebarShell from '../layout/OpsSidebarShell';
-import OpsAccountPanel from '../components/OpsAccountPanel';
 import { useOpsToasts } from '../opsUtils';
-import AdminOverviewTab from './AdminOverviewTab';
-import AdminModeratorsTab from './AdminModeratorsTab';
-import AdminAuditTab from './AdminAuditTab';
-import AdminInfrastructureTab from './AdminInfrastructureTab';
+
+const OpsAccountPanel = lazy(() => import('../components/OpsAccountPanel'));
+const AdminOverviewTab = lazy(() => import('./AdminOverviewTab'));
+const AdminModeratorsTab = lazy(() => import('./AdminModeratorsTab'));
+const AdminAuditTab = lazy(() => import('./AdminAuditTab'));
+const AdminInfrastructureTab = lazy(() => import('./AdminInfrastructureTab'));
 
 export default function AdminWorkspace({ user, onSignOut, onOpenOverview }) {
   const location = useLocation();
@@ -216,74 +217,76 @@ export default function AdminWorkspace({ user, onSignOut, onOpenOverview }) {
         <AlertBanner variant="error" message={error} onDismiss={() => setError('')} className="mb-4" />
       )}
 
-      {activeTab === 'overview' && (
-        <AdminOverviewTab
-          stats={stats}
-          moderators={moderators}
-          recentActivity={activity}
-          dbHealth={dbHealth}
-          rangesHealth={rangesHealth}
-          loading={loading}
-          refreshing={refreshing}
-          onSyncNow={() => syncAdminData({ notify: true, forceProbe: true })}
-          onNavigateTab={setActiveTab}
-          onDeployInstructor={() => {
-            setActiveTab('moderators');
-            setDeploySignal((n) => n + 1);
-          }}
-          onInspectInstructor={(modId) => {
-            if (!modId) return;
-            navigate(`${adminPathForTab('moderators')}?inspect=${encodeURIComponent(modId)}`);
-          }}
-        />
-      )}
+      <Suspense fallback={<div className="p-6"><SkeletonRows rows={6} /></div>}>
+        {activeTab === 'overview' && (
+          <AdminOverviewTab
+            stats={stats}
+            moderators={moderators}
+            recentActivity={activity}
+            dbHealth={dbHealth}
+            rangesHealth={rangesHealth}
+            loading={loading}
+            refreshing={refreshing}
+            onSyncNow={() => syncAdminData({ notify: true, forceProbe: true })}
+            onNavigateTab={setActiveTab}
+            onDeployInstructor={() => {
+              setActiveTab('moderators');
+              setDeploySignal((n) => n + 1);
+            }}
+            onInspectInstructor={(modId) => {
+              if (!modId) return;
+              navigate(`${adminPathForTab('moderators')}?inspect=${encodeURIComponent(modId)}`);
+            }}
+          />
+        )}
 
-      {activeTab === 'moderators' && (
-        <AdminModeratorsTab
-          moderators={moderators}
-          stats={stats}
-          loading={loading}
-          compactTables={compactTables}
-          openCreateSignal={deploySignal}
-          onRefresh={() => syncAdminData()}
-          pushToast={pushToast}
-        />
-      )}
+        {activeTab === 'moderators' && (
+          <AdminModeratorsTab
+            moderators={moderators}
+            stats={stats}
+            loading={loading}
+            compactTables={compactTables}
+            openCreateSignal={deploySignal}
+            onRefresh={() => syncAdminData()}
+            pushToast={pushToast}
+          />
+        )}
 
-      {activeTab === 'audit' && (
-        <AdminAuditTab
-          activity={activity}
-          loading={loading}
-          error={error}
-          compactTables={compactTables}
-          pushToast={pushToast}
-        />
-      )}
+        {activeTab === 'audit' && (
+          <AdminAuditTab
+            activity={activity}
+            loading={loading}
+            error={error}
+            compactTables={compactTables}
+            pushToast={pushToast}
+          />
+        )}
 
-      {activeTab === 'infrastructure' && (
-        <AdminInfrastructureTab
-          dbHealth={dbHealth}
-          rangesHealth={rangesHealth}
-          lastSyncedAt={lastSyncedAt}
-          refreshing={refreshing}
-          onForceProbe={() => syncAdminData({ notify: true, forceProbe: true })}
-        />
-      )}
+        {activeTab === 'infrastructure' && (
+          <AdminInfrastructureTab
+            dbHealth={dbHealth}
+            rangesHealth={rangesHealth}
+            lastSyncedAt={lastSyncedAt}
+            refreshing={refreshing}
+            onForceProbe={() => syncAdminData({ notify: true, forceProbe: true })}
+          />
+        )}
 
-      {(activeTab === 'profile' || activeTab === 'settings') && (
-        <OpsAccountPanel
-          user={user}
-          section={activeTab}
-          onSectionChange={setActiveTab}
-          onAccountDeleted={onSignOut}
-          stats={[
-            { label: 'Instructors', value: stats?.moderators_count ?? moderators.length, accent: 'amber' },
-            { label: 'Students', value: (stats?.attackers_count || 0) + (stats?.defenders_count || 0), accent: 'green' },
-            { label: 'Labs Live', value: stats?.challenges_count ?? 0, accent: 'blue' },
-            { label: 'Audit Records', value: stats?.governance_audits_count ?? 0, accent: 'default' },
-          ]}
-        />
-      )}
+        {(activeTab === 'profile' || activeTab === 'settings') && (
+          <OpsAccountPanel
+            user={user}
+            section={activeTab}
+            onSectionChange={setActiveTab}
+            onAccountDeleted={onSignOut}
+            stats={[
+              { label: 'Instructors', value: stats?.moderators_count ?? moderators.length, accent: 'amber' },
+              { label: 'Students', value: (stats?.attackers_count || 0) + (stats?.defenders_count || 0), accent: 'green' },
+              { label: 'Labs Live', value: stats?.challenges_count ?? 0, accent: 'blue' },
+              { label: 'Audit Records', value: stats?.governance_audits_count ?? 0, accent: 'default' },
+            ]}
+          />
+        )}
+      </Suspense>
 
       <TactileToast toasts={toasts} onDismiss={dismissToast} />
     </OpsSidebarShell>

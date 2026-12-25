@@ -1,0 +1,391 @@
+/* CyberForge Retro-Futuristic Public Site & Auth Surface (M2B v2.1)
+ * Strictly scoped to .cf-site-surface so authenticated Warm Archival Vellum stays untouched.
+ * Palette Lock: #FFF3E6 (cream) · #004437 (pine teal) · #381932 (deep plum solid) · #B7F2E0 (mint on dark only).
+ */
+
+.cf-site-surface {
+  --cf-cream: #fff3e6;
+  --cf-cream-soft: #f5e5d4;
+  --cf-pine: #004437;
+  --cf-pine-deep: #002e25;
+  --cf-pine-soft: #0e594a;
+  --cf-pine-line: rgba(0, 68, 55, 0.22);
+  --cf-plum: #381932;
+  --cf-plum-deep: #250f21;
+  --cf-plum-line: rgba(56, 25, 50, 0.26);
+  --cf-mint: #b7f2e0;
+  --cf-mint-line: rgba(183, 242, 224, 0.26);
+  --cf-ink: #0b2620;
+  --cf-ink-muted: #2d5148;
+
+  background-color: var(--cf-cream);
+  color: var(--cf-ink);
+  font-family: 'ITC Avant Garde Gothic', 'Avant Garde', 'Jost', system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+}
+
+.cf-site-surface ::selection {
+  background-color: var(--cf-pine);
+  color: var(--cf-cream);
+}
+
+.cf-display {
+  font-family: 'Cooper BT', 'Caprasimo', Georgia, serif;
+  font-weight: 400;
+  font-style: normal;
+  letter-spacing: -0.015em;
+}
+
+.cf-ui {
+  font-family: 'ITC Avant Garde Gothic', 'Avant Garde', 'Jost', system-ui, -apple-system, sans-serif;
+}
+
+.cf-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Layered topographic archival paper background for light editorial surfaces */
+.cf-riso-paper {
+  background-color: var(--cf-cream);
+  background-image: url('/assets/art/bg-topographic-cream.jpg');
+  background-size: 100% auto;
+  background-position: center top;
+  background-repeat: repeat-y;
+}
+
+/* Deep plum solid surface & blueprint backdrop for dark interactive bands */
+.cf-plum-surface {
+  background-color: var(--cf-plum);
+  color: var(--cf-cream);
+}
+
+.cf-plum-blueprint {
+  background-color: var(--cf-plum);
+  background-image: url('/assets/art/bg-plum-blueprint.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  color: var(--cf-cream);
+}
+
+.cf-pine-surface {
+  background-color: var(--cf-pine);
+  color: var(--cf-cream);
+}
+
+/* Stepped sticky header: crisp #FFF3E6 top rule forms the Hero's upper boundary */
+.cf-stepped-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 68px;
+  background-color: #fff3e6;
+  border-bottom: 1px solid rgba(0, 68, 55, 0.22);
+}
+
+.cf-defer-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 580px;
+}
+
+.cf-stepped-header-blur {
+  display: none;
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .cf-stepped-header {
+    background-color: #fff3e6;
+  }
+
+  .cf-stepped-header-blur {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .cf-blur-layer-1 {
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+  }
+
+  .cf-blur-layer-2 {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 28%, transparent 72%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 28%, transparent 72%);
+  }
+
+  .cf-blur-layer-3 {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    mask-image: linear-gradient(to bottom, #000 0%, transparent 48%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 48%);
+  }
+}
+
+/* Editorial poster chamfered frame */
+.cf-poster-frame {
+  border: 1px solid var(--cf-pine-line);
+  box-shadow: 0 2px 0 rgba(0, 68, 55, 0.08), 0 18px 40px -28px rgba(56, 25, 50, 0.28);
+}
+
+.cf-plum-frame {
+  border: 1px solid var(--cf-mint-line);
+  box-shadow: 0 24px 54px -30px rgba(37, 15, 33, 0.65);
+}
+
+/* Tilted stamp seal (Hero single signature micro-artifact) */
+.cf-stamp-seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border: 2px solid var(--cf-pine);
+  background-color: var(--cf-cream);
+  color: var(--cf-pine);
+  transform: rotate(-3.2deg);
+  box-shadow: 4px 4px 0 var(--cf-plum);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cf-stamp-seal:hover {
+  transform: rotate(-1deg) translateY(-1px);
+  box-shadow: 2px 2px 0 var(--cf-plum);
+}
+
+/* Tactile retro-editorial button transitions */
+.cf-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--cf-pine);
+  color: var(--cf-cream);
+  border: 2px solid var(--cf-pine);
+  box-shadow: 4px 4px 0 var(--cf-plum);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
+}
+
+.cf-btn-primary:hover:not(:disabled) {
+  background-color: var(--cf-pine-deep);
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 var(--cf-plum);
+}
+
+.cf-btn-primary:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--cf-plum);
+}
+
+.cf-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--cf-cream);
+  color: var(--cf-plum);
+  border: 2px solid var(--cf-plum);
+  box-shadow: 4px 4px 0 rgba(0, 68, 55, 0.25);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
+}
+
+.cf-btn-secondary:hover:not(:disabled) {
+  background-color: var(--cf-cream-soft);
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 rgba(0, 68, 55, 0.25);
+}
+
+.cf-btn-secondary:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 rgba(0, 68, 55, 0.25);
+}
+
+.cf-btn-mint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--cf-mint);
+  color: var(--cf-pine-deep);
+  border: 2px solid var(--cf-mint);
+  box-shadow: 4px 4px 0 rgba(0, 68, 55, 0.55);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
+}
+
+.cf-btn-mint:hover:not(:disabled) {
+  background-color: #d0f8ec;
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 rgba(0, 68, 55, 0.55);
+}
+
+.cf-btn-mint:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 rgba(0, 68, 55, 0.55);
+}
+
+/* Stateful probe progress fill (transform-only, zero layout shift) */
+@keyframes cf-probe-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.cf-probe-progress-bar {
+  transform-origin: left center;
+  animation: cf-probe-fill 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Matched skeleton shimmer inside Deep Plum workbench */
+@keyframes cf-shimmer-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.cf-skeleton-line {
+  position: relative;
+  overflow: hidden;
+  background-color: rgba(183, 242, 224, 0.12);
+}
+
+.cf-skeleton-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(183, 242, 224, 0.24) 50%,
+    transparent 100%
+  );
+  animation: cf-shimmer-slide 900ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Origin-aware tooltip popover */
+.cf-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cf-tooltip-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px) scale(0.96);
+  transform-origin: bottom center;
+  width: 248px;
+  padding: 10px 12px;
+  background-color: var(--cf-cream);
+  color: var(--cf-ink);
+  border: 2px solid var(--cf-pine);
+  box-shadow: 4px 4px 0 var(--cf-plum-deep);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 30;
+  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cf-tooltip-wrap:hover .cf-tooltip-popover,
+.cf-tooltip-wrap:focus-within .cf-tooltip-popover,
+.cf-tooltip-popover[data-open='true'] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+/* Subtle interactive sprite nudge (hover/focus only — zero idle bounce loops) */
+.cf-sprite-interactive {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .cf-sprite-interactive,
+.cf-sprite-interactive:hover {
+  transform: translateY(-2px) rotate(-4deg);
+}
+
+/* Corner registration crosshair ticks */
+.cf-reg-tick {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.cf-reg-tick::before,
+.cf-reg-tick::after {
+  content: '';
+  position: absolute;
+  background-color: currentColor;
+}
+
+.cf-reg-tick::before {
+  left: 5px;
+  top: 0;
+  width: 1.5px;
+  height: 12px;
+}
+
+.cf-reg-tick::after {
+  left: 0;
+  top: 5px;
+  width: 12px;
+  height: 1.5px;
+}
+
+/* Monumental footer wordmark edge-to-edge sizing */
+.cf-monumental-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+/* Orbital Compass kinetic sweep & depth meter (exponential decel per oil-motion-effect) */
+.cf-compass-rotor {
+  transform-origin: 210px 210px;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cf-compass-meter-fill {
+  transform-origin: left center;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* oil-motion-effect Rule #5: strip transforms/rotations/loops while keeping soft opacity/color transitions */
+@media (prefers-reduced-motion: reduce) {
+  .cf-stepped-header-blur {
+    display: none !important;
+  }
+
+  .cf-compass-rotor,
+  .cf-compass-meter-fill,
+  .cf-sprite-interactive,
+  .cf-stamp-seal {
+    transform: none !important;
+    transition: opacity 150ms ease, color 150ms ease, background-color 150ms ease !important;
+  }
+
+  .cf-btn-primary,
+  .cf-btn-secondary,
+  .cf-btn-mint,
+  .cf-tooltip-popover {
+    transition: opacity 150ms ease, color 150ms ease, background-color 150ms ease !important;
+  }
+
+  .cf-probe-progress-bar,
+  .cf-skeleton-line::after {
+    animation: none !important;
+    transform: none !important;
+  }
+}

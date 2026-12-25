@@ -1,6 +1,6 @@
 # CyberForge Brand Identity, Wordmark System & Visual Site Map
 
-**Status:** North Star Brand & Visual System Specification *(Frontend React UI & brand vector components remain queued for visual upgrade — see [Section 6](#6-upcoming-nano-banana-visual-upgrade-queue)).*  
+**Status:** Active Brand & Visual System Specification *(Shared `<BrandMark />`, `LearnerSidebarShell`, `OpsSidebarShell`, archival plates, and `GlassBoxTraceView` are **live**; `M2B` Public `/` landing is in progress — see [Section 6](#6-upcoming-nano-banana-visual-upgrade-queue)).*  
 **Companion Contracts:** [DESIGN.md](../DESIGN.md) · [PRODUCT.md](../PRODUCT.md) · [PRODUCT_CHARTER.md](../PRODUCT_CHARTER.md) · [docs/architecture.md](./architecture.md)
 
 ---
@@ -115,7 +115,7 @@ Each live verification event renders a spring-snapping (`.cf-stamp-snap`, `-rota
 
 CyberForge enforces strict **build, origin, cookie, and network isolation** across three disjoint planes, powering an extensible **`Paths -> Courses -> Modules`** academy (`backend/curriculum/` + pluggable `TargetAdapter`).
 
-> **Extensible Curriculum Scope:** Today CyberForge ships **`19` live verified range labs** across two isolated engines (**`14` Classic Web PHP modules** on DVWA `:8081` + **`5` Modern REST & GraphQL API modules** on `cf-modern-range :8082`), plus **`4` interactive Path 0 Foundations micro-labs** and **Blind Mystery Capstones**. New domains — starting with **Milestone 3B: AI, RAG & MCP Agent Security (`:8083`)** and future structured courses — plug into the same `Paths -> Courses -> Modules` engine without altering the core schema or plane boundaries.
+> **Extensible Curriculum Scope:** Today CyberForge ships **`24` live verified range labs** across three zero-egress isolated engines (**`14` Classic Web PHP modules** on DVWA `:8081` + **`5` Modern REST & GraphQL API modules** on `cf-modern-range :8082` + **`5` deterministic AI, RAG & MCP/SOC modules** on `cf-ai-range :8083` with V2 `GlassBoxTraceView` X-Ray), organized into **`27` role-native courses** (`A00..A13`, `D00..D12`), plus **`4` interactive Path 0 Foundations micro-labs** and **3-engine Blind Mystery Capstones**.
 
 ```mermaid
 flowchart TD
@@ -177,28 +177,28 @@ flowchart TD
     subgraph RANGES["Zero-Egress Target Ranges (internal: true Docker Networks · Host Browsers via Proxy Only)"]
         R_DVWA["Classic Web Range (DVWA)\n127.0.0.1:8081 range_proxy -> dvwa + dvwa_db\n14 Live PHP Modules (range_isolated)"]
         R_MOD["Modern API Range\n127.0.0.1:8082 modern_range_proxy -> modern_range\n5 Live REST & GraphQL Modules (modern_range_isolated)"]
-        R_AI["Planned M3B AI / MCP Range\n127.0.0.1:8083 cf-ai-range\nPath 3 LLM, RAG & MCP Modules (Upcoming)"]
+        R_AI["Live M3B AI / MCP Range\n127.0.0.1:8083 ai_range_proxy -> ai_range\n5 Live LLM, RAG & MCP Modules (ai_range_isolated)"]
     end
 
     PUB -- "X-CyberForge-Plane: public\nSigned Gateway HMAC" --> FASTAPI
     OPS -- "X-CyberForge-Plane: ops\nSigned Gateway HMAC" --> FASTAPI
     FASTAPI -- "TargetAdapter.verify_attack / verify_defense" --> R_DVWA
     FASTAPI -- "TargetAdapter.verify_attack / verify_defense" --> R_MOD
-    FASTAPI -. "Planned M3B Adapter" .-> R_AI
+    FASTAPI -- "TargetAdapter.verify_attack / verify_defense" --> R_AI
 ```
 
 ![Full Application Visual Site Map](./assets/brand-system/03-visual-sitemap-and-surfaces.jpg)
 
 ---
 
-## 6. Upcoming Nano Banana Visual Upgrade Queue
+## 6. Visual Upgrade Rollout Status
 
-> **Implementation Status:** This document defines CyberForge's **target North Star brand & visual direction**. **Frontend React UI components and brand vector marks are yet to be visually upgraded** to this specification. Existing transitional SVG marks (`CyberForgeAuthMark` in `src/App.jsx`, `CyberForgeOpsMark` in `src/ops/OpsApp.jsx`, `CyberForgeDeckMark` in `src/components/console/CommandDeckShell.jsx`) and surface polish remain active until the dedicated Nano Banana visual upgrade wave.
+> **Implementation Status:** Core brand and surface upgrades are **live** across both origins; `M2B` Public `/` landing polish is currently in progress.
 
-### Queued Visual Upgrade Deliverables
-1. **Shared `<BrandMark />` & `<WordmarkLockup />` Primitives (`src/components/ui/`):** Replace the three transitional inline nested-hex SVGs with one parameterized `Split Aperture Hex` component supporting `16px`/`24px`/`64px` optical weights, role-dot accents (`attacker`, `defender`, `ops`, `verified`, `mono`), and `.cf-darkroom` inversion.
-2. **Public Front-Door & Auth Dossier Polish:** Align anonymous `/`, `/login`, and `/signup` headers with the `CYBERFORGE` horizontal/stacked lockup, `0.5R` clearspace, and `85/15` Warm Archival Vellum contrast.
-3. **Ops `:8443` & `.cf-darkroom` Plane Tags:** Apply `CYBERFORGE | OPS` (`#B45309` Ochre Brass) across `OpsApp.jsx`, `ModeratorConsole.jsx`, and `AdminConsole.jsx`, and `CYBERFORGE | RANGE` (`#0E1014` Darkroom) across `HttpWorkbench.jsx` and target architecture inspectors.
-4. **Badge & `VerdictStamp` Normalization:** Unify role badges and verification seals to exact `12px+` `JetBrains Mono` / `Big Shoulders Display` specs while preserving `detect.mjs` and `npm run verify` (`ZERO_LEAKS_OK`) compliance.
+### Visual Upgrade Deliverables
+1. **Shared `<BrandMark />` & `<WordmarkLockup />` Primitives (`src/components/ui/BrandMark.jsx`):** **DONE** — Parameterized `Split Aperture Hex` component supporting optical weights, role-dot accents (`attacker`, `defender`, `ops`, `verified`, `mono`), and `.cf-darkroom` inversion.
+2. **Public Front-Door & Auth Dossier Polish (`M2B`):** **IN PROGRESS** — Aligning anonymous `/` editorial landing page (`src/public/landing/`), while `/login` and `/signup` remain live with the `CYBERFORGE` lockup and Warm Archival Vellum contrast.
+3. **Ops `:8443` & `.cf-darkroom` Plane Tags (`OPS-V2` / `OPS-V2.1`):** **DONE** — `OpsSidebarShell`, modular Admin/Moderator workspaces, Hairline UI, Recharts telemetry, and `GlassBoxTraceView` X-Ray live across `:8443` and `.cf-darkroom`.
+4. **Badge & `VerdictStamp` Normalization:** **DONE** — Normalized role badges and verification seals to `12px+` `JetBrains Mono` / `Big Shoulders Display` specs passing `detect.mjs` (`[]`) and `npm run verify` (`ZERO_LEAKS_OK`).
 
 ![Refined Multi-Surface UI Art Direction](./assets/brand-system/04-refined-ui-art-direction.jpg)

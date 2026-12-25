@@ -1,19 +1,23 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import {
   ArrowsClockwise,
+  ArrowLeft,
   CheckCircle,
   Clock,
-  Crosshair,
   Eye,
   EyeSlash,
-  ShieldCheck,
   WarningCircle,
   WifiSlash,
+  X,
 } from '@phosphor-icons/react';
-import { Button, Modal } from './components/ui/primitives';
-import { KineticTypeCurtain } from './components/ui/kinetic';
-import { setUnauthorizedHandler, tryRefreshSession } from './shared/api/client';
+import BrandMark from './components/ui/BrandMark';
+import { Button } from './components/ui/primitives';
+import CyberForgeWordmark from './public/site/CyberForgeWordmark';
+import { RogueDroneSprite, ShieldWardSprite } from './public/site/CyberSprites';
+import { ensurePublicSiteFonts } from './public/site/fontLoader';
+import './public/site/site.css';
+import { getCsrfToken, setUnauthorizedHandler, tryRefreshSession } from './shared/api/client';
 import {
   applyCalmMotionPreference,
   clearUserSessionDrafts,
@@ -29,46 +33,40 @@ import {
 } from './utils/authStorage';
 import {
   defaultRouteForPublicRole,
+  describePublicNextPath,
   getPublicDocumentTitle,
+  isPublicMarketingPath,
   sanitizePublicNextPath,
 } from './utils/publicRoutes';
 
+const loadPublicHomePage = () => import('./public/site/PublicHomePage');
+const loadRangesPage = () => import('./public/site/RangesPage');
+const loadCurriculumPage = () => import('./public/site/CurriculumPage');
+const loadLegalPage = () => import('./public/site/LegalPage');
+const loadKineticTypeCurtain = () =>
+  import('./components/ui/kinetic').then((m) => ({ default: m.KineticTypeCurtain }));
 const loadFallingPhysics = () => import('./components/FallingPhysics');
 const loadRoleLandingPage = () => import('./components/RoleLandingPage');
 const loadAttackerConsole = () => import('./components/console/AttackerConsole');
 const loadDefenderConsole = () => import('./components/console/DefenderConsole');
 
+const PublicHomePage = lazy(loadPublicHomePage);
+const RangesPage = lazy(loadRangesPage);
+const CurriculumPage = lazy(loadCurriculumPage);
+const LegalPage = lazy(loadLegalPage);
+const KineticTypeCurtain = lazy(loadKineticTypeCurtain);
 const FallingPhysics = lazy(loadFallingPhysics);
 const RoleLandingPage = lazy(loadRoleLandingPage);
 const AttackerConsole = lazy(loadAttackerConsole);
 const DefenderConsole = lazy(loadDefenderConsole);
 
-function CyberForgeAuthMark() {
-  return (
-    <svg
-      width="28"
-      height="28"
-      viewBox="0 0 28 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <polygon
-        points="14,2 25,8.25 25,19.75 14,26 3,19.75 3,8.25"
-        stroke="#111317"
-        strokeWidth="1.75"
-        fill="#FAF8F3"
-      />
-      <polygon
-        points="14,6 21,10 21,18 14,22 7,18 7,10"
-        stroke="#111317"
-        strokeWidth="1.25"
-        fill="none"
-      />
-      <path d="M14 10L17.5 12V16L14 18L10.5 16V12L14 10Z" fill="#111317" />
-    </svg>
-  );
+const ALLOWED_SIGNUP_ROLES = new Set(['attacker', 'defender']);
+
+function readSignupRoleFromSearch(search) {
+  const raw = String(new URLSearchParams(search || '').get('role') || '')
+    .trim()
+    .toLowerCase();
+  return ALLOWED_SIGNUP_ROLES.has(raw) ? raw : null;
 }
 
 function parseExpiresAtMs(value) {
@@ -102,7 +100,11 @@ export default function App() {
   const [curtainActive, setCurtainActive] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [capabilities, setCapabilities] = useState([]);
-  const [sessionStatus, setSessionStatus] = useState('checking'); // 'checking' | 'authenticated' | 'unauthenticated' | 'rate_limited' | 'offline'
+  const [sessionStatus, setSessionStatus] = useState(() =>
+    typeof window !== 'undefined' && isPublicMarketingPath(window.location.pathname)
+      ? 'unauthenticated'
+      : 'checking'
+  ); // 'checking' | 'authenticated' | 'unauthenticated' | 'rate_limited' | 'offline'
   const [sessionRetryAfter, setSessionRetryAfter] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [suppressNextRedirect, setSuppressNextRedirect] = useState(false);
@@ -142,11 +144,31 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState('attacker'); // Sign-up role selector: 'attacker' | 'defender'
+  const [roleChoice, setRoleChoice] = useState({
+    search: location.search,
+    role: readSignupRoleFromSearch(location.search) || 'attacker',
+  }); // Sign-up role selector: 'attacker' | 'defender'
+  const urlSignupRole = !currentUser && isSignUp ? readSignupRoleFromSearch(location.search) : null;
+  const role =
+    roleChoice.search === location.search ? roleChoice.role : urlSignupRole || 'attacker';
+  const setRole = useCallback(
+    (nextRole) => setRoleChoice({ search: location.search, role: nextRole }),
+    [location.search]
+  );
   const [rememberMe, setRememberMe] = useState(true);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [authError, setAuthError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showEthicsModal, setShowEthicsModal] = useState(false);
+
+  useEffect(() => {
+    if (
+      location.pathname === '/login' ||
+      location.pathname === '/signup' ||
+      isPublicMarketingPath(location.pathname)
+    ) {
+      ensurePublicSiteFonts();
+    }
+  }, [location.pathname]);
 
   const hydrateSession = useCallback(
     async (opts) => {
@@ -244,8 +266,9 @@ export default function App() {
         setFullName('');
         setEmail('');
         setPassword('');
-        setRole('attacker');
+        setRoleChoice({ search: null, role: 'attacker' });
         setRememberMe(true);
+        setAcceptedTerms(false);
         navigate('/login', {
           replace: true,
           state: { authNotice: 'signed_out' },
@@ -265,9 +288,12 @@ export default function App() {
     });
 
     Promise.resolve().then(() => {
-      if (mounted) {
-        hydrateSession();
+      if (!mounted) return;
+      const isPublicSite = isPublicMarketingPath(window.location.pathname);
+      if (isPublicSite && !getCsrfToken()) {
+        return;
       }
+      hydrateSession({ background: isPublicSite });
     });
 
     return () => {
@@ -339,7 +365,7 @@ export default function App() {
 
   useEffect(() => {
     if (sessionStatus === 'checking') {
-      document.title = 'Verifying Session — CyberForge';
+      document.title = 'Verifying Session | CyberForge';
       return;
     }
     if (!currentUser) {
@@ -348,7 +374,7 @@ export default function App() {
     }
     if (
       location.pathname === '/home' ||
-      location.pathname === '/' ||
+      isPublicMarketingPath(location.pathname) ||
       location.pathname === '/login' ||
       location.pathname === '/signup'
     ) {
@@ -359,6 +385,12 @@ export default function App() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (isSignUp && !acceptedTerms) {
+      setAuthError(
+        'Please accept the Terms of Service, Privacy Policy, and Acceptable Use Policy to create an account.'
+      );
+      return;
+    }
     setAuthError('');
     setPendingAuthNotice(null);
     setIsSubmitting(true);
@@ -366,7 +398,14 @@ export default function App() {
     try {
       const signupRole = role === 'defender' ? 'defender' : 'attacker';
       const res = isSignUp
-        ? await registerUser({ fullName, email, password, role: signupRole, rememberMe })
+        ? await registerUser({
+            fullName,
+            email,
+            password,
+            role: signupRole,
+            rememberMe,
+            acceptedTerms,
+          })
         : await loginUser({ email, password, rememberMe });
 
       if (!res.success) {
@@ -434,6 +473,7 @@ export default function App() {
       setPassword('');
       setRole('attacker');
       setRememberMe(true);
+      setAcceptedTerms(false);
       setIsLoggingOut(false);
       navigate('/login', {
         replace: true,
@@ -448,11 +488,30 @@ export default function App() {
     setFullName('');
     setEmail('');
     setPassword('');
-    setRole('attacker');
+    const preservedRole = readSignupRoleFromSearch(location.search);
+    setRole(preservedRole || 'attacker');
     setRememberMe(true);
+    setAcceptedTerms(false);
     const nextSearch = location.search || '';
     navigate(`${isSignUp ? '/login' : '/signup'}${nextSearch}`, { replace: true });
   };
+
+  const handlePrefetchApp = useCallback(() => {
+    loadFallingPhysics();
+    loadKineticTypeCurtain();
+    if (currentUserRef.current?.role === 'defender') {
+      loadDefenderConsole();
+    } else if (currentUserRef.current?.role === 'attacker') {
+      loadAttackerConsole();
+    }
+  }, []);
+
+  const handleClearNextParam = useCallback(() => {
+    const params = new URLSearchParams(location.search);
+    params.delete('next');
+    const qs = params.toString();
+    navigate(`${location.pathname}${qs ? `?${qs}` : ''}`, { replace: true });
+  }, [location.pathname, location.search, navigate]);
 
   const triggerKineticTransition = useCallback((options) => {
     if (curtainRef.current?.trigger) {
@@ -520,57 +579,84 @@ export default function App() {
   const logoutUnconfirmedNotice = !isSignUp && activeAuthNotice === 'logout_unconfirmed';
   const signedOutNotice = !isSignUp && activeAuthNotice === 'signed_out';
 
+  const nextParamRaw = new URLSearchParams(location.search).get('next');
+  const activeSafeNext = sanitizePublicNextPath(nextParamRaw);
+  const activeNextLabel = activeSafeNext ? describePublicNextPath(activeSafeNext) : null;
+
   const authElement = (
-    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full bg-[#F3EFE6] text-[#111317] flex flex-col lg:flex-row font-sans selection:bg-[#1E40AF]/15 selection:text-[#111317]">
-      {/* LEFT 45% COLUMN: Warm Archival Vellum Operator Dossier */}
-      <section className="w-full lg:w-[45%] lg:h-full bg-[#F3EFE6] flex flex-col justify-between px-6 sm:px-10 lg:px-12 py-5 lg:py-6 lg:overflow-y-auto">
-        <header className="flex items-center justify-between gap-3 pb-4 border-b border-[#111317]/15 shrink-0">
-          <div className="inline-flex items-center gap-2.5">
-            <CyberForgeAuthMark />
-            <span className="text-sm font-bold tracking-[0.12em] uppercase text-[#111317]">
-              CyberForge
+    <div className="cf-site-surface min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full flex flex-col lg:flex-row">
+      {/* LEFT 46% COLUMN: Retro-Futuristic Editorial Operator Desk */}
+      <section className="w-full lg:w-[46%] lg:h-full cf-riso-paper flex flex-col justify-between px-6 sm:px-10 lg:px-12 py-5 lg:py-6 lg:overflow-y-auto">
+        <header className="flex items-center justify-between gap-3 pb-4 border-b border-[#004437]/20 shrink-0">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-3 group rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]"
+          >
+            <CyberForgeWordmark size={32} surface="light" />
+            <span className="inline-flex items-center gap-1 cf-mono text-[12px] text-[#2D5148] group-hover:text-[#004437] transition-colors">
+              <ArrowLeft className="w-3.5 h-3.5" weight="bold" />
+              <span>Site</span>
             </span>
-          </div>
-          <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[#FAF8F3] border border-[#111317]/15 text-xs font-mono font-medium text-[#111317]">
-            <span className="w-2 h-2 rounded-full bg-[#047857]" />
-            <span>DVWA :8081 · Modern :8082</span>
+          </Link>
+          <span className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 border border-[#004437]/25 bg-[#FFF3E6] cf-mono text-[12px] font-medium text-[#004437]">
+            <span className="w-2 h-2 rounded-full bg-[#004437]" aria-hidden="true" />
+            <span>0 Egress · 3 Engines</span>
           </span>
         </header>
 
         <main className="my-auto py-4 space-y-4">
           <div className="space-y-2">
-            <h1 className="text-3xl sm:text-[34px] font-bold tracking-tight text-[#111317] leading-[1.1] text-balance">
+            <h1 className="cf-display text-[34px] sm:text-[40px] text-[#004437] leading-[1.06] text-balance">
               {isSignUp ? 'Enter the Cyber Range' : 'Resume Range Session'}
             </h1>
-            <p className="text-[15px] text-[#1C1F26] leading-relaxed text-pretty">
-              Train on live PHP and Modern API targets, inspect real HTTP wire traffic, and verify patches in real time.
+            <p className="text-[15px] text-[#2D5148] leading-relaxed text-pretty">
+              Train on live PHP, modern API, and AI/MCP targets, inspect real HTTP traffic, and verify patches in real time.
             </p>
           </div>
 
-          <div className="bg-[#FAF8F3] border border-[#111317]/15 rounded-md px-3.5 py-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-semibold text-[#111317]">
-            <span>19 Live Labs</span>
-            <span className="text-[#4B5260]" aria-hidden="true">·</span>
-            <span>6 Tracks</span>
-            <span className="text-[#4B5260]" aria-hidden="true">·</span>
-            <span>Web &amp; APIs</span>
+          <div className="bg-[#004437] text-[#FFF3E6] border border-[#381932] px-3.5 py-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 cf-mono text-[12px] font-semibold">
+            <span>24 Live Labs</span>
+            <span className="text-[#B7F2E0]" aria-hidden="true">·</span>
+            <span>96 Code States</span>
+            <span className="text-[#B7F2E0]" aria-hidden="true">·</span>
+            <span>27 Courses</span>
           </div>
+
+          {activeNextLabel && (
+            <div
+              role="status"
+              className="px-3.5 py-2 bg-[#FFF3E6] border-2 border-[#004437] cf-mono text-[12px] text-[#004437] flex items-center justify-between gap-2"
+            >
+              <span className="truncate">
+                After {isSignUp ? 'sign-up' : 'sign-in'} you&apos;ll open: <strong>{activeNextLabel}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={handleClearNextParam}
+                aria-label="Clear destination redirect"
+                className="p-0.5 rounded hover:bg-[#004437]/10 text-[#004437] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]"
+              >
+                <X className="w-3.5 h-3.5" weight="bold" />
+              </button>
+            </div>
+          )}
 
           {signedOutNotice && !authError && (
             <div
               role="status"
-              className="p-3 rounded-md bg-[#047857]/10 border border-[#047857]/35 text-[#047857] text-sm font-medium flex items-start gap-2.5"
+              className="p-3 bg-[#004437]/10 border border-[#004437]/40 text-[#004437] text-sm font-medium flex items-start gap-2.5"
             >
-              <CheckCircle className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" weight="bold" />
-              <span>Signed out cleanly — session cookies cleared.</span>
+              <CheckCircle className="w-4 h-4 text-[#004437] shrink-0 mt-0.5" weight="bold" />
+              <span>Signed out cleanly. Session cookies cleared.</span>
             </div>
           )}
 
           {sessionExpiredNotice && !authError && (
             <div
               role="status"
-              className="p-3 rounded-md bg-[#B45309]/10 border border-[#B45309]/35 text-[#92400E] text-sm font-medium flex items-start gap-2.5"
+              className="p-3 bg-[#381932]/10 border border-[#381932]/40 text-[#381932] text-sm font-medium flex items-start gap-2.5"
             >
-              <Clock className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" weight="bold" />
+              <Clock className="w-4 h-4 text-[#381932] shrink-0 mt-0.5" weight="bold" />
               <span>Your session expired. Sign in again to return to your workspace.</span>
             </div>
           )}
@@ -578,19 +664,19 @@ export default function App() {
           {logoutUnconfirmedNotice && !authError && (
             <div
               role="status"
-              className="p-3 rounded-md bg-[#B45309]/10 border border-[#B45309]/35 text-[#92400E] text-sm font-medium flex items-start gap-2.5"
+              className="p-3 bg-[#381932]/10 border border-[#381932]/40 text-[#381932] text-sm font-medium flex items-start gap-2.5"
             >
-              <WarningCircle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" weight="bold" />
-              <span>Server sign-out could not be confirmed — close this browser window on shared machines.</span>
+              <WarningCircle className="w-4 h-4 text-[#381932] shrink-0 mt-0.5" weight="bold" />
+              <span>Server sign-out could not be confirmed. Close this browser window on shared machines.</span>
             </div>
           )}
 
           {authError && (
             <div
               role="alert"
-              className="p-3 rounded-md bg-[#D92D20]/10 border border-[#D92D20]/35 text-[#B42318] text-sm font-medium flex items-start gap-2.5"
+              className="p-3 bg-[#381932] border-2 border-[#381932] text-[#FFF3E6] text-sm font-medium flex items-start gap-2.5"
             >
-              <WarningCircle className="w-4 h-4 text-[#D92D20] shrink-0 mt-0.5" weight="bold" />
+              <WarningCircle className="w-4 h-4 text-[#B7F2E0] shrink-0 mt-0.5" weight="bold" />
               <span>{authError}</span>
             </div>
           )}
@@ -616,7 +702,7 @@ export default function App() {
                 <div>
                   <label
                     htmlFor="cf-full-name"
-                    className="block text-[14px] font-semibold text-[#111317] mb-1.5"
+                    className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
                   >
                     Operator Name
                   </label>
@@ -631,14 +717,14 @@ export default function App() {
                     maxLength={50}
                     placeholder="e.g. Alex Rivera"
                     autoComplete="off"
-                    className="w-full h-11 px-3.5 text-[15px] text-[#111317] bg-[#FAF8F3] border border-[#111317]/25 rounded-md focus:outline-none focus:border-[#111317] focus:ring-1 focus:ring-[#111317] transition-colors placeholder:text-[#4B5260]"
+                    className="w-full h-11 px-3.5 text-[15px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="cf-user-email"
-                    className="block text-[14px] font-semibold text-[#111317] mb-1.5"
+                    className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
                   >
                     Email
                   </label>
@@ -651,7 +737,7 @@ export default function App() {
                     required
                     placeholder="operator@cyberforge.dev"
                     autoComplete="new-password"
-                    className="w-full h-11 px-3.5 text-[15px] text-[#111317] bg-[#FAF8F3] border border-[#111317]/25 rounded-md focus:outline-none focus:border-[#111317] focus:ring-1 focus:ring-[#111317] transition-colors placeholder:text-[#4B5260]"
+                    className="w-full h-11 px-3.5 text-[15px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
                   />
                 </div>
               </div>
@@ -659,7 +745,7 @@ export default function App() {
               <div>
                 <label
                   htmlFor="cf-user-email"
-                  className="block text-[14px] font-semibold text-[#111317] mb-1.5"
+                  className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
                 >
                   Username or Email
                 </label>
@@ -672,7 +758,7 @@ export default function App() {
                   required
                   placeholder="username or operator@cyberforge.dev"
                   autoComplete="new-password"
-                  className="w-full h-11 px-3.5 text-[15px] text-[#111317] bg-[#FAF8F3] border border-[#111317]/25 rounded-md focus:outline-none focus:border-[#111317] focus:ring-1 focus:ring-[#111317] transition-colors placeholder:text-[#4B5260]"
+                  className="w-full h-11 px-3.5 text-[15px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
                 />
               </div>
             )}
@@ -680,7 +766,7 @@ export default function App() {
             <div>
               <label
                 htmlFor="cf-user-password"
-                className="block text-[14px] font-semibold text-[#111317] mb-1.5"
+                className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
               >
                 Password
               </label>
@@ -696,19 +782,19 @@ export default function App() {
                   maxLength={isSignUp ? 72 : 256}
                   placeholder="Enter passphrase"
                   autoComplete="new-password"
-                  className="w-full h-11 px-3.5 pr-11 text-[15px] text-[#111317] bg-[#FAF8F3] border border-[#111317]/25 rounded-md focus:outline-none focus:border-[#111317] focus:ring-1 focus:ring-[#111317] transition-colors placeholder:text-[#4B5260]"
+                  className="w-full h-11 px-3.5 pr-11 text-[15px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded text-[#4B5260] hover:text-[#111317] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317] transition-colors"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded text-[#2D5148] hover:text-[#004437] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] transition-colors"
                 >
                   {showPassword ? <EyeSlash className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
               {isSignUp && (
-                <p className="mt-1 text-[13px] text-[#4B5260]">
+                <p className="mt-1 text-[13px] text-[#2D5148]">
                   Use 10–72 characters with letters and numbers or symbols.
                 </p>
               )}
@@ -718,7 +804,7 @@ export default function App() {
               <div>
                 <span
                   id="cf-role-label"
-                  className="block text-[14px] font-semibold text-[#111317] mb-1.5"
+                  className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
                 >
                   Select Training Role
                 </span>
@@ -733,30 +819,32 @@ export default function App() {
                     aria-checked={isAttackerRole}
                     onClick={() => setRole('attacker')}
                     className={[
-                      'p-3 rounded-md border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D92D20]',
+                      'group p-3 border-2 text-left transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#381932]',
                       isAttackerRole
-                        ? 'bg-[#FAF8F3] border-[#D92D20] ring-1 ring-[#D92D20]'
-                        : 'bg-[#EAE4D7]/60 border-[#111317]/15 hover:border-[#111317]/35',
+                        ? 'bg-[#381932] text-[#FFF3E6] border-[#381932] shadow-[3px_3px_0_#004437]'
+                        : 'bg-[#FFF3E6] text-[#0B2620] border-[#004437]/25 hover:border-[#381932]',
                     ].join(' ')}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[#111317]">
-                        <Crosshair
-                          className={['w-4 h-4', isAttackerRole ? 'text-[#D92D20]' : 'text-[#4B5260]'].join(' ')}
-                          weight="bold"
-                        />
+                      <span className="inline-flex items-center gap-2 text-[14px] font-bold">
+                        <RogueDroneSprite size={22} />
                         Attacker
                       </span>
                       <span
                         className={[
                           'w-2.5 h-2.5 rounded-full border',
                           isAttackerRole
-                            ? 'bg-[#D92D20] border-[#D92D20]'
-                            : 'border-[#111317]/30 bg-transparent',
+                            ? 'bg-[#B7F2E0] border-[#B7F2E0]'
+                            : 'border-[#004437]/40 bg-transparent',
                         ].join(' ')}
                       />
                     </div>
-                    <p className="text-[13px] text-[#4B5260] leading-snug">
+                    <p
+                      className={[
+                        'text-[13px] leading-snug',
+                        isAttackerRole ? 'text-[#B7F2E0]' : 'text-[#2D5148]',
+                      ].join(' ')}
+                    >
                       Exploit sinks, capture live proofs.
                     </p>
                   </button>
@@ -767,38 +855,40 @@ export default function App() {
                     aria-checked={!isAttackerRole}
                     onClick={() => setRole('defender')}
                     className={[
-                      'p-3 rounded-md border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]',
+                      'group p-3 border-2 text-left transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]',
                       !isAttackerRole
-                        ? 'bg-[#FAF8F3] border-[#1E40AF] ring-1 ring-[#1E40AF]'
-                        : 'bg-[#EAE4D7]/60 border-[#111317]/15 hover:border-[#111317]/35',
+                        ? 'bg-[#004437] text-[#FFF3E6] border-[#004437] shadow-[3px_3px_0_#381932]'
+                        : 'bg-[#FFF3E6] text-[#0B2620] border-[#004437]/25 hover:border-[#004437]',
                     ].join(' ')}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[#111317]">
-                        <ShieldCheck
-                          className={['w-4 h-4', !isAttackerRole ? 'text-[#1E40AF]' : 'text-[#4B5260]'].join(' ')}
-                          weight="bold"
-                        />
+                      <span className="inline-flex items-center gap-2 text-[14px] font-bold">
+                        <ShieldWardSprite size={22} />
                         Defender
                       </span>
                       <span
                         className={[
                           'w-2.5 h-2.5 rounded-full border',
                           !isAttackerRole
-                            ? 'bg-[#1E40AF] border-[#1E40AF]'
-                            : 'border-[#111317]/30 bg-transparent',
+                            ? 'bg-[#B7F2E0] border-[#B7F2E0]'
+                            : 'border-[#004437]/40 bg-transparent',
                         ].join(' ')}
                       />
                     </div>
-                    <p className="text-[13px] text-[#4B5260] leading-snug">
-                      Patch PHP, block live replays.
+                    <p
+                      className={[
+                        'text-[13px] leading-snug',
+                        !isAttackerRole ? 'text-[#B7F2E0]' : 'text-[#2D5148]',
+                      ].join(' ')}
+                    >
+                      Patch code, block live replays.
                     </p>
                   </button>
                 </div>
               </div>
             )}
 
-            <div className="pt-0.5">
+            <div className="pt-0.5 space-y-2.5">
               <label
                 htmlFor="cf-remember-me"
                 className="flex items-start gap-2.5 cursor-pointer select-none"
@@ -808,32 +898,76 @@ export default function App() {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 rounded border-[#111317]/30 accent-[#111317] cursor-pointer"
+                  className="mt-0.5 w-4 h-4 rounded border-[#004437]/40 accent-[#004437] cursor-pointer"
                 />
                 <span className="flex flex-col">
-                  <span className="text-[13px] font-semibold text-[#111317]">
+                  <span className="text-[13px] font-semibold text-[#0B2620]">
                     Keep me signed in (7 days)
                   </span>
-                  <span className="text-xs text-[#4B5260]">
+                  <span className="text-[12px] text-[#2D5148]">
                     Uncheck on shared lab computers for session-only cookies
                   </span>
                 </span>
               </label>
+
+              {isSignUp && (
+                <label
+                  htmlFor="cf-accept-terms"
+                  className="flex items-start gap-2.5 cursor-pointer select-none p-2.5 border border-[#004437]/25 bg-[#F5E5D4] rounded-sm"
+                >
+                  <input
+                    id="cf-accept-terms"
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => {
+                      setAcceptedTerms(e.target.checked);
+                      if (e.target.checked && authError) setAuthError('');
+                    }}
+                    className="mt-0.5 w-4 h-4 rounded border-[#004437]/50 accent-[#004437] cursor-pointer shrink-0"
+                  />
+                  <span className="text-[13px] leading-snug text-[#0B2620]">
+                    I agree to the{' '}
+                    <a
+                      href="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#004437] underline underline-offset-2"
+                    >
+                      Terms of Service
+                    </a>
+                    ,{' '}
+                    <a
+                      href="/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#004437] underline underline-offset-2"
+                    >
+                      Privacy Policy
+                    </a>
+                    , and{' '}
+                    <a
+                      href="/acceptable-use"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#004437] underline underline-offset-2"
+                    >
+                      Acceptable Use Policy
+                    </a>{' '}
+                    (isolated local sandbox scope only).
+                  </span>
+                </label>
+              )}
             </div>
 
             <div className="pt-1">
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || (isSignUp && !acceptedTerms)}
                 className={[
-                  'w-full h-11 rounded-md font-semibold text-[15px] text-[#FAF8F3] transition-colors active:scale-[0.99]',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EFE6]',
-                  'disabled:opacity-60 disabled:cursor-not-allowed',
-                  isSignUp
-                    ? isAttackerRole
-                      ? 'bg-[#D92D20] hover:bg-[#B42318]'
-                      : 'bg-[#1E40AF] hover:bg-[#1E3A8A]'
-                    : 'bg-[#111317] hover:bg-[#1C1F26]',
+                  'w-full h-11 rounded-sm font-semibold text-[15px] cursor-pointer',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]',
+                  'disabled:opacity-50 disabled:cursor-not-allowed',
+                  isSignUp && isAttackerRole ? 'cf-btn-secondary !bg-[#381932] !text-[#FFF3E6] !border-[#381932]' : 'cf-btn-primary',
                 ].join(' ')}
               >
                 {isSubmitting
@@ -850,7 +984,7 @@ export default function App() {
           </form>
         </main>
 
-        <footer className="pt-3 border-t border-[#111317]/15 flex flex-wrap items-center justify-between gap-2 text-sm text-[#4B5260] shrink-0">
+        <footer className="pt-3 border-t border-[#004437]/20 flex flex-wrap items-center justify-between gap-2 text-sm text-[#2D5148] shrink-0">
           <div>
             {isSignUp ? (
               <>
@@ -858,7 +992,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleToggleMode}
-                  className="font-semibold text-[#111317] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317] rounded"
+                  className="font-semibold text-[#004437] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] rounded"
                 >
                   Log in
                 </button>
@@ -869,79 +1003,34 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleToggleMode}
-                  className="font-semibold text-[#111317] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317] rounded"
+                  className="font-semibold text-[#004437] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] rounded"
                 >
                   Create account
                 </button>
               </>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => setShowEthicsModal(true)}
-            className="text-sm font-medium text-[#4B5260] hover:text-[#111317] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317] rounded"
+          <Link
+            to="/acceptable-use"
+            className="text-[13px] font-medium text-[#2D5148] hover:text-[#004437] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] rounded"
           >
             Training Scope &amp; Ethics
-          </button>
+          </Link>
         </footer>
       </section>
 
-      {/* RIGHT 55% COLUMN: Iconic Matter.js Physics Stage */}
+      {/* RIGHT 54% COLUMN: Interactive Matter.js Physics Stage */}
       <section
         aria-label="Interactive security primitives playground"
-        className="w-full lg:w-[55%] h-[340px] sm:h-[400px] lg:h-full relative overflow-hidden bg-black border-t lg:border-t-0 lg:border-l border-[#111317] flex flex-col justify-end"
+        className="w-full lg:w-[54%] h-[340px] sm:h-[400px] lg:h-full relative overflow-hidden bg-[#250F21] border-t-2 lg:border-t-0 lg:border-l-2 border-[#004437] flex flex-col justify-end"
       >
-        <Suspense fallback={<div className="w-full h-full bg-[#07080B]" />}>
+        <Suspense fallback={<div className="w-full h-full bg-[#250F21]" />}>
           <FallingPhysics mode="both" />
         </Suspense>
-        <div className="pointer-events-none absolute top-4 right-4 z-20 px-3 py-1.5 rounded bg-black/75 border border-white/15 text-xs font-mono text-zinc-200">
+        <div className="pointer-events-none absolute top-4 right-4 z-20 px-3 py-1.5 bg-[#004437]/90 border border-[#B7F2E0]/40 cf-mono text-[12px] text-[#B7F2E0]">
           Interactive Physics Stage · Drag cards
         </div>
       </section>
-
-      <Modal
-        open={showEthicsModal}
-        onClose={() => setShowEthicsModal(false)}
-        title="Training Scope & Ethics"
-        description="Authorized rules of engagement for the CyberForge sandbox."
-        size="md"
-        footer={
-          <Button variant="primary" size="md" onClick={() => setShowEthicsModal(false)}>
-            Acknowledge Scope
-          </Button>
-        }
-      >
-        <div className="space-y-4 text-[14px] text-[#1C1F26] leading-relaxed">
-          <div className="p-3.5 rounded-md bg-[#F3EFE6] border border-[#111317]/15">
-            <h3 className="text-[14px] font-bold text-[#111317] mb-1">
-              1. Isolated Target Boundary
-            </h3>
-            <p>
-              All exploitation payloads and defensive patches execute strictly against the local,
-              sandboxed DVWA container (`127.0.0.1:8081`) on an isolated Docker network.
-            </p>
-          </div>
-          <div className="p-3.5 rounded-md bg-[#F3EFE6] border border-[#111317]/15">
-            <h3 className="text-[14px] font-bold text-[#111317] mb-1">
-              2. Non-Destructive Conduct
-            </h3>
-            <p>
-              Do not apply techniques learned here against external systems without explicit written
-              authorization. Automated fuzzing or probing outside challenge endpoints triggers rate
-              limits and security strikes.
-            </p>
-          </div>
-          <div className="p-3.5 rounded-md bg-[#F3EFE6] border border-[#111317]/15">
-            <h3 className="text-[14px] font-bold text-[#111317] mb-1">
-              3. Telemetry &amp; Academic Audit
-            </h3>
-            <p>
-              Every exploit attempt, patch selection, and verification replay is recorded in
-              PostgreSQL for progress tracking and instructor review.
-            </p>
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 
@@ -950,10 +1039,7 @@ export default function App() {
     routedContent = (
       <div className="min-h-[100dvh] w-full bg-[#F3EFE6] text-[#111317] flex items-center justify-center p-6 font-sans">
         <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-lg bg-[#FAF8F3] border border-[#111317]/15">
-          <div className="inline-flex items-center gap-2.5 text-sm font-bold tracking-[0.12em] uppercase text-[#111317]">
-            <CyberForgeAuthMark />
-            <span>CyberForge</span>
-          </div>
+          <BrandMark size={24} showWordmark surface="light" />
           <div className="inline-flex items-center gap-2 text-sm font-mono text-[#4B5260]">
             <span className="w-2 h-2 rounded-full bg-[#C81E1E] animate-pulse" />
             <span>Signing out...</span>
@@ -965,10 +1051,7 @@ export default function App() {
     routedContent = (
       <div className="min-h-[100dvh] w-full bg-[#F3EFE6] text-[#111317] flex items-center justify-center p-6 font-sans">
         <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-lg bg-[#FAF8F3] border border-[#111317]/15">
-          <div className="inline-flex items-center gap-2.5 text-sm font-bold tracking-[0.12em] uppercase text-[#111317]">
-            <CyberForgeAuthMark />
-            <span>CyberForge</span>
-          </div>
+          <BrandMark size={24} showWordmark surface="light" />
           <div className="inline-flex items-center gap-2 text-sm font-mono text-[#4B5260]">
             <span className="w-2 h-2 rounded-full bg-[#1E40AF] animate-pulse" />
             <span>Verifying active session...</span>
@@ -1030,104 +1113,94 @@ export default function App() {
         </section>
       </div>
     );
-  } else if (!currentUser) {
-    const requestedTarget = `${location.pathname}${location.search}`;
-    const safeNext = suppressNextRedirect ? null : sanitizePublicNextPath(requestedTarget);
-    const loginRedirect = suppressNextRedirect
-      ? '/login'
-      : location.pathname === '/'
-        ? '/signup'
-        : safeNext
-          ? `/login?next=${encodeURIComponent(safeNext)}`
-          : '/login';
-    routedContent = (
-      <Routes>
-        <Route path="/" element={<Navigate to="/signup" replace />} />
-        <Route path="/login" element={authElement} />
-        <Route path="/signup" element={authElement} />
-        <Route path="*" element={<Navigate to={loginRedirect} replace />} />
-      </Routes>
-    );
-  } else if (currentUser.role === 'defender') {
-    const nextParam = new URLSearchParams(location.search).get('next');
-    const safeAuthNext = sanitizePublicNextPath(nextParam, currentUser.role);
-    const defaultAuthLanding =
-      getUserPrefs(currentUser).defaultLanding === 'home'
-        ? '/home'
-        : defaultRouteForPublicRole(currentUser.role);
-    routedContent = (
-      <Routes>
-        <Route path="/" element={<Navigate to={defaultAuthLanding} replace />} />
-        <Route path="/login" element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />} />
-        <Route path="/signup" element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />} />
-        <Route
-          path="/home"
-          element={
-            <RoleLandingPage
-              user={currentUser}
-              role={currentUser.role || role}
-              email={currentUser.email || email}
-              onSignOut={handleLogout}
-              onNavigateToTasks={() => handleEnterConsole(null)}
-              onSelectChallenge={(challenge) => handleEnterConsole(challenge)}
-            />
-          }
-        />
-        <Route
-          path="/*"
-          element={
-            <DefenderConsole
-              user={currentUser}
-              capabilities={capabilities}
-              onSignOut={handleLogout}
-              onOpenOverview={handleOpenOverview}
-              onUserUpdated={handleUserUpdated}
-              onAccountDeleted={handleLogout}
-            />
-          }
-        />
-      </Routes>
-    );
   } else {
-    const nextParam = new URLSearchParams(location.search).get('next');
-    const safeAuthNext = sanitizePublicNextPath(nextParam, currentUser.role);
-    const defaultAuthLanding =
-      getUserPrefs(currentUser).defaultLanding === 'home'
-        ? '/home'
-        : defaultRouteForPublicRole(currentUser.role);
-    routedContent = (
-      <Routes>
-        <Route path="/" element={<Navigate to={defaultAuthLanding} replace />} />
-        <Route path="/login" element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />} />
-        <Route path="/signup" element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />} />
-        <Route
-          path="/home"
-          element={
-            <RoleLandingPage
-              user={currentUser}
-              role={currentUser.role || role}
-              email={currentUser.email || email}
-              onSignOut={handleLogout}
-              onNavigateToTasks={() => handleEnterConsole(null)}
-              onSelectChallenge={(challenge) => handleEnterConsole(challenge)}
-            />
-          }
-        />
-        <Route
-          path="/*"
-          element={
-            <AttackerConsole
-              user={currentUser}
-              capabilities={capabilities}
-              onSignOut={handleLogout}
-              onOpenOverview={handleOpenOverview}
-              onUserUpdated={handleUserUpdated}
-              onAccountDeleted={handleLogout}
-            />
-          }
-        />
-      </Routes>
-    );
+    const publicSiteRoutes = (user, landingPath) => {
+      const siteProps = {
+        currentUser: user,
+        defaultAuthLanding: landingPath,
+        onPrefetchApp: handlePrefetchApp,
+      };
+      return (
+        <>
+          <Route path="/" element={<PublicHomePage {...siteProps} />} />
+          <Route path="/ranges" element={<RangesPage {...siteProps} />} />
+          <Route path="/curriculum" element={<CurriculumPage {...siteProps} />} />
+          <Route path="/terms" element={<LegalPage docType="terms" {...siteProps} />} />
+          <Route path="/privacy" element={<LegalPage docType="privacy" {...siteProps} />} />
+          <Route
+            path="/acceptable-use"
+            element={<LegalPage docType="acceptable-use" {...siteProps} />}
+          />
+        </>
+      );
+    };
+
+    if (!currentUser) {
+      const requestedTarget = `${location.pathname}${location.search}`;
+      const safeNext = suppressNextRedirect ? null : sanitizePublicNextPath(requestedTarget);
+      const loginRedirect = suppressNextRedirect
+        ? '/login'
+        : location.pathname === '/'
+          ? '/signup'
+          : safeNext
+            ? `/login?next=${encodeURIComponent(safeNext)}`
+            : '/login';
+      routedContent = (
+        <Routes>
+          {publicSiteRoutes(null, '/dashboard')}
+          <Route path="/login" element={authElement} />
+          <Route path="/signup" element={authElement} />
+          <Route path="*" element={<Navigate to={loginRedirect} replace />} />
+        </Routes>
+      );
+    } else {
+      const nextParam = new URLSearchParams(location.search).get('next');
+      const safeAuthNext = sanitizePublicNextPath(nextParam, currentUser.role);
+      const defaultAuthLanding =
+        getUserPrefs(currentUser).defaultLanding === 'home'
+          ? '/home'
+          : defaultRouteForPublicRole(currentUser.role);
+      const RoleConsole = currentUser.role === 'defender' ? DefenderConsole : AttackerConsole;
+      routedContent = (
+        <Routes>
+          {publicSiteRoutes(currentUser, defaultAuthLanding)}
+          <Route
+            path="/login"
+            element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />}
+          />
+          <Route
+            path="/signup"
+            element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />}
+          />
+          <Route
+            path="/home"
+            element={
+              <RoleLandingPage
+                user={currentUser}
+                role={currentUser.role || role}
+                email={currentUser.email || email}
+                onSignOut={handleLogout}
+                onNavigateToTasks={() => handleEnterConsole(null)}
+                onSelectChallenge={(challenge) => handleEnterConsole(challenge)}
+              />
+            }
+          />
+          <Route
+            path="/*"
+            element={
+              <RoleConsole
+                user={currentUser}
+                capabilities={capabilities}
+                onSignOut={handleLogout}
+                onOpenOverview={handleOpenOverview}
+                onUserUpdated={handleUserUpdated}
+                onAccountDeleted={handleLogout}
+              />
+            }
+          />
+        </Routes>
+      );
+    }
   }
 
   return (
@@ -1135,15 +1208,12 @@ export default function App() {
       <div inert={curtainActive} className="min-h-[100dvh]">
         <Suspense
           fallback={
-            <div className="min-h-[100dvh] w-full bg-[#F3EFE6] text-[#111317] flex items-center justify-center p-6 font-sans">
-              <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-lg bg-[#FAF8F3] border border-[#111317]/15">
-                <div className="inline-flex items-center gap-2.5 text-sm font-bold tracking-[0.12em] uppercase text-[#111317]">
-                  <CyberForgeAuthMark />
-                  <span>CyberForge</span>
-                </div>
-                <div className="inline-flex items-center gap-2 text-sm font-mono text-[#4B5260]">
-                  <span className="w-2 h-2 rounded-full bg-[#1E40AF] animate-pulse" />
-                  <span>Loading operational module...</span>
+            <div className="min-h-[100dvh] w-full bg-[#F7F8F5] text-[#0F1614] flex items-center justify-center p-6 font-sans">
+              <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-lg bg-white border border-[#0F1614]/12 cf-ao-card">
+                <BrandMark size={24} showWordmark surface="light" />
+                <div className="inline-flex items-center gap-2 text-sm font-mono text-[#434E4B]">
+                  <span className="w-2 h-2 rounded-full bg-[#1D4ED8] animate-pulse" />
+                  <span>Loading module...</span>
                 </div>
               </div>
             </div>
@@ -1152,7 +1222,9 @@ export default function App() {
           {routedContent}
         </Suspense>
       </div>
-      <KineticTypeCurtain ref={curtainRef} onActiveChange={setCurtainActive} />
+      <Suspense fallback={null}>
+        <KineticTypeCurtain ref={curtainRef} onActiveChange={setCurtainActive} />
+      </Suspense>
     </>
   );
 }

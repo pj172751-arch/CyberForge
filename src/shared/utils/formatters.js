@@ -22,13 +22,6 @@ export function formatShortDate(value, fallback = '—') {
   return date.toISOString().slice(0, 10);
 }
 
-export function formatUtcTimeShort(value, fallback = '—') {
-  if (!value) return fallback;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toISOString().slice(11, 19) + ' UTC';
-}
-
 export function getInitials(input, fallback = 'CF') {
   const raw =
     input && typeof input === 'object'

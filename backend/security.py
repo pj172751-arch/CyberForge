@@ -468,6 +468,7 @@ def _revoke_family_locked(family_id: str, now: float) -> None:
     if not family:
         return
     family["revoked"] = True
+    family["last_tokens"] = None
     cur_jti = family.get("current_jti")
     cur_exp = float(family.get("active_refresh_exp", 0.0))
     if cur_jti and cur_exp > now:

@@ -5,23 +5,25 @@
 
 CyberForge is an **extensible, self-hosted Red <-> Blue cybersecurity academy** built with React 19, Vite, Tailwind CSS, FastAPI, PostgreSQL 16, and isolated containerized attack-defense ranges inside Docker. Powered by a data-driven **`Paths -> Courses -> Modules`** curriculum engine (`backend/curriculum/`) and a pluggable **`TargetAdapter`** driver layer (`backend/targets/base.py`), CyberForge verifies real offensive exploits and defensive remediations against live source-grounded targets rather than static CTF strings.
 
-**Live Range Baseline & Expansion:** Today's verified baseline ships **19 live range labs** across **14 Classic Web PHP labs** on DVWA (`127.0.0.1:8081`) and **5 Modern REST & GraphQL API labs** on `cf-modern-range` (`127.0.0.1:8082`), paired with **4 interactive Path 0 Foundations micro-labs** and **Blind Mystery Capstones**. CyberForge is not limited to 19 modules and continues expanding with new structured courses and range engines — starting with **`M3B cf-ai-range` (`:8083`)** for OWASP LLM, RAG, and Agentic MCP security.
+**Live Range Baseline & Expansion:** Today's verified baseline ships **24 live range labs** across **3 zero-egress container engines** — **14 Classic Web PHP labs** on DVWA (`127.0.0.1:8081`), **5 Modern REST & GraphQL API labs** on `cf-modern-range` (`127.0.0.1:8082`), and **5 deterministic AI, RAG & MCP/SOC labs** on `cf-ai-range` (`127.0.0.1:8083`, featuring the V2 interactive **Glass-Box AI X-Ray** trace viewer) — organized into **27 role-native courses** (`A00..A13`, `D00..D12`), paired with **4 interactive Path 0 Foundations micro-labs** and **3-engine Blind Mystery Capstones**.
 
 ---
 
-## Architecture & 7-Container Isolated Stack
+## Architecture & 9-Container Isolated Stack
 
-- **Public Academy Origin (`http://localhost:8080` -> `dist/public/`):** Serves the 3D Mission Hub (`/home`), Path/Course Roadmap, Attacker & Defender 4-Beat Studios, HTTP Request Workbench, Blind Sink Locate, Mystery CWE Capstones, 60s Active Recall Drills, and Profile/Settings. Edge Nginx blocks `/api/admin*`, `/api/moderators*`, `/api/attackers*`, `/api/defenders*`, `/api/activity*`, and `/api/reports*` (`404`), and `npm run verify` guarantees zero Ops bundle leakage.
-- **Operations Console Origin (`http://localhost:8443` -> `dist/ops/`):** Serves isolated Moderator and Admin operations consoles, Cohort Readiness & Medium-Blacklist Trap telemetry, challenge authoring, user governance, and DDE-safe CSV exports behind FastAPI's centralized RBAC/ABAC/ReBAC policy engine (`backend/policy.py`).
-- **Control & Data Planes:** FastAPI (`backend/main.py` + `middleware.py` + `routers/{auth,learner,ops}.py` on `:8000`) and PostgreSQL 16 (`app_db` on `app_internal`, host `:5433` -> `:5432`).
-- **Exact 7 Docker Containers (`docker-compose.yml`):**
+- **Public Academy Origin (`http://localhost:8080` -> `dist/public/`):** Serves the headerless learner workspace (`LearnerSidebarShell`), 27 role-native courses (`/dashboard`, `/courses/:courseId`), 3D Mission Hub (`/home`), Attacker & Defender 4-Beat Studios with resizable split panes, HTTP Request Workbench, Blind Sink Locate, Glass-Box AI X-Ray (`GlassBoxTraceView`), 3-engine Blind Mystery Capstones, and unified `AccountHubView` (`Profile`, `Workspace Settings`, `Account Lifecycle`). Edge Nginx blocks `/api/admin*`, `/api/moderators*`, `/api/attackers*`, `/api/defenders*`, `/api/activity*`, and `/api/reports*` (`404`), and `npm run verify` guarantees zero Ops bundle leakage.
+- **Operations Console Origin (`http://localhost:8443` -> `dist/ops/`):** Serves the isolated **Ops Governance V2 / V2.1** portal (`OpsSidebarShell`) with modular Admin (4-page) and Moderator (6-page) workspaces, 6 real-data Recharts visualizations (lazy-loaded with 0 preload bytes on `/login`), Cohort Readiness & Medium-Blacklist Trap telemetry, challenge authoring, user governance, and DDE-safe CSV exports behind FastAPI's centralized RBAC/ABAC/ReBAC policy engine (`backend/policy.py`).
+- **Control & Data Planes:** FastAPI (`backend/main.py` + `middleware.py` + `routers/{auth,learner,ops}.py` on `:8000`) and PostgreSQL 16 (`app_db` on `app_internal`, host `:5433` -> `:5432` when local Postgres occupies `5432`).
+- **Exact 9 Docker Containers (`docker-compose.yml`):**
   1. `app_db` (PostgreSQL 16 on `app_internal`)
   2. `dvwa_db` (MariaDB 10.4 on `range_isolated`, `internal: true`)
   3. `dvwa` (`vulnerables/web-dvwa` zero-egress on `range_isolated`)
   4. `range_proxy` (read-only Nginx proxy `127.0.0.1:8081` <-> `range_isolated`)
   5. `modern_range` (non-root read-only Python REST/GraphQL range on `modern_range_isolated`, `internal: true`)
   6. `modern_range_proxy` (read-only Nginx proxy `127.0.0.1:8082` <-> `modern_range_isolated`)
-  7. `gateway` (dual-origin BFF Nginx gateway on `127.0.0.1:8080` & `127.0.0.1:8443`)
+  7. `ai_range` (non-root read-only deterministic Python AI/RAG/MCP/SOC range on `ai_range_isolated`, `internal: true`, zero API keys)
+  8. `ai_range_proxy` (read-only Nginx proxy `127.0.0.1:8083` <-> `ai_range_isolated`)
+  9. `gateway` (dual-origin BFF Nginx gateway on `127.0.0.1:8080` & `127.0.0.1:8443`)
 
 ---
 
@@ -29,7 +31,7 @@ CyberForge is an **extensible, self-hosted Red <-> Blue cybersecurity academy** 
 
 1. **Admin (`:8443`):** Platform owner governing Moderator accounts (`moderator` table), multi-range `/health/ranges` telemetry, and audit logs.
 2. **Moderator (`:8443`):** Range instructor authoring/calibrating multi-engine challenges, monitoring Cohort Readiness & Medium-Blacklist Failures, managing Attacker/Defender cohorts, and exporting DDE-safe CSV reports.
-3. **Attacker (`:8080`):** Red Team learner progressing through `Path 0 -> Classic Web -> Modern API -> Blind Capstones`: locating tainted sinks blindly (`low`/`medium`/`high` diffs), probing via the **HTTP Workbench**, classifying CWEs in **Mystery Mode**, and escalating exploits against `:8081` and `:8082`.
+3. **Attacker (`:8080`):** Red Team learner progressing through `Path 0 -> Classic Web -> Modern API -> AI/Agentic/MCP -> Blind Capstones`: locating tainted sinks blindly (`low`/`medium`/`high` diffs), probing via the **HTTP Workbench**, inspecting **Glass-Box AI X-Ray** traces, classifying CWEs in **Mystery Mode**, and escalating exploits against `:8081`, `:8082`, and `:8083`.
 4. **Defender (`:8080`):** Blue Team learner completing **3-Gate Remediation** — `(1)` Blind Sink Locate, `(2)` Root-Cause Patch Audit Quiz (exposing AI-Copilot blacklist traps without spoiler leaks), and `(3)` Multi-Tier + Live Cohort Exploit Replay across target tiers (`low`/`medium`/`high`/`impossible` or `v1`–`v4`) plus cross-stack fixes (`PHP`/`Python`/`Node`).
 
 ---
@@ -52,7 +54,7 @@ CyberForge is an **extensible, self-hosted Red <-> Blue cybersecurity academy** 
 Ensure `.env` defines non-empty plane signatures (`CYBERFORGE_PUBLIC_PLANE_SIG` and `CYBERFORGE_OPS_PLANE_SIG`) matching FastAPI before booting `gateway`.
 
 ```powershell
-# 1. Start the 7-container Docker stack (Postgres, DVWA, Modern Range, Proxies, Gateway)
+# 1. Start the 9-container Docker stack (Postgres, DVWA, Modern Range, AI Range, Proxies, Gateway)
 docker compose up -d --remove-orphans
 docker compose ps
 
@@ -74,4 +76,4 @@ npm run verify
 | :--- | :--- | :--- |
 | **Tier 1 · Agent & Repo Entry** | Agent guardrails, commands, project overview | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [README.md](README.md) |
 | **Tier 2 · Product, Brand & UI Specs** | Personas, 7 Security Rings, typography, tokens, visual system | [PRODUCT.md](PRODUCT.md), [PRODUCT_CHARTER.md](PRODUCT_CHARTER.md), [DESIGN.md](DESIGN.md), [docs/BRAND_AND_DESIGN_SYSTEM.md](docs/BRAND_AND_DESIGN_SYSTEM.md) |
-| **Tier 3 · Architecture, Contracts & Continuity** | System topology, ADRs, range/ops contracts, active handoff & plans | [docs/architecture.md](docs/architecture.md), [docs/adr/ADR-001-dual-plane-and-schema-freeze.md](docs/adr/ADR-001-dual-plane-and-schema-freeze.md), [backend/targets/CONTRACT.md](backend/targets/CONTRACT.md), [src/ops/CONTRACT.md](src/ops/CONTRACT.md), [docs/PROJECT_MEMORY_HANDOFF.md](docs/PROJECT_MEMORY_HANDOFF.md), [docs/plans/task.md](docs/plans/task.md) |
+| **Tier 3 · Architecture, Contracts & Continuity** | System topology, ADRs, range/ops contracts, QA/demo runbooks, active handoff & plans | [docs/architecture.md](docs/architecture.md), [docs/adr/ADR-001-dual-plane-and-schema-freeze.md](docs/adr/ADR-001-dual-plane-and-schema-freeze.md), [backend/targets/CONTRACT.md](backend/targets/CONTRACT.md), [src/ops/CONTRACT.md](src/ops/CONTRACT.md), [docs/qa/MANUAL_QA_CHECKLIST.md](docs/qa/MANUAL_QA_CHECKLIST.md), [docs/qa/DEMO_RUNBOOK.md](docs/qa/DEMO_RUNBOOK.md), [docs/PROJECT_MEMORY_HANDOFF.md](docs/PROJECT_MEMORY_HANDOFF.md), [docs/plans/task.md](docs/plans/task.md) |

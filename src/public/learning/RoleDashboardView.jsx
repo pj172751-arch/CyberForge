@@ -170,7 +170,7 @@ export default function RoleDashboardView({
   }
 
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-6 space-y-8 bg-[#F3EFE6] text-[#111317]">
+    <div className="cf-paper-grain w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-6 space-y-8 bg-[#F3EFE6] text-[#111317]">
       {error && (
         <AlertBanner variant="error" title="Unable to load learning roadmap">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -186,11 +186,11 @@ export default function RoleDashboardView({
       )}
 
       <SkeletonHandoff loading={loading && !activeCourse} variant="dashboard">
-        <div className="space-y-8">
+        <div className="relative z-10 space-y-8">
           {/* Zone 1: Continue Learning Hero Card */}
           <section aria-label="Continue learning">
             {activeCourse ? (
-              <div className="bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg flex items-stretch overflow-hidden">
+              <div className="bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card cf-studio-wash rounded-lg flex items-stretch overflow-hidden">
                 <div className="p-6 flex-1 min-w-0 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
                   <div className="space-y-3 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
@@ -290,7 +290,7 @@ export default function RoleDashboardView({
       {/* Zone 2: Calm Belt & Review Status Row + Optional Novice Calibration Banner */}
       <section aria-label="Progress and review status" className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg px-5 py-4 flex flex-col justify-between gap-2">
+          <div className="bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card cf-ao-card-interactive cf-studio-wash rounded-lg px-5 py-4 flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-mono font-bold uppercase text-[#4B5260]">
                 Completed Courses
@@ -308,7 +308,7 @@ export default function RoleDashboardView({
             <div className="text-xs font-medium text-[#4B5260] truncate">{metrics.beltLabel}</div>
           </div>
 
-          <div className="bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg px-5 py-4 flex flex-col justify-between gap-2">
+          <div className="bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card cf-ao-card-interactive cf-studio-wash rounded-lg px-5 py-4 flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-mono font-bold uppercase text-[#4B5260]">
                 Live Labs Cleared
@@ -328,7 +328,7 @@ export default function RoleDashboardView({
             </div>
           </div>
 
-          <div className="bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg px-5 py-4 flex flex-col justify-between gap-2">
+          <div className="bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card cf-ao-card-interactive cf-studio-wash rounded-lg px-5 py-4 flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-mono font-bold uppercase text-[#4B5260]">
                 Skills Fading / Review
@@ -394,10 +394,12 @@ export default function RoleDashboardView({
         )}
 
         {aiSpotlightCourse && (
-          <div className="relative bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-4 overflow-hidden">
+          <div className="relative bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card cf-ao-card-interactive cf-studio-wash rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-4 overflow-hidden">
             <img
               src="/assets/art/ai-course-vellum-plate.jpg"
               alt=""
+              loading="lazy"
+              decoding="async"
               className="pointer-events-none select-none absolute right-0 top-0 h-full w-64 object-cover opacity-[0.16]"
             />
             <span aria-hidden="true" className="pointer-events-none select-none absolute top-1.5 left-2 font-mono text-xs leading-none text-[#111317]/30">+</span>

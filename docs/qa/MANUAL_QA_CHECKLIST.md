@@ -1,31 +1,41 @@
-# CyberForge Manual QA Checklist (Release Gate)
+# CyberForge Manual QA Checklist (Release Gate — 9-Container Stack)
 
-Run before tagging or releasing any milestone:
+Run before tagging, demoing, or submitting any milestone:
 
 ## 1. Automated Verification Gates
-- [ ] Backend unit, pedagogy, sandbox & policy suite passes (`38+` tests across `6` test files):
-  `.\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v`
-- [ ] Frontend lint, dual builds & bundle isolation pass: `npm run verify` (`ZERO_LEAKS_OK`)
+- [ ] Backend unit, pedagogy, sandbox, AI-range & policy suite passes (`61+` tests across `8` test files):
+  `$env:TESTING = "1"; .\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v`
+- [ ] Python bytecode compile passes cleanly: `.\.venv\Scripts\python.exe -m compileall -q backend targets`
+- [ ] Frontend lint, dual builds & bundle isolation pass: `npm run verify` (`oxlint 0/0`, `<500KB` max chunk, `ZERO_LEAKS_OK`, zero chart preload in `dist/ops/index.html`)
 - [ ] Slop/UI hygiene check passes cleanly: `node C:\Users\shahj\.gemini\config\skills\impeccable\scripts\detect.mjs --json src` (`[]`)
+- [ ] Motion audit passes with `0` hard errors (`✗`): `node --experimental-websocket <motion_check.mjs> --audit`
 - [ ] Schema freeze intact: `git diff --name-only backend/models.py` outputs nothing
 
-## 2. Live Infrastructure & Container Isolation (7 Containers)
-- [ ] `docker compose ps` shows all 7 containers healthy/up: `app_db`, `dvwa_db`, `dvwa`, `range_proxy`, `modern_range`, `modern_range_proxy`, `gateway`
+## 2. Live Infrastructure & Container Isolation (9 Containers)
+- [ ] `docker compose ps` shows all **9 containers** healthy/up: `app_db`, `dvwa_db`, `dvwa`, `range_proxy`, `modern_range`, `modern_range_proxy`, `ai_range`, `ai_range_proxy`, `gateway`
 - [ ] DVWA zero egress verified (`range_isolated` `internal: true`): `docker exec cyberforge-dvwa curl -sI -m 3 https://1.1.1.1` times out / fails
 - [ ] DVWA host access works via `http://127.0.0.1:8081/login.php` (`range_proxy`)
-- [ ] Modern Range zero egress verified (`modern_range_isolated` `internal: true`): outbound network call from `cyberforge-modern_range` fails (unreachable)
+- [ ] Modern Range zero egress verified (`modern_range_isolated` `internal: true`): outbound network check from `cyberforge-modern_range` fails (unreachable)
 - [ ] Modern Range host proxy health passes: `http://127.0.0.1:8082/health` returns `200` `{"status":"ok"}`
-- [ ] Combined range health endpoint (`GET /health/ranges`) reports both `dvwa` (`:8081`) and `modern` (`:8082`) reachable, with `8s` singleflight cache and Admin-only `?force=1` bypass
+- [ ] AI Range zero egress verified (`ai_range_isolated` `internal: true`): outbound network check from `cyberforge-ai_range` fails (unreachable)
+- [ ] AI Range host proxy health passes: `http://127.0.0.1:8083/health` returns `200` `{"status":"ok"}`
+- [ ] Combined range health endpoint (`GET /health/ranges`) reports all 3 engines healthy (`dvwa :8081`, `modern :8082`, `ai :8083`), with `8s` singleflight cache and Admin-only `?force=1` bypass
 
 ## 3. Dual-Origin Functional QA & Session Cohesion
 - [ ] **Public Origin (`http://localhost:8080`, `1440x900` & `390x844`):**
-  - [ ] Landing/Auth routes cleanly; `Keep me signed in (7 days)` (`remember_me`) controls persistent vs session cookie lifetime; clicking `/ops` or Moderator/Admin returns blocked feedback on public origin
-  - [ ] Multi-tab session sync (`sessionSync.js`): concurrent tab reloads / token refresh succeed without false reuse logout; logging out in one tab logs out sibling tabs cleanly
+  - [ ] Unauthenticated `M2B` `/` landing page loads cleanly with `0` authenticated `/api/*` `401` churn and `0px` horizontal overflow; clicking `/ops` or `/api/admin/stats` returns edge `404`/blocked feedback on public origin
+  - [ ] Auth routes cleanly; `Keep me signed in (7 days)` (`remember_me`) controls persistent vs session cookie lifetime
+  - [ ] Multi-tab session sync (`sessionSync.js`): concurrent tab reloads / token refresh succeed without false reuse logout; logging out in one tab logs out sibling tabs cleanly and resets sibling refresh window
+  - [ ] Headerless `LearnerSidebarShell` (`240px <-> 64px` collapse + `[` shortcut), `ResizableSplitPane` (`32%–68%`), and unified `AccountHubView` (`Profile`, `Workspace Settings`, `Account Lifecycle` hold-to-confirm) work cleanly
+  - [ ] `27` role-native courses (`/dashboard`, `/courses/:courseId`) enforce cross-role `403` isolation and rate-limited Mini-Exams
   - [ ] Inline 2-click `Sign Out -> Confirm?` clears cookies and displays clean sign-out confirmation; browser Back after sign-out does not resurrect stale pages (`no-store` + `bfcache` check)
-  - [ ] `/home` 19-module 3D Hub (`All` / `Classic Web` / `Modern API` filters, range status popover, `Resume` CTA) & `/tracks` load cleanly
-  - [ ] Attacker: Sink locator, `HttpWorkbench` probe + draft recovery, Mystery Mode CWE classify, exploit execution (`low` -> `high` -> `impossible` / `v1`..`v4`) across both DVWA (`:8081`) and Modern API (`:8082`), `429` warning banner preserves payload input, `?tier=` / `?mystery=1` preserved across reload
-  - [ ] Defender: Source inspection, hardening (`low` -> `impossible` / `v1`..`v4`), `?mystery=1` Blind Capstone mode, verified defense logging, no dead `RECON` filter chip
-- [ ] **Ops Origin (`http://localhost:8443`):**
-  - [ ] Admin: Moderator management, Infrastructure Ledger `/health/ranges` (`:8081` + `:8082`) cached age badge + forced refresh (`?force=1`), 12h Ops refresh TTL
-  - [ ] Moderator: Challenge CRUD, Cohort Readiness matrix, cohort monitoring, authenticated CSV export (`/api/reports/export`), 2-click Sign Out confirms clean cookie clearing
-- [ ] Zero uncaught browser console errors or failed critical assets across both origins
+  - [ ] `/home` 3D Hub (`All` / `Classic Web` / `Modern API` / `AI & Agentic` filters, range status popover, `Resume` CTA) loads cleanly
+  - [ ] Attacker: Blind Sink Locate, `HttpWorkbench` probe + draft recovery, Mystery Mode CWE classify, exploit execution (`low` -> `high` -> `impossible` / `v1`..`v4`) across DVWA (`:8081`), Modern API (`:8082`), and AI Range (`:8083` with `GlassBoxTraceView` X-Ray), `429` warning banner preserves payload input, `?tier=` / `?mystery=1` preserved across reload
+  - [ ] Defender: 3-Gate remediation (Blind Sink Locate -> Root-Cause Patch Audit Quiz -> Multi-Tier + Cohort Exploit Replay with `Normal Traffic OK` benign regression check on AI labs), `?mystery=1` Blind Capstone mode, Cross-Stack Transfer (`PHP`/`Python`/`Node`), no dead `RECON` filter chip
+- [ ] **Ops Origin (`http://localhost:8443` — Ops Governance V2 / V2.1):**
+  - [ ] Split-screen `/login` loads `0` Recharts preload bytes; 12h Ops refresh TTL enforced
+  - [ ] `OpsSidebarShell` navigates cleanly across modular Admin (4-page) & Moderator (6-page) workspaces with single `<Select>` carets and `0px` overflow
+  - [ ] All 6 real-data Recharts visualizations render with `0` console/CSP/Recharts warnings; URL bar drilldowns (`?inspect=` / `?engine=`) work
+  - [ ] Admin: Moderator management, Infrastructure Ledger `/health/ranges` (`:8081` + `:8082` + `:8083`) cached age badge + forced refresh (`?force=1`)
+  - [ ] Moderator: Challenge CRUD, Cohort Readiness matrix, cohort monitoring, DDE-safe authenticated CSV export (`/api/reports/export`), 2-click Sign Out confirms clean cookie clearing
+- [ ] Zero uncaught browser console errors, zero HTTP `>=500`, zero failed critical assets, and all synthetic test accounts purged from Postgres

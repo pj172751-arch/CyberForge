@@ -5,6 +5,19 @@ function normalizePath(pathname) {
   return clean || '/';
 }
 
+const PUBLIC_MARKETING_ROUTE_SET = new Set([
+  '/',
+  '/ranges',
+  '/curriculum',
+  '/terms',
+  '/privacy',
+  '/acceptable-use',
+]);
+
+export function isPublicMarketingPath(pathname) {
+  return PUBLIC_MARKETING_ROUTE_SET.has(normalizePath(pathname));
+}
+
 const COURSE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 
 const SHARED_PUBLIC_TABS = {
@@ -212,7 +225,9 @@ export function sanitizePublicNextPath(next, role) {
 
   const cleanPath = normalizePath(parsed.pathname);
   if (!SAFE_RELATIVE_PATH_RE.test(cleanPath)) return null;
-  if (cleanPath === '/' || cleanPath === '/login' || cleanPath === '/signup') return null;
+  if (isPublicMarketingPath(cleanPath) || cleanPath === '/login' || cleanPath === '/signup') {
+    return null;
+  }
 
   if (role && classifyPublicPath(cleanPath, role).status !== 'ok') {
     return null;
@@ -271,8 +286,38 @@ export function resolveCrossRoleBridgePath(pathname, role) {
   return null;
 }
 
+const DESTINATION_LABELS = {
+  '/dashboard': 'Learning Dashboard',
+  '/courses': 'Course Catalog',
+  '/home': '3D Mission Hub',
+  '/courses/a00_foundations': 'Course A00 · Foundations (Red)',
+  '/courses/a01_sqli': 'Course A01 · SQL Injection (Red)',
+  '/courses/a09_jwt_auth': 'Course A09 · JWT Auth Traps (Red)',
+  '/courses/a11_ai_chat_docs': 'Course A11 · AI & RAG Security (Red)',
+  '/courses/d00_threat_triage': 'Course D00 · Threat Triage (Blue)',
+  '/courses/d01_soc_injection': 'Course D01 · Injection Defense (Blue)',
+  '/courses/d08_jwt_pinning': 'Course D08 · JWT Pinning (Blue)',
+  '/courses/d10_ai_chat_docs': 'Course D10 · AI & RAG Defense (Blue)',
+};
+
+export function describePublicNextPath(nextPath) {
+  const safe = sanitizePublicNextPath(nextPath);
+  if (!safe) return null;
+  const cleanPath = normalizePath(safe);
+  if (DESTINATION_LABELS[cleanPath]) return DESTINATION_LABELS[cleanPath];
+  const courseId = getCourseIdFromPath(cleanPath);
+  if (courseId) return `Course ${courseId.toUpperCase()}`;
+  return cleanPath;
+}
+
 export function getPublicDocumentTitle(pathname, role, challengeTitle = '') {
   const path = normalizePath(pathname);
+  if (path === '/') return 'CyberForge — White-Box Cybersecurity Range';
+  if (path === '/ranges') return 'Live Ranges — CyberForge';
+  if (path === '/curriculum') return 'Curriculum (27 Courses) — CyberForge';
+  if (path === '/terms') return 'Terms of Service — CyberForge';
+  if (path === '/privacy') return 'Privacy Policy — CyberForge';
+  if (path === '/acceptable-use') return 'Acceptable Use Policy — CyberForge';
   if (path === '/login') return 'Sign In — CyberForge';
   if (path === '/signup') return 'Create Account — CyberForge';
   if (path === '/home') return 'Mission Hub — CyberForge';

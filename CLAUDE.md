@@ -1,9 +1,9 @@
 # CyberForge Assistant Guide
 
-Refer to [AGENTS.md](AGENTS.md) for the active architecture snapshot, mandatory execution loop, 7 Permanent Gates, and progressive-disclosure routing table. On session resume, read [docs/PROJECT_MEMORY_HANDOFF.md](docs/PROJECT_MEMORY_HANDOFF.md) first.
+Refer to [AGENTS.md](AGENTS.md) for the active architecture snapshot, **Always-On Self-Activating Unified Workflow** (`GSD Core + Tiered /swarm + using-superpowers + ask-matt + prompt-engineer + context7-mcp + ponytail (full) + CodeRabbit + Oil UI / Impeccable / Generative UI` — invoke proactively even without explicit slash commands), 7 Permanent Gates, and progressive-disclosure routing table. On session resume, read [docs/PROJECT_MEMORY_HANDOFF.md](docs/PROJECT_MEMORY_HANDOFF.md) first.
 
 ## Key Developer Commands (Windows PowerShell 5.1)
-- **Start 7-Container Stack:** `docker compose up -d --remove-orphans`
+- **Start 9-Container Stack:** `docker compose up -d --remove-orphans`
 - **Verify Container Status:** `docker compose ps`
 - **Run FastAPI Backend (`:8000`):** `.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 0.0.0.0 --port 8000`
 - **Full Backend Test & Audit Suite:** `.\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v`

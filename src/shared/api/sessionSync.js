@@ -124,6 +124,8 @@ function dispatchSyncPayload(payload) {
   }
   if (payload.type === 'REFRESHED') {
     lastSiblingRefreshAt = typeof payload.ts === 'number' ? payload.ts : Date.now();
+  } else if (payload.type === 'LOGOUT' || payload.type === 'LOGIN') {
+    lastSiblingRefreshAt = 0;
   }
   const event = {
     type: payload.type,

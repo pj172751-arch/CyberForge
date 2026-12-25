@@ -105,6 +105,19 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist/public',
       emptyOutDir: true,
+      modulePreload: {
+        resolveDependencies(_filename, deps) {
+          return deps.filter(
+            (dep) =>
+              !dep.includes('three-core') &&
+              !dep.includes('three-webgl') &&
+              !dep.includes('physics-vendor') &&
+              !dep.includes('motion-vendor') &&
+              !dep.includes('shared-console') &&
+              !dep.includes('public-site')
+          );
+        },
+      },
       rolldownOptions: {
         output: {
           codeSplitting: {

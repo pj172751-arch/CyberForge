@@ -142,6 +142,8 @@ export default function GlassBoxTraceView({
       <img
         src="/assets/art/ai-xray-darkroom-plate.jpg"
         alt=""
+        loading="lazy"
+        decoding="async"
         className="absolute inset-0 w-full h-full object-cover opacity-[0.16] pointer-events-none select-none"
       />
       <CornerRegisterTicks />

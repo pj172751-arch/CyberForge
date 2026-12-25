@@ -225,13 +225,29 @@ export async function fetchSessionUser() {
   }
 }
 
-export async function registerUser({ fullName, email, password, role, rememberMe = true }) {
+export async function registerUser({
+  fullName,
+  email,
+  password,
+  role,
+  rememberMe = true,
+  acceptedTerms = false,
+}) {
   const username = (fullName || '').trim();
   const cleanEmail = (email || '').trim().toLowerCase();
   if (!username || !cleanEmail || !password) {
     return {
       success: false,
       error: 'Username, email, and password are required.',
+      status: 400,
+      retryAfter: null,
+    };
+  }
+  if (acceptedTerms !== true) {
+    return {
+      success: false,
+      error:
+        'Please accept the Terms of Service, Privacy Policy, and Acceptable Use Policy to create an account.',
       status: 400,
       retryAfter: null,
     };
@@ -244,6 +260,7 @@ export async function registerUser({ fullName, email, password, role, rememberMe
       password,
       role: role || 'attacker',
       remember_me: Boolean(rememberMe),
+      accepted_terms: true,
     },
     'Registration failed.'
   );

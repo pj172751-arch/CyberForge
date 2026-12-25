@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
   ArrowRight,
@@ -69,13 +69,16 @@ import { ButtonToProgress, TabPillGlide } from '../ui/microSpells';
 import { KineticTitleRoll } from '../ui/kinetic';
 import LearnerSidebarShell from '../../public/layout/LearnerSidebarShell';
 import CrossStackTransferCard from './CrossStackTransferCard';
-import { AccountHubView } from '../../public/account/AccountHubView';
-import OnboardingDojoModal from './OnboardingDojoModal';
 import StudioBriefPanel from './StudioBriefPanel';
 import CourseFocusSidebar from '../../public/learning/CourseFocusSidebar';
 import CourseHub from '../../public/learning/CourseHub';
 import FocusBreadcrumbBar from '../../public/learning/FocusBreadcrumbBar';
 import ResizableSplitPane from '../../public/learning/ResizableSplitPane';
+
+const AccountHubView = lazy(() =>
+  import('../../public/account/AccountHubView').then((m) => ({ default: m.AccountHubView }))
+);
+const OnboardingDojoModal = lazy(() => import('./OnboardingDojoModal'));
 import StudioDarkroomPane from '../../public/learning/StudioDarkroomPane';
 import {
   findNextTrackChallenge,
@@ -2597,35 +2600,41 @@ export default function DefenderConsole({
           {activeTab === 'alerts' && renderAlertsTab()}
           {(activeTab === 'profile' || activeTab === 'settings') && (
             <div className="flex-1 lg:min-h-0 lg:overflow-y-auto">
-              <AccountHubView
-                user={user}
-                stats={profileStats}
-                initialSubTab={activeTab === 'settings' ? 'settings' : 'profile'}
-                onSubTabChange={(sub) => {
-                  if (sub === 'settings' && activeTab !== 'settings') {
-                    navigate('/settings');
-                  } else if (sub === 'profile' && activeTab !== 'profile') {
-                    navigate('/profile');
-                  }
-                }}
-                onUserUpdated={onUserUpdated}
-                onAccountDeleted={onAccountDeleted || onSignOut}
-                onSignOut={onSignOut}
-              />
+              <Suspense fallback={<div className="p-6"><SkeletonRows rows={6} /></div>}>
+                <AccountHubView
+                  user={user}
+                  stats={profileStats}
+                  initialSubTab={activeTab === 'settings' ? 'settings' : 'profile'}
+                  onSubTabChange={(sub) => {
+                    if (sub === 'settings' && activeTab !== 'settings') {
+                      navigate('/settings');
+                    } else if (sub === 'profile' && activeTab !== 'profile') {
+                      navigate('/profile');
+                    }
+                  }}
+                  onUserUpdated={onUserUpdated}
+                  onAccountDeleted={onAccountDeleted || onSignOut}
+                  onSignOut={onSignOut}
+                />
+              </Suspense>
             </div>
           )}
         </>
       )}
-      <OnboardingDojoModal
-        key={`def-dojo-${dojoOpen ? 'open' : 'closed'}`}
-        open={dojoOpen}
-        onClose={() => setDojoOpen(false)}
-        onLaunchFirstLab={handleSelectNextPending}
-        roadmap={roadmap}
-        initialMode="placement"
-        role="defender"
-        user={user}
-      />
+      {dojoOpen && (
+        <Suspense fallback={null}>
+          <OnboardingDojoModal
+            key={`def-dojo-${dojoOpen ? 'open' : 'closed'}`}
+            open={dojoOpen}
+            onClose={() => setDojoOpen(false)}
+            onLaunchFirstLab={handleSelectNextPending}
+            roadmap={roadmap}
+            initialMode="placement"
+            role="defender"
+            user={user}
+          />
+        </Suspense>
+      )}
       <TactileToast toasts={toasts} onDismiss={dismissToast} />
     </LearnerSidebarShell>
   );

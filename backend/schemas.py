@@ -61,6 +61,16 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=10, max_length=72)
     role: Literal["attacker", "defender"]
     remember_me: bool = Field(default=True)
+    accepted_terms: bool
+
+    @field_validator("accepted_terms")
+    @classmethod
+    def check_accepted_terms(cls, v: bool) -> bool:
+        if v is not True:
+            raise ValueError(
+                "You must accept the Terms of Service, Privacy Policy, and Acceptable Use Policy to register."
+            )
+        return v
 
     @field_validator("password")
     @classmethod

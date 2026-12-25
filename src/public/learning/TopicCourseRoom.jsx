@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   ArrowCounterClockwise,
   ArrowLeft,
@@ -14,7 +14,7 @@ import {
   SealCheck,
   WarningCircle,
 } from '@phosphor-icons/react';
-import { AlertBanner, Button, EmptyState } from '../../components/ui/primitives';
+import { AlertBanner, Button, EmptyState, SkeletonRows } from '../../components/ui/primitives';
 import { ArchivalArtBackdrop, SkeletonHandoff } from '../../components/ui/microSpells';
 import {
   getUserPrefs,
@@ -23,7 +23,7 @@ import {
   setLastCourse,
   writeCourseUnitProgress,
 } from '../../shared/api/sessionSync';
-import CourseMiniExam from './CourseMiniExam';
+const CourseMiniExam = lazy(() => import('./CourseMiniExam'));
 import {
   formatEngineLabel,
   getCourseCode,
@@ -652,6 +652,8 @@ function TopicCourseRoomInner({
             <img
               src="/assets/art/ai-course-vellum-plate.jpg"
               alt=""
+              loading="lazy"
+              decoding="async"
               className="pointer-events-none select-none absolute right-0 top-0 h-full w-72 object-cover opacity-[0.16]"
             />
             <span aria-hidden="true" className="pointer-events-none select-none absolute top-1.5 left-2 font-mono text-xs leading-none text-[#111317]/30">+</span>
@@ -924,18 +926,20 @@ function TopicCourseRoomInner({
               onSkipToExam={() => selectUnit('exam')}
             />
           ) : (
-            <CourseMiniExam
-              courseId={courseId}
-              miniExam={courseDetail.mini_exam}
-              onSubmitExam={handleExamSubmit}
-              onGoNextCourse={
-                nextCourseId && typeof onOpenNextCourse === 'function'
-                  ? () => onOpenNextCourse(nextCourseId)
-                  : undefined
-              }
-              nextCourseTitle={nextCourseTitle}
-              role={role}
-            />
+            <Suspense fallback={<div className="p-6"><SkeletonRows rows={5} /></div>}>
+              <CourseMiniExam
+                courseId={courseId}
+                miniExam={courseDetail.mini_exam}
+                onSubmitExam={handleExamSubmit}
+                onGoNextCourse={
+                  nextCourseId && typeof onOpenNextCourse === 'function'
+                    ? () => onOpenNextCourse(nextCourseId)
+                    : undefined
+                }
+                nextCourseTitle={nextCourseTitle}
+                role={role}
+              />
+            </Suspense>
           )}
         </main>
       </div>

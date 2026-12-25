@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..auth import dummy_verify_password, hash_password, verify_password
 from ..database import get_db
 from ..dvwa import check_dvwa_health
-from ..models import Admin, Attempt, Attacker, Challenge, Defense, Defender, Moderator
+from ..models import Admin, Alert, Attempt, Attacker, Challenge, Defense, Defender, Moderator
 from ..policy import Action, authorize, build_bff_session_context, is_role_allowed_on_plane, utc_now_naive
 from ..schemas import (
     AccountDeleteRequest,
@@ -229,10 +229,21 @@ def register(req: RegisterRequest, request: Request, response: Response, db: Ses
         created_at=utc_now_naive(),
     )
     db.add(new_user)
+    db.flush()
+    user_id = getattr(new_user, id_attr)
+    db.add(
+        Alert(
+            alert_type="GOVERNANCE_AUDIT",
+            message=(
+                f"[TERMS_ACCEPTED] user_id={user_id} role={req.role} "
+                f"policy_version=2026-12-demo"
+            ),
+            timestamp=utc_now_naive(),
+        )
+    )
     db.commit()
     db.refresh(new_user)
 
-    user_id = getattr(new_user, id_attr)
     persistent = bool(req.remember_me) if plane == "public" else True
     tokens = issue_session_tokens(
         user_id,

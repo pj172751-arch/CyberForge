@@ -65,6 +65,15 @@ const FORBIDDEN_OPS_TOKENS = [
   'ResizableSplitPane',
   'AccountHubView',
   'GlassBoxTraceView',
+  'PublicSiteLayout',
+  'PublicHomePage',
+  'RangesPage',
+  'CurriculumPage',
+  'LegalPage',
+  'OrbitalCompass',
+  'RetroWorkbench',
+  'CyberForgeWordmark',
+  'CyberSprites',
 ];
 
 function fail(msg) {

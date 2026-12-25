@@ -3,7 +3,7 @@ import { broadcastAuthEvent, purgeUserDrafts } from './sessionSync';
 import { utf8ByteLength } from '../utils/formatters';
 import { clearCurrentUser } from '../../utils/authStorage';
 
-export const ROLE_BADGE_VARIANT = {
+const ROLE_BADGE_VARIANT = {
   admin: 'amber',
   moderator: 'amber',
   attacker: 'red',

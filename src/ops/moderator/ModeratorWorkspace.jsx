@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
   ChartBar,
@@ -16,17 +16,18 @@ import { getUserPrefs, PREFS_UPDATED_EVENT, saveUserPrefs } from '../../shared/a
 import { downloadAuthenticatedCsv, exportActivityCsvUrl } from '../api/opsApi';
 import { classifyOpsPath, getOpsDocumentTitle, moderatorPathForTab } from '../../utils/opsRoutes';
 import { RouteFeedback } from '../../components/ui/RouteFeedback';
-import { AlertBanner } from '../../components/ui/primitives';
+import { AlertBanner, SkeletonRows } from '../../components/ui/primitives';
 import { TactileToast } from '../../components/ui/spells';
 import OpsSidebarShell from '../layout/OpsSidebarShell';
-import OpsAccountPanel from '../components/OpsAccountPanel';
 import { useOpsToasts } from '../opsUtils';
-import ModeratorOverviewTab from './ModeratorOverviewTab';
-import ModeratorReadinessTab from './ModeratorReadinessTab';
-import ModeratorChallengesTab from './ModeratorChallengesTab';
-import ModeratorAttackersTab from './ModeratorAttackersTab';
-import ModeratorDefendersTab from './ModeratorDefendersTab';
-import ModeratorActivityTab from './ModeratorActivityTab';
+
+const OpsAccountPanel = lazy(() => import('../components/OpsAccountPanel'));
+const ModeratorOverviewTab = lazy(() => import('./ModeratorOverviewTab'));
+const ModeratorReadinessTab = lazy(() => import('./ModeratorReadinessTab'));
+const ModeratorChallengesTab = lazy(() => import('./ModeratorChallengesTab'));
+const ModeratorAttackersTab = lazy(() => import('./ModeratorAttackersTab'));
+const ModeratorDefendersTab = lazy(() => import('./ModeratorDefendersTab'));
+const ModeratorActivityTab = lazy(() => import('./ModeratorActivityTab'));
 
 export default function ModeratorWorkspace({ user, onSignOut, onOpenOverview }) {
   const location = useLocation();
@@ -242,123 +243,125 @@ export default function ModeratorWorkspace({ user, onSignOut, onOpenOverview }) 
         <AlertBanner variant="error" message={error} onDismiss={() => setError('')} className="mb-4" />
       )}
 
-      {activeTab === 'overview' && (
-        <ModeratorOverviewTab
-          challenges={challenges}
-          attackers={attackers}
-          defenders={defenders}
-          readiness={readiness}
-          activity={activity}
-          loading={loading}
-          syncing={syncing}
-          onSyncNow={() => syncModeratorData({ notify: true })}
-          onNavigateTab={setActiveTab}
-          onDrillReadiness={(preset) => {
-            const qs = new URLSearchParams();
-            if (preset?.engine && preset.engine !== 'all') qs.set('engine', preset.engine);
-            if (preset?.triage && preset.triage !== 'all') qs.set('triage', preset.triage);
-            const suffix = qs.toString() ? `?${qs.toString()}` : '';
-            navigate(`${moderatorPathForTab('readiness')}${suffix}`);
-          }}
-          onNewLab={() => {
-            setActiveTab('challenges');
-            setNewLabSignal((n) => n + 1);
-          }}
-          onAddAttacker={() => {
-            setActiveTab('attackers');
-            setNewAttSignal((n) => n + 1);
-          }}
-          onAddDefender={() => {
-            setActiveTab('defenders');
-            setNewDefSignal((n) => n + 1);
-          }}
-          onExportCsv={handleOverviewExportCsv}
-        />
-      )}
+      <Suspense fallback={<div className="p-6"><SkeletonRows rows={6} /></div>}>
+        {activeTab === 'overview' && (
+          <ModeratorOverviewTab
+            challenges={challenges}
+            attackers={attackers}
+            defenders={defenders}
+            readiness={readiness}
+            activity={activity}
+            loading={loading}
+            syncing={syncing}
+            onSyncNow={() => syncModeratorData({ notify: true })}
+            onNavigateTab={setActiveTab}
+            onDrillReadiness={(preset) => {
+              const qs = new URLSearchParams();
+              if (preset?.engine && preset.engine !== 'all') qs.set('engine', preset.engine);
+              if (preset?.triage && preset.triage !== 'all') qs.set('triage', preset.triage);
+              const suffix = qs.toString() ? `?${qs.toString()}` : '';
+              navigate(`${moderatorPathForTab('readiness')}${suffix}`);
+            }}
+            onNewLab={() => {
+              setActiveTab('challenges');
+              setNewLabSignal((n) => n + 1);
+            }}
+            onAddAttacker={() => {
+              setActiveTab('attackers');
+              setNewAttSignal((n) => n + 1);
+            }}
+            onAddDefender={() => {
+              setActiveTab('defenders');
+              setNewDefSignal((n) => n + 1);
+            }}
+            onExportCsv={handleOverviewExportCsv}
+          />
+        )}
 
-      {activeTab === 'readiness' && (
-        <ModeratorReadinessTab
-          readiness={readiness}
-          onOpenLabActivity={(challengeId) => {
-            setChallengeFilter(String(challengeId));
-            setActiveTab('activity');
-          }}
-        />
-      )}
+        {activeTab === 'readiness' && (
+          <ModeratorReadinessTab
+            readiness={readiness}
+            onOpenLabActivity={(challengeId) => {
+              setChallengeFilter(String(challengeId));
+              setActiveTab('activity');
+            }}
+          />
+        )}
 
-      {activeTab === 'challenges' && (
-        <ModeratorChallengesTab
-          user={user}
-          challenges={challenges}
-          loading={loading}
-          compactTables={compactTables}
-          openCreateSignal={newLabSignal}
-          onRefresh={() => syncModeratorData()}
-          pushToast={pushToast}
-        />
-      )}
+        {activeTab === 'challenges' && (
+          <ModeratorChallengesTab
+            user={user}
+            challenges={challenges}
+            loading={loading}
+            compactTables={compactTables}
+            openCreateSignal={newLabSignal}
+            onRefresh={() => syncModeratorData()}
+            pushToast={pushToast}
+          />
+        )}
 
-      {activeTab === 'attackers' && (
-        <ModeratorAttackersTab
-          user={user}
-          attackers={attackers}
-          activity={activity}
-          loading={loading}
-          compactTables={compactTables}
-          openCreateSignal={newAttSignal}
-          onRefresh={() => syncModeratorData()}
-          pushToast={pushToast}
-        />
-      )}
+        {activeTab === 'attackers' && (
+          <ModeratorAttackersTab
+            user={user}
+            attackers={attackers}
+            activity={activity}
+            loading={loading}
+            compactTables={compactTables}
+            openCreateSignal={newAttSignal}
+            onRefresh={() => syncModeratorData()}
+            pushToast={pushToast}
+          />
+        )}
 
-      {activeTab === 'defenders' && (
-        <ModeratorDefendersTab
-          user={user}
-          defenders={defenders}
-          activity={activity}
-          loading={loading}
-          compactTables={compactTables}
-          openCreateSignal={newDefSignal}
-          onRefresh={() => syncModeratorData()}
-          pushToast={pushToast}
-        />
-      )}
+        {activeTab === 'defenders' && (
+          <ModeratorDefendersTab
+            user={user}
+            defenders={defenders}
+            activity={activity}
+            loading={loading}
+            compactTables={compactTables}
+            openCreateSignal={newDefSignal}
+            onRefresh={() => syncModeratorData()}
+            pushToast={pushToast}
+          />
+        )}
 
-      {activeTab === 'activity' && (
-        <ModeratorActivityTab
-          challenges={challenges}
-          attackers={attackers}
-          defenders={defenders}
-          activity={activity}
-          eventTypeFilter={eventTypeFilter}
-          onEventTypeChange={setEventTypeFilter}
-          challengeFilter={challengeFilter}
-          onChallengeFilterChange={setChallengeFilter}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          autoPoll={autoPoll}
-          onAutoPollChange={handleToggleAutoPoll}
-          loading={loading}
-          error={error}
-          compactTables={compactTables}
-          pushToast={pushToast}
-        />
-      )}
+        {activeTab === 'activity' && (
+          <ModeratorActivityTab
+            challenges={challenges}
+            attackers={attackers}
+            defenders={defenders}
+            activity={activity}
+            eventTypeFilter={eventTypeFilter}
+            onEventTypeChange={setEventTypeFilter}
+            challengeFilter={challengeFilter}
+            onChallengeFilterChange={setChallengeFilter}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            autoPoll={autoPoll}
+            onAutoPollChange={handleToggleAutoPoll}
+            loading={loading}
+            error={error}
+            compactTables={compactTables}
+            pushToast={pushToast}
+          />
+        )}
 
-      {(activeTab === 'profile' || activeTab === 'settings') && (
-        <OpsAccountPanel
-          user={user}
-          section={activeTab}
-          onSectionChange={setActiveTab}
-          onAccountDeleted={onSignOut}
-          stats={[
-            { label: 'Labs Live', value: challenges.length, accent: 'blue' },
-            { label: 'Red Team', value: attackers.length, accent: 'red' },
-            { label: 'Blue Team', value: defenders.length, accent: 'teal' },
-            { label: 'Feed Items', value: activity.length, accent: 'amber' },
-          ]}
-        />
-      )}
+        {(activeTab === 'profile' || activeTab === 'settings') && (
+          <OpsAccountPanel
+            user={user}
+            section={activeTab}
+            onSectionChange={setActiveTab}
+            onAccountDeleted={onSignOut}
+            stats={[
+              { label: 'Labs Live', value: challenges.length, accent: 'blue' },
+              { label: 'Red Team', value: attackers.length, accent: 'red' },
+              { label: 'Blue Team', value: defenders.length, accent: 'teal' },
+              { label: 'Feed Items', value: activity.length, accent: 'amber' },
+            ]}
+          />
+        )}
+      </Suspense>
 
       <TactileToast toasts={toasts} onDismiss={dismissToast} />
     </OpsSidebarShell>

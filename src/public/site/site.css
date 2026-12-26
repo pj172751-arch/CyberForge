@@ -83,11 +83,6 @@
   border-bottom: 1px solid rgba(0, 68, 55, 0.22);
 }
 
-.cf-defer-section {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 580px;
-}
-
 .cf-stepped-header-blur {
   display: none;
 }
@@ -304,7 +299,7 @@
   transform: translateX(-50%) translateY(0) scale(1);
 }
 
-/* Subtle interactive sprite nudge (hover/focus only — zero idle bounce loops) */
+/* Subtle interactive sprite nudge (hover/focus only, zero idle bounce loops) */
 .cf-sprite-interactive {
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }

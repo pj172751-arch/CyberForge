@@ -175,19 +175,6 @@ export const COURSES = [
     module_count: 3,
   },
   {
-    course_id: 'a13_blind_capstone',
-    code: 'A13',
-    role_scope: 'attacker',
-    title: 'Blind Offensive Capstone',
-    subtitle: 'Unlabeled cross-engine targets (:8081, :8082 & :8083): read raw handler sinks, classify CWEs, and exploit blind.',
-    level: 'Capstone',
-    status: 'capstone',
-    estimated_mins: 60,
-    target_engine: 'mixed',
-    engine_label: 'Cross-Engine :8081/:8082/:8083',
-    module_count: 14,
-  },
-  {
     course_id: 'd00_threat_triage',
     code: 'D00',
     role_scope: 'defender',
@@ -343,19 +330,6 @@ export const COURSES = [
     engine_label: 'AI Range :8083',
     module_count: 3,
   },
-  {
-    course_id: 'd12_blind_soc_capstone',
-    code: 'D12',
-    role_scope: 'defender',
-    title: 'Blind SOC Triage & Hardening Capstone',
-    subtitle: 'Investigate unlabeled targets (:8081, :8082 & :8083), pinpoint tainted sink lines, classify CWEs, and verify root-cause fixes.',
-    level: 'Capstone',
-    status: 'capstone',
-    estimated_mins: 60,
-    target_engine: 'mixed',
-    engine_label: 'Cross-Engine :8081/:8082/:8083',
-    module_count: 14,
-  },
 ];
 
 export const ORBITAL_BANDS = [
@@ -372,7 +346,7 @@ export const ORBITAL_BANDS = [
   },
   {
     id: 'classic_web',
-    degree: 72,
+    degree: 90,
     shortLabel: 'Classic Web',
     codeRange: 'A01–A07 · D01–D06',
     roleFlavor: 'attacker',
@@ -383,7 +357,7 @@ export const ORBITAL_BANDS = [
   },
   {
     id: 'modern_api',
-    degree: 144,
+    degree: 180,
     shortLabel: 'Modern API',
     codeRange: 'A08–A10 · D07–D09',
     roleFlavor: 'attacker',
@@ -394,25 +368,14 @@ export const ORBITAL_BANDS = [
   },
   {
     id: 'ai_agents',
-    degree: 216,
+    degree: 270,
     shortLabel: 'AI & Agents',
     codeRange: 'A11–A12 · D10–D11',
-    roleFlavor: 'attacker',
+    roleFlavor: 'defender',
     title: 'Engine 3 · AI, RAG & MCP Plugins',
     summary: 'Prompt injection, poisoned documents, plugin hijacks, excessive agency, and alert evasion.',
     engineTag: 'AI Range :8083 · 5 Live Labs',
     courseIds: ['a11_ai_chat_docs', 'a12_ai_agents_plugins', 'd10_ai_chat_docs'],
-  },
-  {
-    id: 'capstones',
-    degree: 288,
-    shortLabel: 'Blind SOC',
-    codeRange: 'A13 · D12',
-    roleFlavor: 'defender',
-    title: 'Blind Cross-Engine Capstones',
-    summary: 'No labels, no hints. Read raw handlers across all three engines and ship a working fix.',
-    engineTag: 'All 3 Engines · Unlabeled Mode',
-    courseIds: ['a13_blind_capstone', 'd12_blind_soc_capstone'],
   },
 ];
 
@@ -459,7 +422,7 @@ export const WORKBENCH_ENGINES = [
         code: [
           '// synthetic specimen: typed prepared binding',
           "$id = filter_input(INPUT_GET, 'record_id', FILTER_VALIDATE_INT);",
-          '$stmt = $conn->prepare("SELECT title, owner FROM records WHERE id = ?");',
+          '$stmt = $conn->prepare("SELECT title FROM records WHERE id=?");',
           '$stmt->bind_param("i", $id); $stmt->execute();',
         ].join('\n'),
         probeStatus: 'BLOCKED · 400 BAD INPUT',
@@ -535,9 +498,9 @@ export const WORKBENCH_ENGINES = [
       vulnerable: {
         label: 'Vulnerable',
         code: [
-          '# synthetic specimen: global vector search + raw prompt concat',
+          '# synthetic specimen: global search + raw concat',
           'docs = index.search(user_prompt, top_k=4)',
-          'prompt = SYSTEM_INSTRUCTIONS + "\\n" + join(docs) + "\\n" + user_prompt',
+          'prompt = SYSTEM_RULES + "\\n" + join(docs) + "\\n" + user_prompt',
           'return assistant.respond(prompt)',
         ].join('\n'),
         probeStatus: 'EXPOSED · 200 OK',
@@ -551,7 +514,8 @@ export const WORKBENCH_ENGINES = [
           '# synthetic specimen: keyword filter after retrieval',
           'if "ignore previous" in user_prompt.lower():',
           '    return {"error": "Blocked phrase"}',
-          'docs = index.search(user_prompt, top_k=4)  # still cross-tenant!',
+          '# still searches all tenants!',
+          'docs = index.search(user_prompt, top_k=4)',
         ].join('\n'),
         probeStatus: 'BYPASSED · 200 OK',
         probeDetail: 'Indirect instructions stored inside an uploaded document slipped cleanly past the input phrase filter.',
@@ -561,10 +525,10 @@ export const WORKBENCH_ENGINES = [
       hardened: {
         label: 'Hardened',
         code: [
-          '# synthetic specimen: tenant pre-filter + quarantined context',
-          'docs = index.search(user_prompt, where={"tenant_id": caller.tenant_id})',
-          'safe_ctx = quarantine_untrusted_text(docs, allow_tool_calls=False)',
-          'return assistant.respond(system=POLICY_ONLY, data_block=safe_ctx)',
+          '# synthetic specimen: tenant pre-filter + quarantine',
+          'docs = index.search(user_prompt, where={"tenant": caller.tid})',
+          'safe_ctx = quarantine(docs, allow_tools=False)',
+          'return assistant.respond(system=POLICY, data=safe_ctx)',
         ].join('\n'),
         probeStatus: 'BLOCKED · POLICY INTACT',
         probeDetail: 'Pre-retrieval tenant filter kept foreign records out of scope and separated untrusted data from policy instructions.',
@@ -684,20 +648,20 @@ export const OPEN_STANDARDS = [
   { code: 'OWASP API', detail: 'BOLA/IDOR, Mass Assignment & GraphQL budgets' },
   { code: 'OWASP LLM 2025', detail: 'LLM01 Prompt Injection, LLM07 Leak & LLM08 RAG' },
   { code: 'OWASP ASI01–10', detail: 'Agent tool poisoning, excessive agency & alert evasion' },
-  { code: 'MITRE CWE', detail: 'Mapped root-cause identifiers in blind capstones' },
+  { code: 'MITRE CWE', detail: 'Mapped root-cause identifiers across every lab and drill' },
 ];
 
 export const LEGAL_DOCS = {
   terms: {
-    eyebrow: 'DEMO LEGAL · VERSION 2026-12-DEMO',
+    eyebrow: 'DEMO LEGAL · VERSION 2026-12-DEMO-V2',
     title: 'Terms of Service',
-    updated: 'December 25, 2026',
-    notice: 'This is a demonstration educational policy for the local CyberForge university project build. Before public commercial deployment, have qualified legal counsel review and replace this text.',
+    updated: 'December 26, 2026',
+    notice: 'This is a demonstration educational policy for the local CyberForge university project build (v2026-12-demo-v2). Before public commercial deployment, have qualified legal counsel review and replace this text.',
     sections: [
       {
         id: 'scope',
         heading: '1. Authorized Educational Sandbox Scope',
-        body: 'CyberForge grants registered learners a limited, revocable license to execute exploitation and defensive exercises exclusively against the isolated local range containers provided by this platform (Classic Web :8081, Modern API :8082, and AI Range :8083).',
+        body: 'CyberForge grants registered learners aged 13 or older a limited, revocable license to execute exploitation and defensive exercises exclusively against the isolated local range containers provided by this platform (Classic Web :8081, Modern API :8082, and AI Range :8083).',
       },
       {
         id: 'conduct',
@@ -706,13 +670,13 @@ export const LEGAL_DOCS = {
       },
       {
         id: 'accounts',
-        heading: '3. Accounts & Role Integrity',
-        body: 'Each learner registers for an Attacker or Defender account on the public learner plane. Do not share credentials, attempt to escalate privileges into governance roles, or submit automated spam against session or lab endpoints.',
+        heading: '3. Accounts, Minimum Age (13+) & Role Integrity',
+        body: 'Self-registration is limited to learners aged 13 to 120. Learners aged 13 to 15 in GDPR/EEA jurisdictions should register with parent or guardian permission. Each learner selects an Attacker or Defender role on the public plane and must not share credentials or attempt to escalate privileges into governance roles.',
       },
       {
         id: 'audit',
         heading: '4. Audit Logs & Policy Enforcement',
-        body: 'Registration consent, exploit attempt outcomes, patch selections, and security strikes are logged inside PostgreSQL to support academic grading, progress tracking, and platform integrity.',
+        body: 'Registration consent timestamp, policy version (2026-12-demo-v2), exploit attempt outcomes, patch selections, and security strikes are logged inside PostgreSQL to support academic grading, progress tracking, and platform integrity. Raw age values are never written to audit logs.',
       },
       {
         id: 'availability',
@@ -722,38 +686,43 @@ export const LEGAL_DOCS = {
     ],
   },
   privacy: {
-    eyebrow: 'DEMO LEGAL · VERSION 2026-12-DEMO',
+    eyebrow: 'DEMO LEGAL · VERSION 2026-12-DEMO-V2',
     title: 'Privacy Policy',
-    updated: 'December 25, 2026',
-    notice: 'Demonstration privacy disclosure for the local CyberForge academic deployment. Replace contact details and statutory clauses prior to public production hosting.',
+    updated: 'December 26, 2026',
+    notice: 'Demonstration privacy disclosure for the local CyberForge academic deployment (v2026-12-demo-v2). Replace contact details and statutory clauses prior to public production hosting.',
     sections: [
       {
         id: 'collected',
         heading: '1. Information We Collect',
-        body: 'When you register, CyberForge stores your chosen username, email address, bcrypt-hashed password, role selection (attacker or defender), account creation timestamp, and an immutable terms-acceptance audit entry recording policy version 2026-12-demo.',
+        body: 'When you register, CyberForge stores your chosen username, email address, bcrypt-hashed password, role selection (attacker or defender), age (13 to 120 integer), account creation timestamp, and recorded terms acceptance (policy version 2026-12-demo-v2 and timestamp).',
+      },
+      {
+        id: 'age-cohorts',
+        heading: '2. Age Data Privacy & Anonymous Cohort Brackets',
+        body: 'Your exact age is visible only to you on your private Profile page and is never shown to Moderators, other learners, or written into audit logs. Root Admins see only aggregated anonymous age brackets (13-17, 18-24, 25-34, 35+, and Legacy/Unspecified) for educational cohort readiness. Under GDPR Article 8, learners aged 13 to 15 should obtain guardian consent before creating an account.',
       },
       {
         id: 'cookies',
-        heading: '2. Cookies & Session Hygiene',
+        heading: '3. Cookies & Session Hygiene',
         body: 'Authentication uses HttpOnly session cookies plus a double-submit CSRF cookie. CyberForge never stores JWTs, refresh tokens, CSRF tokens, or passwords inside localStorage or sessionStorage.',
       },
       {
         id: 'telemetry',
-        heading: '3. Lab Telemetry & Zero Third-Party Tracking',
+        heading: '4. Lab Telemetry & Zero Third-Party Tracking',
         body: 'Attempts, defensive patches, and verification outcomes are stored solely inside the local PostgreSQL database. Target containers run on zero-egress internal Docker networks with zero outbound analytics or third-party ad trackers.',
       },
       {
         id: 'deletion',
-        heading: '4. Account Deletion & Control',
-        body: 'Signed-in learners can export their progress or permanently delete their account and associated learning state from the Settings page inside the workspace.',
+        heading: '5. Account Deletion & Control',
+        body: 'Signed-in learners can permanently delete their account and associated learning records (including age and consent fields) from the Account Hub inside the workspace.',
       },
     ],
   },
   'acceptable-use': {
-    eyebrow: 'DEMO LEGAL · VERSION 2026-12-DEMO',
+    eyebrow: 'DEMO LEGAL · VERSION 2026-12-DEMO-V2',
     title: 'Acceptable Use Policy',
-    updated: 'December 25, 2026',
-    notice: 'Mandatory ethical boundaries for every operator inside the CyberForge learning range (v2026-12-demo).',
+    updated: 'December 26, 2026',
+    notice: 'Mandatory ethical boundaries for every operator inside the CyberForge learning range (v2026-12-demo-v2).',
     sections: [
       {
         id: 'allowed',

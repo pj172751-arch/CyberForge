@@ -130,7 +130,7 @@ class CourseSpec(_StrictModel):
     prerequisites: List[str] = Field(default_factory=list)
     target_engine: str = Field(min_length=1)
     language: str = Field(min_length=1)
-    status: Literal["live", "upcoming_m3a", "upcoming_m3b", "capstone"]
+    status: Literal["live", "upcoming_m3a", "upcoming_m3b"]
     modules: List[str] = Field(default_factory=list)
     rewind_recap: Optional[CourseRewindSpec] = None
 
@@ -143,13 +143,13 @@ class PathSpec(_StrictModel):
     subtitle: str = Field(min_length=1)
     experience_level: str = Field(min_length=1)
     difficulty: str = Field(min_length=1)
-    status: Literal["live", "upcoming_m3a", "upcoming_m3b", "capstone"]
+    status: Literal["live", "upcoming_m3a", "upcoming_m3b"]
     courses: List[str] = Field(min_length=1)
 
 
 class PathsCatalog(_StrictModel):
     experience_lenses: List[ExperienceLensSpec] = Field(min_length=3)
-    paths: List[PathSpec] = Field(min_length=5, max_length=5)
+    paths: List[PathSpec] = Field(min_length=4, max_length=4)
     courses: List[CourseSpec] = Field(min_length=1)
     upcoming_module_titles: Dict[str, str] = Field(default_factory=dict)
 
@@ -264,7 +264,7 @@ class ModuleSpec(_StrictModel):
     request_mode: Literal["form_param", "rest_json", "graphql", "ai_prompt", "mcp_json"] = "form_param"
     starter_request: Optional[dict] = None
     tier_labels: Optional[Dict[str, str]] = None
-    status: Literal["live", "upcoming_m3a", "upcoming_m3b", "capstone"] = "live"
+    status: Literal["live", "upcoming_m3a", "upcoming_m3b"] = "live"
     owasp_category: str = Field(min_length=1)
     cwe_id: str = Field(min_length=1)
     cwe_label: str = Field(min_length=1)
@@ -371,8 +371,8 @@ class RoleCourseSpec(_StrictModel):
     role_scope: Literal["attacker", "defender"]
     title: str = Field(min_length=1)
     subtitle: str = Field(min_length=1)
-    level: Literal["Beginner", "Intermediate", "Advanced", "Specialist", "Capstone"]
-    status: Literal["foundation", "live", "upcoming", "capstone"]
+    level: Literal["Beginner", "Intermediate", "Advanced", "Specialist"]
+    status: Literal["foundation", "live", "upcoming"]
     estimated_mins: int = Field(ge=1)
     target_engine: Literal["client", "dvwa", "modern", "ai", "mixed"]
     language: str = Field(min_length=1)
@@ -380,7 +380,6 @@ class RoleCourseSpec(_StrictModel):
     prerequisites: List[str] = Field(default_factory=list)
     foundation_ids: List[str] = Field(default_factory=list)
     modules: List[str] = Field(default_factory=list)
-    mystery_mode: bool = False
     lesson_sections: List[RoleCourseLessonSection] = Field(min_length=1)
     mini_exam: Optional[RoleCourseMiniExam] = None
 
@@ -398,9 +397,6 @@ class RoleCourseSpec(_StrictModel):
         if self.status == "foundation":
             if not self.foundation_ids or self.modules:
                 raise ValueError(f"foundation course '{self.course_id}' must set foundation_ids and empty modules")
-        if self.status == "capstone":
-            if not self.mystery_mode or len(self.modules) < 2:
-                raise ValueError(f"capstone course '{self.course_id}' must enable mystery_mode and define >= 2 modules")
         return self
 
 

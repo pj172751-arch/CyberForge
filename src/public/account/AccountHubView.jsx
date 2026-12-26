@@ -175,6 +175,7 @@ function HubProfileSecurityPanel({ user, stats, onUserUpdated, onSignOut }) {
                 </p>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs font-mono text-[#4B5260] tabular-nums">
                   <span>Account #{user?.id ?? '—'}</span>
+                  {user?.age != null && <span>Age {user.age}</span>}
                   <span>Member since {formatUtcTimestamp(user?.created_at)}</span>
                 </div>
               </div>

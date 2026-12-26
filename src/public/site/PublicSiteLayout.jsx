@@ -169,7 +169,7 @@ export default function PublicSiteLayout({
       <footer className="cf-pine-surface relative overflow-x-clip border-t-2 border-[#381932]">
         {/* TOP MONUMENTAL PRE-FOOTER WORDMARK BAND */}
         <div className="relative border-b border-[#B7F2E0]/20">
-          <div className="mx-auto max-w-[1360px] px-5 sm:px-8 pt-10 sm:pt-14 pb-6 sm:pb-8 relative">
+          <div className="mx-auto max-w-[1360px] px-5 sm:px-8 pt-11 pb-11 sm:pt-14 sm:pb-12 relative">
             {/* Swiss corner registration crosshairs (Heron AI homage) */}
             <span className="cf-reg-tick text-[#B7F2E0]/60 absolute top-4 left-5 sm:left-8" aria-hidden="true" />
             <span className="cf-reg-tick text-[#B7F2E0]/60 absolute top-4 right-5 sm:right-8" aria-hidden="true" />
@@ -264,7 +264,7 @@ export default function PublicSiteLayout({
                 </li>
                 <li>
                   <Link to="/curriculum" className="text-[#FFF3E6]/90 hover:text-[#B7F2E0] transition-colors">
-                    Curriculum (27)
+                    Curriculum (25)
                   </Link>
                 </li>
               </ul>
@@ -342,7 +342,7 @@ export default function PublicSiteLayout({
         {/* Edge-aligned bottom micro-colophon (strictly >= 12px) */}
         <div className="border-t border-[#B7F2E0]/20">
           <div className="mx-auto max-w-[1360px] px-5 sm:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 cf-mono text-[12px] text-[#FFF3E6]/80">
-            <span>© 2026 CyberForge · White-Box Range (Demo Legal v2026-12)</span>
+            <span>© 2026 CyberForge · White-Box Range (Demo Legal v2026-12-demo-v2)</span>
             <span>24 LIVE LABS · 96 CODE STATES · ZERO EXTERNAL TARGETING</span>
           </div>
         </div>

@@ -18,18 +18,63 @@ from backend.tests.helpers import (
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-EXPECTED_FROZEN_TABLES = frozenset(
-    {
-        "admin",
-        "moderator",
-        "attacker",
-        "defender",
-        "challenges",
-        "attempts",
-        "defenses",
-        "alerts",
-    }
-)
+EXPECTED_FROZEN_COLUMNS = {
+    "admin": frozenset({"admin_id", "username", "email", "password", "created_at"}),
+    "moderator": frozenset({"moderator_id", "admin_id", "username", "email", "password", "created_at"}),
+    "attacker": frozenset({
+        "attacker_id",
+        "moderator_id",
+        "username",
+        "email",
+        "password",
+        "age",
+        "accepted_terms_version",
+        "accepted_terms_at",
+        "created_at",
+    }),
+    "defender": frozenset({
+        "defender_id",
+        "moderator_id",
+        "username",
+        "email",
+        "password",
+        "age",
+        "accepted_terms_version",
+        "accepted_terms_at",
+        "created_at",
+    }),
+    "challenges": frozenset({
+        "challenge_id",
+        "moderator_id",
+        "title",
+        "vulnerability_type",
+        "difficulty",
+        "dvwa_page_ref",
+        "reference_payload",
+    }),
+    "attempts": frozenset({
+        "attempt_id",
+        "attacker_id",
+        "challenge_id",
+        "payload_used",
+        "target_security_level",
+        "status",
+        "timestamp",
+        "score_earned",
+    }),
+    "defenses": frozenset({
+        "defense_id",
+        "defender_id",
+        "challenge_id",
+        "security_level_applied",
+        "verified",
+        "timestamp",
+        "score_earned",
+    }),
+    "alerts": frozenset({"alert_id", "challenge_id", "alert_type", "message", "timestamp"}),
+}
+
+EXPECTED_FROZEN_TABLES = frozenset(EXPECTED_FROZEN_COLUMNS.keys())
 
 PUBLIC_AUTH_ALLOWLIST = frozenset(
     {
@@ -100,6 +145,13 @@ class RouteAuthAuditTestCase(unittest.TestCase):
 
     def test_frozen_8_table_schema_contract(self):
         self.assertEqual(set(Base.metadata.tables.keys()), EXPECTED_FROZEN_TABLES)
+        for table_name, expected_cols in EXPECTED_FROZEN_COLUMNS.items():
+            actual_cols = frozenset(Base.metadata.tables[table_name].columns.keys())
+            self.assertEqual(
+                actual_cols,
+                expected_cols,
+                f"Frozen schema drift detected in table '{table_name}'",
+            )
 
     def test_every_api_route_has_auth_and_policy_guard(self):
         missing_auth = []

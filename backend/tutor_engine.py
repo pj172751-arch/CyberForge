@@ -7,7 +7,6 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 _PEDAGOGY_LOCK = threading.Lock()
 _MAX_PEDAGOGY_ENTRIES = 10_000
 _LOCATED_SINKS: Dict[Tuple[str, int, int], int] = {}
-_MYSTERY_CLASSIFIED: Dict[Tuple[str, int, int], bool] = {}
 _PROBED_CHALLENGES: Dict[Tuple[str, int, int], bool] = {}
 # (role, user_id) -> course_id -> {"passed": bool, "score": int, "total": int}; cosmetic, never mastery.
 _COURSE_EXAM_PASSES: Dict[Tuple[str, int], Dict[str, dict]] = {}
@@ -15,10 +14,9 @@ _MAX_COURSE_EXAMS_PER_USER = 64
 
 
 def clear_pedagogy_state() -> None:
-    """Reset in-memory sink-location, probe, and mystery-classification state (for tests)."""
+    """Reset in-memory sink-location and probe state (for tests)."""
     with _PEDAGOGY_LOCK:
         _LOCATED_SINKS.clear()
-        _MYSTERY_CLASSIFIED.clear()
         _PROBED_CHALLENGES.clear()
         _COURSE_EXAM_PASSES.clear()
 
@@ -26,8 +24,6 @@ def clear_pedagogy_state() -> None:
 def _trim_pedagogy_cap_locked() -> None:
     while len(_LOCATED_SINKS) >= _MAX_PEDAGOGY_ENTRIES:
         del _LOCATED_SINKS[next(iter(_LOCATED_SINKS))]
-    while len(_MYSTERY_CLASSIFIED) >= _MAX_PEDAGOGY_ENTRIES:
-        del _MYSTERY_CLASSIFIED[next(iter(_MYSTERY_CLASSIFIED))]
     while len(_PROBED_CHALLENGES) >= _MAX_PEDAGOGY_ENTRIES:
         del _PROBED_CHALLENGES[next(iter(_PROBED_CHALLENGES))]
     while len(_COURSE_EXAM_PASSES) >= _MAX_PEDAGOGY_ENTRIES:
@@ -35,26 +31,22 @@ def _trim_pedagogy_cap_locked() -> None:
 
 
 def purge_challenge_pedagogy(challenge_id: int) -> None:
-    """Remove cached sink/probe/mystery state for a deleted challenge."""
+    """Remove cached sink/probe state for a deleted challenge."""
     cid = int(challenge_id)
     with _PEDAGOGY_LOCK:
         for key in [k for k in _LOCATED_SINKS if k[2] == cid]:
             del _LOCATED_SINKS[key]
-        for key in [k for k in _MYSTERY_CLASSIFIED if k[2] == cid]:
-            del _MYSTERY_CLASSIFIED[key]
         for key in [k for k in _PROBED_CHALLENGES if k[2] == cid]:
             del _PROBED_CHALLENGES[key]
 
 
 def purge_user_pedagogy(role: str, user_id: int) -> None:
-    """Remove cached sink/probe/mystery state when an account is deleted."""
+    """Remove cached sink/probe state when an account is deleted."""
     norm_role = (role or "").lower()
     uid = int(user_id)
     with _PEDAGOGY_LOCK:
         for key in [k for k in _LOCATED_SINKS if k[0] == norm_role and k[1] == uid]:
             del _LOCATED_SINKS[key]
-        for key in [k for k in _MYSTERY_CLASSIFIED if k[0] == norm_role and k[1] == uid]:
-            del _MYSTERY_CLASSIFIED[key]
         for key in [k for k in _PROBED_CHALLENGES if k[0] == norm_role and k[1] == uid]:
             del _PROBED_CHALLENGES[key]
         _COURSE_EXAM_PASSES.pop((norm_role, uid), None)
@@ -99,22 +91,6 @@ def has_located_sink(role: str, user_id: int, challenge_id: int) -> bool:
     key = ((role or "").lower(), int(user_id), int(challenge_id))
     with _PEDAGOGY_LOCK:
         return key in _LOCATED_SINKS
-
-
-def mark_mystery_classified(role: str, user_id: int, challenge_id: int) -> None:
-    """Record that an operator correctly classified the CWE in Mystery Mode."""
-    key = ((role or "").lower(), int(user_id), int(challenge_id))
-    with _PEDAGOGY_LOCK:
-        if key not in _MYSTERY_CLASSIFIED and len(_MYSTERY_CLASSIFIED) >= _MAX_PEDAGOGY_ENTRIES:
-            _trim_pedagogy_cap_locked()
-        _MYSTERY_CLASSIFIED[key] = True
-
-
-def has_mystery_classified(role: str, user_id: int, challenge_id: int) -> bool:
-    """Return whether an operator has classified a challenge in Mystery Mode."""
-    key = ((role or "").lower(), int(user_id), int(challenge_id))
-    with _PEDAGOGY_LOCK:
-        return key in _MYSTERY_CLASSIFIED
 
 
 def mark_challenge_probed(role: str, user_id: int, challenge_id: int) -> None:
@@ -506,7 +482,7 @@ def compute_mastery_profile(
     else:
         belt = "Black Belt"
         belt_tier = 5
-        next_milestone = f"All {total_challenges} canonical modules mastered — challenge yourself in Mystery Mode"
+        next_milestone = f"All {total_challenges} canonical modules mastered. Keep skills sharp with Active Recall and AI Tutor deep dives."
 
     return {
         "role": role,

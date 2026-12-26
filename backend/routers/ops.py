@@ -32,8 +32,10 @@ from ..schemas import (
     ModeratorResponse,
     ModeratorUpdate,
     PlatformStatsResponse,
+    RagReindexResponse,
+    RagStatusResponse,
 )
-from ..security import AuthenticatedUser, get_client_ip, get_current_user, record_security_strike, sanitize_csv_cell
+from ..security import AuthenticatedUser, check_rate_limit, get_client_ip, get_current_user, record_security_strike, sanitize_csv_cell
 from ..services import (
     SENSITIVE_ALERT_TYPES,
     apply_account_updates,
@@ -42,6 +44,8 @@ from ..services import (
     is_alert_visible_to_moderator,
     validate_fk_exists,
 )
+from ..rag_indexer import ReindexInProgressError, get_rag_index_status, sync_static_index
+from ..rag_mentor import invalidate_mentor_caches
 from ..tutor_engine import purge_challenge_pedagogy, purge_user_pedagogy
 
 router = APIRouter()
@@ -985,6 +989,23 @@ def export_activity_csv(
     )
 
 
+def _compute_age_brackets(db: Session) -> dict[str, int]:
+    """Aggregate Attacker + Defender ages into anonymous cohort buckets (no raw age PII)."""
+    brackets = {"13-17": 0, "18-24": 0, "25-34": 0, "35+": 0, "unspecified": 0}
+    for (age_val,) in db.query(Attacker.age).all() + db.query(Defender.age).all():
+        if age_val is None:
+            brackets["unspecified"] += 1
+        elif age_val <= 17:
+            brackets["13-17"] += 1
+        elif age_val <= 24:
+            brackets["18-24"] += 1
+        elif age_val <= 34:
+            brackets["25-34"] += 1
+        else:
+            brackets["35+"] += 1
+    return brackets
+
+
 @router.get("/api/admin/stats", response_model=PlatformStatsResponse, tags=["Admin"])
 def get_platform_stats(
     request: Request,
@@ -1009,6 +1030,7 @@ def get_platform_stats(
         unassigned_trainees_count=unassigned_att + unassigned_def,
         governance_audits_count=gov_audits,
         recon_blocked_count=recon_blocked,
+        age_brackets=_compute_age_brackets(db),
     )
 
 
@@ -1085,3 +1107,42 @@ def get_moderator_cohort_readiness(
             }
         )
     return {"challenges": items, "total_challenges": len(items)}
+
+
+@router.get("/api/admin/rag/status", response_model=RagStatusResponse, tags=["Admin"])
+def get_rag_status(
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Admin-only Ops endpoint reporting RAG vector index completeness and model status."""
+    authorize(current_user, Action.ADMIN_STATS_READ, request)
+    return RagStatusResponse(**get_rag_index_status())
+
+
+@router.post("/api/admin/rag/reindex", response_model=RagReindexResponse, tags=["Admin"])
+def trigger_rag_reindex(
+    request: Request,
+    force: bool = Query(default=False),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Admin-only Ops endpoint running incremental SHA-256 sync on the RAG SimpleVectorStore."""
+    authorize(current_user, Action.ADMIN_RAG_REINDEX, request)
+    check_rate_limit("rag_reindex_admin", f"admin:{current_user.id}", limit=5, window_seconds=300)
+    try:
+        stats = sync_static_index(force=force)
+    except ReindexInProgressError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    invalidate_mentor_caches()
+    record_governance_audit(
+        db,
+        Action.ADMIN_RAG_REINDEX.value,
+        current_user,
+        (
+            f"RAG index sync ({stats.get('status')}): "
+            f"new={stats.get('indexed_new')}, reused={stats.get('reused_cached')}, "
+            f"pruned={stats.get('pruned')}, total={stats.get('total_chunks')}"
+        ),
+        commit=True,
+    )
+    return RagReindexResponse(**stats)

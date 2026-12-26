@@ -71,11 +71,10 @@ export function getLabCourseQuery(search) {
   return isValidCourseId(raw) ? raw : null;
 }
 
-export function buildLabSearch({ tier = null, mystery = false, courseId = null, tiers = null } = {}) {
+export function buildLabSearch({ tier = null, courseId = null, tiers = null } = {}) {
   const params = new URLSearchParams();
   if (tier && (!tiers || tiers.has(tier))) params.set('tier', tier);
   if (isValidCourseId(courseId)) params.set('course', courseId);
-  if (mystery) params.set('mystery', '1');
   const str = params.toString();
   return str ? `?${str}` : '';
 }
@@ -314,7 +313,7 @@ export function getPublicDocumentTitle(pathname, role, challengeTitle = '') {
   const path = normalizePath(pathname);
   if (path === '/') return 'CyberForge — White-Box Cybersecurity Range';
   if (path === '/ranges') return 'Live Ranges — CyberForge';
-  if (path === '/curriculum') return 'Curriculum (27 Courses) — CyberForge';
+  if (path === '/curriculum') return 'Curriculum (25 Courses) — CyberForge';
   if (path === '/terms') return 'Terms of Service — CyberForge';
   if (path === '/privacy') return 'Privacy Policy — CyberForge';
   if (path === '/acceptable-use') return 'Acceptable Use Policy — CyberForge';

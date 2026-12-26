@@ -80,7 +80,6 @@ export default function GlassBoxTraceView({
   wireTrace = null,
   role = 'attacker',
   targetStage = 'low',
-  isBlindMystery = false,
   legitimateCheck = null,
 }) {
   const [activeStep, setActiveStep] = useState(1);
@@ -157,7 +156,7 @@ export default function GlassBoxTraceView({
                 <span>AI X-Ray Telemetry Ready</span>
               </span>
               <span className="px-2 py-0.5 rounded border border-white/[0.14] bg-white/[0.06] text-xs font-mono text-[#CBD5E1]">
-                {isBlindMystery ? 'Target Range' : 'AI Range :8083'}
+                AI Range :8083
               </span>
             </div>
             <p className="text-[14px] text-[#CBD5E1] leading-relaxed">
@@ -195,7 +194,7 @@ export default function GlassBoxTraceView({
                 </span>
               ) : (
                 <span className="px-2 py-0.5 rounded border border-white/[0.12] bg-[#0E1014] text-xs font-mono text-[#94A3B8]">
-                  {isBlindMystery ? 'Runtime Trace' : 'Glass-Box X-Ray'}
+                  Glass-Box X-Ray
                 </span>
               )}
             </div>

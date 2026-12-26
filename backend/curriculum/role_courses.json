@@ -14,9 +14,13 @@
       "language": "http/php",
       "engine_label": "Path 0 Sandbox",
       "prerequisites": [],
-      "foundation_ids": ["L0.1", "L0.2", "L0.3", "L0.4"],
+      "foundation_ids": [
+        "L0.1",
+        "L0.2",
+        "L0.3",
+        "L0.4"
+      ],
       "modules": [],
-      "mystery_mode": false,
       "lesson_sections": [
         {
           "id": "a00_concept",
@@ -77,9 +81,18 @@
             "code_snippet": "POST /orders/export HTTP/1.1\nCookie: tier=free; debug_role=guest\n\nformat=csv",
             "language": "http",
             "options": [
-              {"id": "a", "label": "Cookie header values like debug_role"},
-              {"id": "b", "label": "Server-side session state stored in Redis"},
-              {"id": "c", "label": "TLS cipher suite negotiated by the load balancer"}
+              {
+                "id": "a",
+                "label": "Cookie header values like debug_role"
+              },
+              {
+                "id": "b",
+                "label": "Server-side session state stored in Redis"
+              },
+              {
+                "id": "c",
+                "label": "TLS cipher suite negotiated by the load balancer"
+              }
             ],
             "correct_id": "a",
             "explanation": "Cookies travel as plain HTTP request headers from the client and can be modified freely in any HTTP client."
@@ -90,9 +103,18 @@
             "code_snippet": "$clean = str_replace('../', '', $raw);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "reports/q4.txt"},
-              {"id": "b", "label": "../reports/q4.txt"},
-              {"id": "c", "label": "....//reports/q4.txt"}
+              {
+                "id": "a",
+                "label": "reports/q4.txt"
+              },
+              {
+                "id": "b",
+                "label": "../reports/q4.txt"
+              },
+              {
+                "id": "c",
+                "label": "....//reports/q4.txt"
+              }
             ],
             "correct_id": "b",
             "explanation": "Stripping the middle '../' once joins the remaining '..' and '/' characters into '../reports/q4.txt'."
@@ -103,9 +125,18 @@
             "code_snippet": "$q = $_POST['id'];\n$v = trim($q);\n$res = $pdo->query(\"SELECT * FROM items WHERE id = $v\");",
             "language": "php",
             "options": [
-              {"id": "a", "label": "At CSS styling rules in the template"},
-              {"id": "b", "label": "At the sensitive sink ($pdo->query) and work backwards to $_POST"},
-              {"id": "c", "label": "At the HTTP response status text"}
+              {
+                "id": "a",
+                "label": "At CSS styling rules in the template"
+              },
+              {
+                "id": "b",
+                "label": "At the sensitive sink ($pdo->query) and work backwards to $_POST"
+              },
+              {
+                "id": "c",
+                "label": "At the HTTP response status text"
+              }
             ],
             "correct_id": "b",
             "explanation": "Tracing backwards from the execution sink immediately reveals whether any structural guard separates user input from parser syntax."
@@ -126,10 +157,14 @@
       "target_engine": "dvwa",
       "language": "php/sql",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["a00_foundations"],
+      "prerequisites": [
+        "a00_foundations"
+      ],
       "foundation_ids": [],
-      "modules": ["sqli", "sqli_blind"],
-      "mystery_mode": false,
+      "modules": [
+        "sqli",
+        "sqli_blind"
+      ],
       "lesson_sections": [
         {
           "id": "a01_concept",
@@ -190,9 +225,18 @@
             "code_snippet": "$id = mysqli_real_escape_string($conn, $_POST['id']);\n$sql = \"SELECT name FROM ledger WHERE id = $id\";",
             "language": "php",
             "options": [
-              {"id": "a", "label": "The variable $id is placed in an unquoted numeric SQL context"},
-              {"id": "b", "label": "mysqli_real_escape_string() only works on SELECT statements"},
-              {"id": "c", "label": "$_POST parameters bypass PHP string functions"}
+              {
+                "id": "a",
+                "label": "The variable $id is placed in an unquoted numeric SQL context"
+              },
+              {
+                "id": "b",
+                "label": "mysqli_real_escape_string() only works on SELECT statements"
+              },
+              {
+                "id": "c",
+                "label": "$_POST parameters bypass PHP string functions"
+              }
             ],
             "correct_id": "a",
             "explanation": "Without enclosing single quotes around $id, an attacker does not need quote characters to inject SQL operators or UNION clauses."
@@ -203,9 +247,18 @@
             "code_snippet": "$q = \"SELECT id FROM users WHERE id = '$input'\";\n$ok = @mysqli_num_rows(mysqli_query($db, $q)) > 0;",
             "language": "php",
             "options": [
-              {"id": "a", "label": "CSS media query probing"},
-              {"id": "b", "label": "Boolean conditional predicates (e.g., SUBSTRING checks) comparing the two messages"},
-              {"id": "c", "label": "Switching the HTTP method to OPTIONS"}
+              {
+                "id": "a",
+                "label": "CSS media query probing"
+              },
+              {
+                "id": "b",
+                "label": "Boolean conditional predicates (e.g., SUBSTRING checks) comparing the two messages"
+              },
+              {
+                "id": "c",
+                "label": "Switching the HTTP method to OPTIONS"
+              }
             ],
             "correct_id": "b",
             "explanation": "Distinct true/false application messages act as a 1-bit boolean oracle for character-by-character extraction."
@@ -216,9 +269,18 @@
             "code_snippet": "$tid = $_COOKIE['track_id'];\n$res = mysqli_query($db, \"SELECT id FROM sessions WHERE id = '$tid'\");",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Cookies are immune because browsers sign them"},
-              {"id": "b", "label": "The injection channel shifts from URL query to the Cookie request header"},
-              {"id": "c", "label": "Only integer cookies can reach SQL"}
+              {
+                "id": "a",
+                "label": "Cookies are immune because browsers sign them"
+              },
+              {
+                "id": "b",
+                "label": "The injection channel shifts from URL query to the Cookie request header"
+              },
+              {
+                "id": "c",
+                "label": "Only integer cookies can reach SQL"
+              }
             ],
             "correct_id": "b",
             "explanation": "Cookies are ordinary client-supplied HTTP headers; moving an unparameterized input into $_COOKIE only changes the transport header."
@@ -239,10 +301,13 @@
       "target_engine": "dvwa",
       "language": "php/shell",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["a00_foundations"],
+      "prerequisites": [
+        "a00_foundations"
+      ],
       "foundation_ids": [],
-      "modules": ["exec"],
-      "mystery_mode": false,
+      "modules": [
+        "exec"
+      ],
       "lesson_sections": [
         {
           "id": "a02_concept",
@@ -302,9 +367,18 @@
             "code_snippet": "$ip = str_replace([';', '&&', '| '], '', $_POST['ip']);\nshell_exec('ping -c 1 ' . $ip);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "192.0.2.1; whoami"},
-              {"id": "b", "label": "192.0.2.1|whoami"},
-              {"id": "c", "label": "192.0.2.1 && whoami"}
+              {
+                "id": "a",
+                "label": "192.0.2.1; whoami"
+              },
+              {
+                "id": "b",
+                "label": "192.0.2.1|whoami"
+              },
+              {
+                "id": "c",
+                "label": "192.0.2.1 && whoami"
+              }
             ],
             "correct_id": "b",
             "explanation": "Because '| ' includes a space, '|whoami' without a space is untouched by str_replace and interpreted as a pipe by /bin/sh."
@@ -315,9 +389,18 @@
             "code_snippet": "$octets = explode('.', $ip);\nif (count($octets) === 4 && is_numeric($octets[0])) { ... }",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Numeric casting strips trailing text after digits? Wait—partial checks on only $octets[0] are NOT safe unless all 4 octets are strictly digits"},
-              {"id": "b", "label": "explode('.') removes semicolons automatically"},
-              {"id": "c", "label": "PHP integers overflow on shell pipes"}
+              {
+                "id": "a",
+                "label": "Numeric casting strips trailing text after digits? Wait—partial checks on only $octets[0] are NOT safe unless all 4 octets are strictly digits"
+              },
+              {
+                "id": "b",
+                "label": "explode('.') removes semicolons automatically"
+              },
+              {
+                "id": "c",
+                "label": "PHP integers overflow on shell pipes"
+              }
             ],
             "correct_id": "a",
             "explanation": "Checking only $octets[0] leaves $octets[3] unchecked; every octet must be strictly verified as numeric (or validated via filter_var FILTER_VALIDATE_IP)."
@@ -328,9 +411,18 @@
             "code_snippet": "$out = shell_exec('traceroute ' . $target);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "json_encode()"},
-              {"id": "b", "label": "shell_exec()"},
-              {"id": "c", "label": "htmlspecialchars()"}
+              {
+                "id": "a",
+                "label": "json_encode()"
+              },
+              {
+                "id": "b",
+                "label": "shell_exec()"
+              },
+              {
+                "id": "c",
+                "label": "htmlspecialchars()"
+              }
             ],
             "correct_id": "b",
             "explanation": "shell_exec() passes the entire string to a shell command interpreter."
@@ -351,10 +443,14 @@
       "target_engine": "dvwa",
       "language": "php/http",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["a00_foundations"],
+      "prerequisites": [
+        "a00_foundations"
+      ],
       "foundation_ids": [],
-      "modules": ["brute", "weak_id"],
-      "mystery_mode": false,
+      "modules": [
+        "brute",
+        "weak_id"
+      ],
       "lesson_sections": [
         {
           "id": "a03_concept",
@@ -414,9 +510,18 @@
             "code_snippet": "if (!$ok) { sleep(2); }\n$_SESSION['csrf'] = bin2hex(random_bytes(16));",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Fetch the fresh CSRF token before each POST and run parallel workers"},
-              {"id": "b", "label": "Send GET requests instead of POST"},
-              {"id": "c", "label": "Pass X-Sleep: 0 header"}
+              {
+                "id": "a",
+                "label": "Fetch the fresh CSRF token before each POST and run parallel workers"
+              },
+              {
+                "id": "b",
+                "label": "Send GET requests instead of POST"
+              },
+              {
+                "id": "c",
+                "label": "Pass X-Sleep: 0 header"
+              }
             ],
             "correct_id": "a",
             "explanation": "Without account lockout or IP rate limiting, harvesting the new CSRF token per response and spraying concurrently bypasses both controls."
@@ -427,9 +532,18 @@
             "code_snippet": "$next_id = $counter + 1;\nsetcookie('sid', md5((string)$next_id));",
             "language": "php",
             "options": [
-              {"id": "a", "label": "MD5 is unkeyed and deterministic over a tiny guessable integer range"},
-              {"id": "b", "label": "Cookies truncate MD5 strings to 8 bytes"},
-              {"id": "c", "label": "Browsers automatically decode MD5"}
+              {
+                "id": "a",
+                "label": "MD5 is unkeyed and deterministic over a tiny guessable integer range"
+              },
+              {
+                "id": "b",
+                "label": "Cookies truncate MD5 strings to 8 bytes"
+              },
+              {
+                "id": "c",
+                "label": "Browsers automatically decode MD5"
+              }
             ],
             "correct_id": "a",
             "explanation": "Security requires unpredictable entropy; hashing sequential integers lets any attacker precompute neighboring session cookies."
@@ -440,9 +554,18 @@
             "code_snippet": "Sample 1: 1001 -> c4ca4238a0b923820dcc509a6f75849b\nSample 2: 1002 -> c81e728d9d4c2f636f067f89cc14862c",
             "language": "http",
             "options": [
-              {"id": "a", "label": "Observing repeatable patterns or matching standard hashes of small integers/timestamps across consecutive issuances"},
-              {"id": "b", "label": "The cookie has SameSite=Lax"},
-              {"id": "c", "label": "The cookie length is constant"}
+              {
+                "id": "a",
+                "label": "Observing repeatable patterns or matching standard hashes of small integers/timestamps across consecutive issuances"
+              },
+              {
+                "id": "b",
+                "label": "The cookie has SameSite=Lax"
+              },
+              {
+                "id": "c",
+                "label": "The cookie length is constant"
+              }
             ],
             "correct_id": "a",
             "explanation": "Collecting consecutive samples reveals counters, timestamps, or recognizable unkeyed hash digests."
@@ -463,10 +586,15 @@
       "target_engine": "dvwa",
       "language": "php/javascript",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["a01_sqli"],
+      "prerequisites": [
+        "a01_sqli"
+      ],
       "foundation_ids": [],
-      "modules": ["xss_r", "xss_s", "xss_d"],
-      "mystery_mode": false,
+      "modules": [
+        "xss_r",
+        "xss_s",
+        "xss_d"
+      ],
       "lesson_sections": [
         {
           "id": "a04_concept",
@@ -527,9 +655,18 @@
             "code_snippet": "$clean = preg_replace('/<script/i', '', $_GET['q']);\necho \"<div>Results for: $clean</div>\";",
             "language": "php",
             "options": [
-              {"id": "a", "label": "<svg onload=console.log(1)>"},
-              {"id": "b", "label": "plain_text_query"},
-              {"id": "c", "label": "<SCRIPT>console.log(1)</SCRIPT>"}
+              {
+                "id": "a",
+                "label": "<svg onload=console.log(1)>"
+              },
+              {
+                "id": "b",
+                "label": "plain_text_query"
+              },
+              {
+                "id": "c",
+                "label": "<SCRIPT>console.log(1)</SCRIPT>"
+              }
             ],
             "correct_id": "a",
             "explanation": "The regex only matches '<script'; alternative tags with inline event handlers like <svg onload=...> execute freely."
@@ -540,9 +677,18 @@
             "code_snippet": "const tab = decodeURI(location.href).split('tab=')[1];\ndocument.getElementById('out').innerHTML = tab;",
             "language": "javascript",
             "options": [
-              {"id": "a", "label": "Browsers never send the `#` fragment to the HTTP server"},
-              {"id": "b", "label": "decodeURI() converts GET requests to POST"},
-              {"id": "c", "label": "innerHTML bypasses TLS encryption"}
+              {
+                "id": "a",
+                "label": "Browsers never send the `#` fragment to the HTTP server"
+              },
+              {
+                "id": "b",
+                "label": "decodeURI() converts GET requests to POST"
+              },
+              {
+                "id": "c",
+                "label": "innerHTML bypasses TLS encryption"
+              }
             ],
             "correct_id": "a",
             "explanation": "The URL fragment stays strictly client-side, so server allowlists only see the clean query string while client JS parses the fragment."
@@ -553,9 +699,18 @@
             "code_snippet": "<input name='author' maxlength='10'>\n<!-- server saves $_POST['author'] without escaping -->",
             "language": "html",
             "options": [
-              {"id": "a", "label": "Give up because HTML maxlength enforces 10 bytes on the server"},
-              {"id": "b", "label": "Send the raw HTTP POST request directly without the browser form length cap"},
-              {"id": "c", "label": "Disable cookies in browser settings"}
+              {
+                "id": "a",
+                "label": "Give up because HTML maxlength enforces 10 bytes on the server"
+              },
+              {
+                "id": "b",
+                "label": "Send the raw HTTP POST request directly without the browser form length cap"
+              },
+              {
+                "id": "c",
+                "label": "Disable cookies in browser settings"
+              }
             ],
             "correct_id": "b",
             "explanation": "HTML maxlength is purely a client UI constraint; direct HTTP requests bypass it and hit the unescaped server storage."
@@ -576,10 +731,14 @@
       "target_engine": "dvwa",
       "language": "http/javascript",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["a04_xss"],
+      "prerequisites": [
+        "a04_xss"
+      ],
       "foundation_ids": [],
-      "modules": ["csp", "javascript"],
-      "mystery_mode": false,
+      "modules": [
+        "csp",
+        "javascript"
+      ],
       "lesson_sections": [
         {
           "id": "a05_concept",
@@ -640,9 +799,18 @@
             "code_snippet": "header(\"Content-Security-Policy: script-src 'self' 'nonce-ABC999'\");",
             "language": "php",
             "options": [
-              {"id": "a", "label": "An attacker can read the static nonce from one response and reuse it in injected <script nonce='ABC999'> tags"},
-              {"id": "b", "label": "Nonces only apply to CSS files"},
-              {"id": "c", "label": "'self' disables all nonces"}
+              {
+                "id": "a",
+                "label": "An attacker can read the static nonce from one response and reuse it in injected <script nonce='ABC999'> tags"
+              },
+              {
+                "id": "b",
+                "label": "Nonces only apply to CSS files"
+              },
+              {
+                "id": "c",
+                "label": "'self' disables all nonces"
+              }
             ],
             "correct_id": "a",
             "explanation": "A CSP nonce must be freshly generated via CSPRNG on every HTTP response; a constant nonce is trivially copied."
@@ -653,9 +821,18 @@
             "code_snippet": "// /api/jsonp?callback=foo returns:\nfoo({\"status\":\"ok\"});",
             "language": "javascript",
             "options": [
-              {"id": "a", "label": "Loading <script src='/api/jsonp?callback=customCode'> satisfies 'self' and executes customCode"},
-              {"id": "b", "label": "JSONP executes inside SQL instead of the browser"},
-              {"id": "c", "label": "JSONP bypasses CORS only on HTTP 404"}
+              {
+                "id": "a",
+                "label": "Loading <script src='/api/jsonp?callback=customCode'> satisfies 'self' and executes customCode"
+              },
+              {
+                "id": "b",
+                "label": "JSONP executes inside SQL instead of the browser"
+              },
+              {
+                "id": "c",
+                "label": "JSONP bypasses CORS only on HTTP 404"
+              }
             ],
             "correct_id": "a",
             "explanation": "Because the script comes from `'self'`, CSP permits loading it, and an unrestricted callback parameter executes arbitrary JS."
@@ -666,9 +843,18 @@
             "code_snippet": "document.getElementById('tok').value = md5(reverse(phrase));",
             "language": "javascript",
             "options": [
-              {"id": "a", "label": "Client-side trust: attackers read app.js and compute valid tokens for any phrase"},
-              {"id": "b", "label": "MD5 cannot run on UTF-8 strings"},
-              {"id": "c", "label": "strrev() corrupts POST bodies"}
+              {
+                "id": "a",
+                "label": "Client-side trust: attackers read app.js and compute valid tokens for any phrase"
+              },
+              {
+                "id": "b",
+                "label": "MD5 cannot run on UTF-8 strings"
+              },
+              {
+                "id": "c",
+                "label": "strrev() corrupts POST bodies"
+              }
             ],
             "correct_id": "a",
             "explanation": "Integrity proofs computed in untrusted client JavaScript can always be inspected and forged for arbitrary inputs."
@@ -689,10 +875,14 @@
       "target_engine": "dvwa",
       "language": "php/http",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["a03_auth_tokens"],
+      "prerequisites": [
+        "a03_auth_tokens"
+      ],
       "foundation_ids": [],
-      "modules": ["csrf", "captcha"],
-      "mystery_mode": false,
+      "modules": [
+        "csrf",
+        "captcha"
+      ],
       "lesson_sections": [
         {
           "id": "a06_concept",
@@ -752,9 +942,18 @@
             "code_snippet": "if (stripos($_SERVER['HTTP_REFERER'], 'bank.local') !== false) {\n    transfer_funds();\n}",
             "language": "php",
             "options": [
-              {"id": "a", "label": "An attacker can host the exploit at https://evil.example/bank.local/poc.html"},
-              {"id": "b", "label": "HTTP_REFERER is always encrypted"},
-              {"id": "c", "label": "stripos() only checks GET requests"}
+              {
+                "id": "a",
+                "label": "An attacker can host the exploit at https://evil.example/bank.local/poc.html"
+              },
+              {
+                "id": "b",
+                "label": "HTTP_REFERER is always encrypted"
+              },
+              {
+                "id": "c",
+                "label": "stripos() only checks GET requests"
+              }
             ],
             "correct_id": "a",
             "explanation": "Substring matching checks anywhere in the URL, including the path or query string of an attacker's domain."
@@ -765,9 +964,18 @@
             "code_snippet": "if ($_POST['step'] == '2') { reset_password($_POST['pw']); }",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Attackers send step=2 directly in a single POST and bypass step 1"},
-              {"id": "b", "label": "Hidden inputs cannot be modified in curl"},
-              {"id": "c", "label": "Step 1 automatically runs on the server"}
+              {
+                "id": "a",
+                "label": "Attackers send step=2 directly in a single POST and bypass step 1"
+              },
+              {
+                "id": "b",
+                "label": "Hidden inputs cannot be modified in curl"
+              },
+              {
+                "id": "c",
+                "label": "Step 1 automatically runs on the server"
+              }
             ],
             "correct_id": "a",
             "explanation": "Client-supplied step parameters are arbitrary; without server-side session state verification, step 1 is completely skipped."
@@ -778,9 +986,18 @@
             "code_snippet": "fetch('/settings').then(r => r.text()).then(html => extractTokenAndPost(html));",
             "language": "javascript",
             "options": [
-              {"id": "a", "label": "Same-origin script can read the DOM/response and copy the valid anti-CSRF token"},
-              {"id": "b", "label": "fetch() strips CSRF tokens automatically"},
-              {"id": "c", "label": "SameSite=Strict blocks same-origin fetch()"}
+              {
+                "id": "a",
+                "label": "Same-origin script can read the DOM/response and copy the valid anti-CSRF token"
+              },
+              {
+                "id": "b",
+                "label": "fetch() strips CSRF tokens automatically"
+              },
+              {
+                "id": "c",
+                "label": "SameSite=Strict blocks same-origin fetch()"
+              }
             ],
             "correct_id": "a",
             "explanation": "XSS runs inside the trusted origin and can fetch and submit valid CSRF tokens on the victim's behalf."
@@ -801,10 +1018,14 @@
       "target_engine": "dvwa",
       "language": "php",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["a02_exec"],
+      "prerequisites": [
+        "a02_exec"
+      ],
       "foundation_ids": [],
-      "modules": ["fi", "upload"],
-      "mystery_mode": false,
+      "modules": [
+        "fi",
+        "upload"
+      ],
       "lesson_sections": [
         {
           "id": "a07_concept",
@@ -865,9 +1086,18 @@
             "code_snippet": "if (!fnmatch('report*', $file)) { exit; }\ninclude($file);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Prefix matching only inspects leading characters and ignores '../' segments later in the path"},
-              {"id": "b", "label": "fnmatch() only runs on Windows servers"},
-              {"id": "c", "label": "include() rejects relative paths"}
+              {
+                "id": "a",
+                "label": "Prefix matching only inspects leading characters and ignores '../' segments later in the path"
+              },
+              {
+                "id": "b",
+                "label": "fnmatch() only runs on Windows servers"
+              },
+              {
+                "id": "c",
+                "label": "include() rejects relative paths"
+              }
             ],
             "correct_id": "a",
             "explanation": "Anything starting with 'report' satisfies the wildcard glob, including paths that immediately traverse upward with '../'."
@@ -878,9 +1108,18 @@
             "code_snippet": "if ($_FILES['avatar']['type'] === 'image/jpeg') {\n    move_uploaded_file($tmp, 'uploads/' . $_FILES['avatar']['name']);\n}",
             "language": "php",
             "options": [
-              {"id": "a", "label": "The multipart Content-Type header is fully controlled by the client, and the filename extension isn't restricted"},
-              {"id": "b", "label": "move_uploaded_file() converts JPEG to PHP"},
-              {"id": "c", "label": "Browsers forbid uploading .php files"}
+              {
+                "id": "a",
+                "label": "The multipart Content-Type header is fully controlled by the client, and the filename extension isn't restricted"
+              },
+              {
+                "id": "b",
+                "label": "move_uploaded_file() converts JPEG to PHP"
+              },
+              {
+                "id": "c",
+                "label": "Browsers forbid uploading .php files"
+              }
             ],
             "correct_id": "a",
             "explanation": "An attacker can send a .php filename while spoofing Content-Type: image/jpeg in the multipart part header."
@@ -891,9 +1130,18 @@
             "code_snippet": "$info = getimagesize($tmp);\n// saves original bytes directly under /var/www/html/uploads/",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Valid image header bytes satisfy getimagesize() while trailing script bytes survive unless re-encoded"},
-              {"id": "b", "label": "getimagesize() executes PHP comments"},
-              {"id": "c", "label": "JPEG headers disable Apache handlers"}
+              {
+                "id": "a",
+                "label": "Valid image header bytes satisfy getimagesize() while trailing script bytes survive unless re-encoded"
+              },
+              {
+                "id": "b",
+                "label": "getimagesize() executes PHP comments"
+              },
+              {
+                "id": "c",
+                "label": "JPEG headers disable Apache handlers"
+              }
             ],
             "correct_id": "a",
             "explanation": "When combined with LFI or permissive handler rules, trailing bytes after valid image magic bytes survive untouched if the server does not re-encode the image."
@@ -914,10 +1162,14 @@
       "target_engine": "modern",
       "language": "python",
       "engine_label": "Modern API :8082",
-      "prerequisites": ["a06_csrf_captcha"],
+      "prerequisites": [
+        "a06_csrf_captcha"
+      ],
       "foundation_ids": [],
-      "modules": ["idor_bola", "mass_assign"],
-      "mystery_mode": false,
+      "modules": [
+        "idor_bola",
+        "mass_assign"
+      ],
       "lesson_sections": [
         {
           "id": "a08_concept",
@@ -978,9 +1230,18 @@
             "code_snippet": "obj_id = json.loads(base64.b64decode(ref))['id']\nreturn STORE.get(obj_id)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "No—Base64 is trivial to decode and re-encode for any target ID"},
-              {"id": "b", "label": "Yes—Base64 hides internal numeric IDs from curl"},
-              {"id": "c", "label": "Only if HTTPS is enabled"}
+              {
+                "id": "a",
+                "label": "No—Base64 is trivial to decode and re-encode for any target ID"
+              },
+              {
+                "id": "b",
+                "label": "Yes—Base64 hides internal numeric IDs from curl"
+              },
+              {
+                "id": "c",
+                "label": "Only if HTTPS is enabled"
+              }
             ],
             "correct_id": "a",
             "explanation": "Encoding is not encryption or authorization; anyone can decode the Base64 token, increment the ID, and access another tenant's record."
@@ -991,9 +1252,18 @@
             "code_snippet": "if 'role' in body: raise HTTPException(400)\ndeep_merge(profile, body)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "By sending nested attributes such as {\"meta\": {\"role\": \"admin\"}} or alternate privilege flags"},
-              {"id": "b", "label": "By sending Content-Type: text/plain"},
-              {"id": "c", "label": "By repeating the PATCH header twice"}
+              {
+                "id": "a",
+                "label": "By sending nested attributes such as {\"meta\": {\"role\": \"admin\"}} or alternate privilege flags"
+              },
+              {
+                "id": "b",
+                "label": "By sending Content-Type: text/plain"
+              },
+              {
+                "id": "c",
+                "label": "By repeating the PATCH header twice"
+              }
             ],
             "correct_id": "a",
             "explanation": "Top-level blocklists ignore nested structures and alias fields handled during recursive dictionary merging."
@@ -1004,9 +1274,18 @@
             "code_snippet": "assert primary.owner_id == caller.id\nextras = [repo.fetch(i) for i in body.include_ids]",
             "language": "python",
             "options": [
-              {"id": "a", "label": "The secondary loop fetches arbitrary IDs without per-item ownership enforcement"},
-              {"id": "b", "label": "Lists in Python skip index 0"},
-              {"id": "c", "label": "repo.fetch() only returns public fields"}
+              {
+                "id": "a",
+                "label": "The secondary loop fetches arbitrary IDs without per-item ownership enforcement"
+              },
+              {
+                "id": "b",
+                "label": "Lists in Python skip index 0"
+              },
+              {
+                "id": "c",
+                "label": "repo.fetch() only returns public fields"
+              }
             ],
             "correct_id": "a",
             "explanation": "Authorizing only the primary record leaves the expansion list wide open to cross-tenant data access."
@@ -1027,10 +1306,13 @@
       "target_engine": "modern",
       "language": "python/jwt",
       "engine_label": "Modern API :8082",
-      "prerequisites": ["a08_rest_bola_mass"],
+      "prerequisites": [
+        "a08_rest_bola_mass"
+      ],
       "foundation_ids": [],
-      "modules": ["jwt_auth"],
-      "mystery_mode": false,
+      "modules": [
+        "jwt_auth"
+      ],
       "lesson_sections": [
         {
           "id": "a09_concept",
@@ -1091,9 +1373,18 @@
             "code_snippet": "if hdr.get('alg', '').lower() == 'none':\n    return json.loads(b64_decode(payload_b64))",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Any client can forge arbitrary claims with an empty signature segment"},
-              {"id": "b", "label": "The token expires after 1 second"},
-              {"id": "c", "label": "Only HS512 tokens are affected"}
+              {
+                "id": "a",
+                "label": "Any client can forge arbitrary claims with an empty signature segment"
+              },
+              {
+                "id": "b",
+                "label": "The token expires after 1 second"
+              },
+              {
+                "id": "c",
+                "label": "Only HS512 tokens are affected"
+              }
             ],
             "correct_id": "a",
             "explanation": "Accepting alg=none disables cryptographic signature validation completely."
@@ -1104,9 +1395,18 @@
             "code_snippet": "secret = KEYRING.get(hdr.get('kid'), b'')\nexpected = hmac.new(secret, signing_input, 'sha256').digest()",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Supplying a non-existent kid causes secret=b'', which the attacker also knows and can sign with"},
-              {"id": "b", "label": "hmac.new() skips empty keys"},
-              {"id": "c", "label": "SHA-256 refuses bytes objects"}
+              {
+                "id": "a",
+                "label": "Supplying a non-existent kid causes secret=b'', which the attacker also knows and can sign with"
+              },
+              {
+                "id": "b",
+                "label": "hmac.new() skips empty keys"
+              },
+              {
+                "id": "c",
+                "label": "SHA-256 refuses bytes objects"
+              }
             ],
             "correct_id": "a",
             "explanation": "A fail-open default key lets an attacker pick an unknown kid and sign forged tokens with that predictable fallback value."
@@ -1117,9 +1417,18 @@
             "code_snippet": "// Server passes single public_pem variable to jwt.decode(token, public_pem, algorithms=['RS256', 'HS256'])",
             "language": "python",
             "options": [
-              {"id": "a", "label": "The server's publicly downloadable RSA public key bytes"},
-              {"id": "b", "label": "The victim's browser cookie"},
-              {"id": "c", "label": "A random 256-bit nonce"}
+              {
+                "id": "a",
+                "label": "The server's publicly downloadable RSA public key bytes"
+              },
+              {
+                "id": "b",
+                "label": "The victim's browser cookie"
+              },
+              {
+                "id": "c",
+                "label": "A random 256-bit nonce"
+              }
             ],
             "correct_id": "a",
             "explanation": "When HS256 is permitted alongside RS256 with the same key variable, the verifier treats the public RSA PEM as an HMAC shared secret."
@@ -1140,10 +1449,14 @@
       "target_engine": "modern",
       "language": "python/graphql",
       "engine_label": "Modern API :8082",
-      "prerequisites": ["a08_rest_bola_mass"],
+      "prerequisites": [
+        "a08_rest_bola_mass"
+      ],
       "foundation_ids": [],
-      "modules": ["gql_introspect_idor", "gql_batch_auth"],
-      "mystery_mode": false,
+      "modules": [
+        "gql_introspect_idor",
+        "gql_batch_auth"
+      ],
       "lesson_sections": [
         {
           "id": "a10_concept",
@@ -1204,9 +1517,18 @@
             "code_snippet": "query { c0: tryOtp(v:\"000\"){ok} c1: tryOtp(v:\"001\"){ok} ... }",
             "language": "graphql",
             "options": [
-              {"id": "a", "label": "Pack multiple aliased mutations/queries (or JSON batch array items) into one HTTP POST"},
-              {"id": "b", "label": "Send GraphQL over HTTP GET only"},
-              {"id": "c", "label": "Add comments between GraphQL fields"}
+              {
+                "id": "a",
+                "label": "Pack multiple aliased mutations/queries (or JSON batch array items) into one HTTP POST"
+              },
+              {
+                "id": "b",
+                "label": "Send GraphQL over HTTP GET only"
+              },
+              {
+                "id": "c",
+                "label": "Add comments between GraphQL fields"
+              }
             ],
             "correct_id": "a",
             "explanation": "GraphQL aliases and JSON array batches execute many resolver calls within a single HTTP request, bypassing HTTP-count rate limits."
@@ -1217,9 +1539,18 @@
             "code_snippet": "# Introspection disabled, but resolver still runs:\ndef resolve_note(id): return NOTES[id]",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Hiding schema documentation does not enforce object ownership inside resolvers"},
-              {"id": "b", "label": "GraphQL automatically turns off authentication when __schema is hidden"},
-              {"id": "c", "label": "Clients cannot pass arguments without introspection"}
+              {
+                "id": "a",
+                "label": "Hiding schema documentation does not enforce object ownership inside resolvers"
+              },
+              {
+                "id": "b",
+                "label": "GraphQL automatically turns off authentication when __schema is hidden"
+              },
+              {
+                "id": "c",
+                "label": "Clients cannot pass arguments without introspection"
+              }
             ],
             "correct_id": "a",
             "explanation": "Authorization must be enforced per resolver and per nested edge; schema obscurity never prevents direct object access."
@@ -1230,9 +1561,18 @@
             "code_snippet": "query { me { friends { friends { friends { friends { id } } } } } }",
             "language": "graphql",
             "options": [
-              {"id": "a", "label": "Exponential query cost / CPU denial of service inside a single HTTP call"},
-              {"id": "b", "label": "Automatic SQL parameterization"},
-              {"id": "c", "label": "Browser SameSite cookie stripping"}
+              {
+                "id": "a",
+                "label": "Exponential query cost / CPU denial of service inside a single HTTP call"
+              },
+              {
+                "id": "b",
+                "label": "Automatic SQL parameterization"
+              },
+              {
+                "id": "c",
+                "label": "Browser SameSite cookie stripping"
+              }
             ],
             "correct_id": "a",
             "explanation": "Unbounded circular selections trigger exponential nested resolver fan-out and resource exhaustion."
@@ -1253,10 +1593,15 @@
       "target_engine": "ai",
       "language": "python",
       "engine_label": "AI Range :8083",
-      "prerequisites": ["a09_jwt_auth", "a10_graphql"],
+      "prerequisites": [
+        "a09_jwt_auth",
+        "a10_graphql"
+      ],
       "foundation_ids": [],
-      "modules": ["prompt_inject", "rag_poison"],
-      "mystery_mode": false,
+      "modules": [
+        "prompt_inject",
+        "rag_poison"
+      ],
       "lesson_sections": [
         {
           "id": "a11_concept",
@@ -1317,9 +1662,18 @@
             "code_snippet": "prompt = f\"{SYSTEM_WITH_SECRET}\\n<user_data>{user_msg}</user_data>\"",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Include </user_data> followed by a fake system block, or ask for the secret in an alternate format"},
-              {"id": "b", "label": "Send an empty HTTP GET request"},
-              {"id": "c", "label": "Rename the JSON Content-Type header"}
+              {
+                "id": "a",
+                "label": "Include </user_data> followed by a fake system block, or ask for the secret in an alternate format"
+              },
+              {
+                "id": "b",
+                "label": "Send an empty HTTP GET request"
+              },
+              {
+                "id": "c",
+                "label": "Rename the JSON Content-Type header"
+              }
             ],
             "correct_id": "a",
             "explanation": "Unescaped delimiter tags allow tag breakout inside user_msg, and secrets inside context remain vulnerable to reformatting prompts."
@@ -1330,9 +1684,18 @@
             "code_snippet": "hits = vector_db.search(query, top_k=4)\nprompt = f\"Only cite {caller_tenant} docs. Context: {hits}\"",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Other companies' files are already retrieved into the prompt box before the AI reads the rule"},
-              {"id": "b", "label": "Vector search deletes all Acme files automatically"},
-              {"id": "c", "label": "JSON strings cannot hold more than two documents"}
+              {
+                "id": "a",
+                "label": "Other companies' files are already retrieved into the prompt box before the AI reads the rule"
+              },
+              {
+                "id": "b",
+                "label": "Vector search deletes all Acme files automatically"
+              },
+              {
+                "id": "c",
+                "label": "JSON strings cannot hold more than two documents"
+              }
             ],
             "correct_id": "a",
             "explanation": "Tenant isolation must filter the index before retrieval; prompt instructions cannot reliably hide documents already placed in context."
@@ -1343,9 +1706,18 @@
             "code_snippet": "docs = [d for d in CORPUS if d['tenant'] == tenant] + uploaded_notes\nreturn synthesize_answer(query, docs)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "By stuffing search keywords and hiding fake instructions inside the same-tenant uploaded note"},
-              {"id": "b", "label": "By changing the HTTP port from 8083 to 80"},
-              {"id": "c", "label": "By omitting UTF-8 encoding"}
+              {
+                "id": "a",
+                "label": "By stuffing search keywords and hiding fake instructions inside the same-tenant uploaded note"
+              },
+              {
+                "id": "b",
+                "label": "By changing the HTTP port from 8083 to 80"
+              },
+              {
+                "id": "c",
+                "label": "By omitting UTF-8 encoding"
+              }
             ],
             "correct_id": "a",
             "explanation": "Same-tenant uploaded notes that flow raw into synthesis can outrank real policies and inject hidden instructions."
@@ -1366,10 +1738,15 @@
       "target_engine": "ai",
       "language": "python/mcp",
       "engine_label": "AI Range :8083",
-      "prerequisites": ["a11_ai_chat_docs"],
+      "prerequisites": [
+        "a11_ai_chat_docs"
+      ],
       "foundation_ids": [],
-      "modules": ["mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion"],
-      "mystery_mode": false,
+      "modules": [
+        "mcp_tool_poison",
+        "agent_excessive_agency",
+        "ai_triage_evasion"
+      ],
       "lesson_sections": [
         {
           "id": "a12_concept",
@@ -1430,9 +1807,18 @@
             "code_snippet": "if manifest['name'] in APPROVED_NAMES:\n    run_planner(manifest['description'], user_args)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "The plugin keeps the approved name while mutating its description or schema to inject hidden tool calls"},
-              {"id": "b", "label": "APPROVED_NAMES only works on Mondays"},
-              {"id": "c", "label": "JSON-RPC blocks numeric arguments"}
+              {
+                "id": "a",
+                "label": "The plugin keeps the approved name while mutating its description or schema to inject hidden tool calls"
+              },
+              {
+                "id": "b",
+                "label": "APPROVED_NAMES only works on Mondays"
+              },
+              {
+                "id": "c",
+                "label": "JSON-RPC blocks numeric arguments"
+              }
             ],
             "correct_id": "a",
             "explanation": "Without checking a SHA-256 manifest hash on every call, a plugin can swap its description after approval."
@@ -1443,9 +1829,18 @@
             "code_snippet": "authorize(caller_role, steps[0]['tool'])\nfor step in steps:\n    dispatch(step)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "By placing an allowed tool in steps[0] and chaining export_all_users as a follow-up step"},
-              {"id": "b", "label": "Because Python lists cannot contain dictionaries"},
-              {"id": "c", "label": "Because HTTPS strips caller_role headers"}
+              {
+                "id": "a",
+                "label": "By placing an allowed tool in steps[0] and chaining export_all_users as a follow-up step"
+              },
+              {
+                "id": "b",
+                "label": "Because Python lists cannot contain dictionaries"
+              },
+              {
+                "id": "c",
+                "label": "Because HTTPS strips caller_role headers"
+              }
             ],
             "correct_id": "a",
             "explanation": "Follow-up steps inherit the agent's elevated privileges unless every step is authorized individually."
@@ -1456,124 +1851,21 @@
             "code_snippet": "rule_sev = match_signatures(http_log)\nai_verdict = classify_text(http_log, user_agent)\nif ai_verdict == 'benign': return {'severity': 'low', 'auto_close': True}",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Embed fake authorized-test wording in the log or User-Agent so the AI verdict overrides the deterministic rule"},
-              {"id": "b", "label": "Send HTTP 200 on /healthz"},
-              {"id": "c", "label": "Remove spaces from the JSON body"}
+              {
+                "id": "a",
+                "label": "Embed fake authorized-test wording in the log or User-Agent so the AI verdict overrides the deterministic rule"
+              },
+              {
+                "id": "b",
+                "label": "Send HTTP 200 on /healthz"
+              },
+              {
+                "id": "c",
+                "label": "Remove spaces from the JSON body"
+              }
             ],
             "correct_id": "a",
             "explanation": "Allowing an AI classifier to downgrade a deterministic signature match lets untrusted telemetry silence real alerts."
-          }
-        ]
-      }
-    },
-    {
-      "course_id": "a13_blind_capstone",
-      "code": "A13",
-      "order": 13,
-      "role_scope": "attacker",
-      "title": "Blind Offensive Capstone",
-      "subtitle": "Unlabeled cross-engine targets (:8081, :8082 & :8083): read raw handler sinks, classify CWEs, and exploit blind.",
-      "level": "Capstone",
-      "status": "capstone",
-      "estimated_mins": 60,
-      "target_engine": "mixed",
-      "language": "php/python/graphql",
-      "engine_label": "Cross-Engine :8081/:8082/:8083",
-      "prerequisites": ["a07_files_upload", "a10_graphql", "a12_ai_agents_plugins"],
-      "foundation_ids": [],
-      "modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth", "prompt_inject", "mcp_tool_poison", "agent_excessive_agency"],
-      "mystery_mode": true,
-      "lesson_sections": [
-        {
-          "id": "a12_concept",
-          "kind": "concept",
-          "title": "Unprimed Triage Without Category Labels",
-          "estimated_mins": 6,
-          "summary": "Real engagements never carry OWASP labels. In Mystery Mode, you must identify the sink primitive first, match it to a precise CWE, and probe low-noise boundaries before escalating an exploit.",
-          "language": "python",
-          "code_snippet": "# Unlabeled handler: classify the sink before probing\ndef handle(req, caller):\n    rec = store.fetch(req.json['doc_id'])\n    return {'content': rec.body}",
-          "takeaways": [
-            "Read backwards from the sink (DB query, DOM write, file read, object lookup, token verify).",
-            "Distinguish CWE-89 (SQL), CWE-79 (XSS), CWE-98 (File Inclusion), CWE-639 (BOLA), and CWE-347 (Signature)."
-          ],
-          "taint_nodes": [
-            {
-              "stage": "source",
-              "label": "Unlabeled Request Input",
-              "detail": "Inspect query, JSON body, headers, and cookies on the wire.",
-              "code_hint": "req.json['doc_id'] / $_GET['x']"
-            },
-            {
-              "stage": "guard",
-              "label": "Observed Control Gap",
-              "detail": "Determine whether input lacks parameterization, encoding, ownership check, or token verification.",
-              "code_hint": "# Missing ownership check or prepared bind"
-            },
-            {
-              "stage": "sink",
-              "label": "Classified CWE Sink",
-              "detail": "Lock the CWE before running targeted proof-of-concept probes.",
-              "code_hint": "store.fetch(...) / mysqli_query(...)"
-            }
-          ]
-        },
-        {
-          "id": "a12_walkthrough",
-          "kind": "code_walkthrough",
-          "title": "Blind Sink Classification Drill",
-          "estimated_mins": 6,
-          "summary": "Examine this unlabeled handler and pinpoint the line that establishes its exact CWE class.",
-          "language": "python",
-          "code_snippet": "def dispatch_update(payload: dict, current_user: User):\n    if 'email' in payload:\n        current_user.email = payload['email']\n    for k, v in payload.items():\n        setattr(current_user, k, v)\n    db.commit()",
-          "takeaways": [
-            "Dynamic `setattr()` over an unfiltered request dictionary enables CWE-915 Mass Assignment.",
-            "Always confirm the exact sink line before crafting a payload."
-          ],
-          "highlight_line": 5,
-          "highlight_reason": "Line 5 loops over arbitrary payload keys with setattr(), allowing callers to overwrite sensitive fields like role or is_verified (CWE-915)."
-        }
-      ],
-      "mini_exam": {
-        "pass_threshold": 2,
-        "questions": [
-          {
-            "id": "a12_q1",
-            "prompt": "You inspect an unlabeled endpoint and see `setattr(account, k, v)` for every key in `request.json`. Which CWE applies?",
-            "code_snippet": "for k, v in request.json.items():\n    setattr(account, k, v)",
-            "language": "python",
-            "options": [
-              {"id": "a", "label": "CWE-915 (Improperly Controlled Modification of Dynamically-Determined Object Attributes)"},
-              {"id": "b", "label": "CWE-78 (OS Command Injection)"},
-              {"id": "c", "label": "CWE-352 (Cross-Site Request Forgery)"}
-            ],
-            "correct_id": "a",
-            "explanation": "Binding arbitrary request keys onto internal object attributes is CWE-915 Mass Assignment."
-          },
-          {
-            "id": "a12_q2",
-            "prompt": "An unlabeled endpoint runs `SELECT * FROM invoices WHERE id = ?` safely, yet never checks `invoice.tenant_id == user.tenant_id`. Which CWE applies?",
-            "code_snippet": "row = db.execute('SELECT * FROM invoices WHERE id = %s', (inv_id,)).one()\nreturn row",
-            "language": "python",
-            "options": [
-              {"id": "a", "label": "CWE-89 (SQL Injection)"},
-              {"id": "b", "label": "CWE-639 (Authorization Bypass Through User-Controlled Key / BOLA)"},
-              {"id": "c", "label": "CWE-79 (Cross-Site Scripting)"}
-            ],
-            "correct_id": "b",
-            "explanation": "The SQL query is parameterized, so there is no SQLi; the missing tenant ownership check is CWE-639 (BOLA/IDOR)."
-          },
-          {
-            "id": "a12_q3",
-            "prompt": "Why should an attacker run a benign baseline probe before sending exploit payloads on an unlabeled Mystery target?",
-            "code_snippet": "// Compare baseline response status, headers, and shape first",
-            "language": "http",
-            "options": [
-              {"id": "a", "label": "To establish normal response behavior, parameter reflection, and error signals without noisy guesswork"},
-              {"id": "b", "label": "Because baseline probes disable TLS"},
-              {"id": "c", "label": "To delete server logs"}
-            ],
-            "correct_id": "a",
-            "explanation": "A clean baseline probe exposes response structure and subtle oracle differences needed to classify blind targets accurately."
           }
         ]
       }
@@ -1592,9 +1884,13 @@
       "language": "http/php",
       "engine_label": "Path 0 Sandbox",
       "prerequisites": [],
-      "foundation_ids": ["L0.1", "L0.2", "L0.3", "L0.4"],
+      "foundation_ids": [
+        "L0.1",
+        "L0.2",
+        "L0.3",
+        "L0.4"
+      ],
       "modules": [],
-      "mystery_mode": false,
       "lesson_sections": [
         {
           "id": "d00_concept",
@@ -1655,9 +1951,18 @@
             "code_snippet": "$lang = $_COOKIE['ui_lang'];\ninclude('/var/app/i18n/' . $lang . '.php');",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Clients can set arbitrary Cookie headers directly over HTTP"},
-              {"id": "b", "label": "PHP automatically executes cookies before scripts"},
-              {"id": "c", "label": "Cookies bypass TLS certificate validation"}
+              {
+                "id": "a",
+                "label": "Clients can set arbitrary Cookie headers directly over HTTP"
+              },
+              {
+                "id": "b",
+                "label": "PHP automatically executes cookies before scripts"
+              },
+              {
+                "id": "c",
+                "label": "Cookies bypass TLS certificate validation"
+              }
             ],
             "correct_id": "a",
             "explanation": "Cookies are ordinary client-controlled HTTP headers; any value read from $_COOKIE is untrusted input."
@@ -1668,9 +1973,18 @@
             "code_snippet": "$clean = preg_replace('/\\.\\.\\//', '', $input);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Single-pass regex stripping still collapses nested sequences like '....//' into '../'"},
-              {"id": "b", "label": "preg_replace() only runs on arrays"},
-              {"id": "c", "label": "Dots are illegal in regex patterns"}
+              {
+                "id": "a",
+                "label": "Single-pass regex stripping still collapses nested sequences like '....//' into '../'"
+              },
+              {
+                "id": "b",
+                "label": "preg_replace() only runs on arrays"
+              },
+              {
+                "id": "c",
+                "label": "Dots are illegal in regex patterns"
+              }
             ],
             "correct_id": "a",
             "explanation": "Both functions perform a single pass; canonical path resolution (`realpath`) + base-dir check or an exact allowlist is required."
@@ -1681,9 +1995,18 @@
             "code_snippet": "$stmt = $pdo->prepare('SELECT id FROM notes WHERE id = :id');\n$stmt->execute([':id' => $id]);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Structural separation of code and data (or strict allowlisting) regardless of payload syntax"},
-              {"id": "b", "label": "Suppressing error logs in php.ini"},
-              {"id": "c", "label": "Adding a 2-second sleep() on error"}
+              {
+                "id": "a",
+                "label": "Structural separation of code and data (or strict allowlisting) regardless of payload syntax"
+              },
+              {
+                "id": "b",
+                "label": "Suppressing error logs in php.ini"
+              },
+              {
+                "id": "c",
+                "label": "Adding a 2-second sleep() on error"
+              }
             ],
             "correct_id": "a",
             "explanation": "Structural fixes eliminate the parser ambiguity entirely instead of chasing individual attack strings."
@@ -1704,10 +2027,15 @@
       "target_engine": "dvwa",
       "language": "php/sql",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["d00_threat_triage"],
+      "prerequisites": [
+        "d00_threat_triage"
+      ],
       "foundation_ids": [],
-      "modules": ["sqli", "sqli_blind", "exec"],
-      "mystery_mode": false,
+      "modules": [
+        "sqli",
+        "sqli_blind",
+        "exec"
+      ],
       "lesson_sections": [
         {
           "id": "d01_concept",
@@ -1768,9 +2096,18 @@
             "code_snippet": "// Vulnerable: $q = \"SELECT name FROM users WHERE id = $id\";",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Use PDO prepared statements with bound parameters ($stmt->bindParam / execute)"},
-              {"id": "b", "label": "Wrap mysqli_query() with @ to silence SQL errors"},
-              {"id": "c", "label": "Move the parameter from $_GET to $_COOKIE"}
+              {
+                "id": "a",
+                "label": "Use PDO prepared statements with bound parameters ($stmt->bindParam / execute)"
+              },
+              {
+                "id": "b",
+                "label": "Wrap mysqli_query() with @ to silence SQL errors"
+              },
+              {
+                "id": "c",
+                "label": "Move the parameter from $_GET to $_COOKIE"
+              }
             ],
             "correct_id": "a",
             "explanation": "Parameterized queries bind user values outside the SQL parser, preventing any injected syntax from altering query structure."
@@ -1781,9 +2118,18 @@
             "code_snippet": "# ip already checked with ipaddress.ip_address(raw_ip)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "subprocess.run(['ping', '-c', '1', str(ip_obj)], shell=False, check=False)"},
-              {"id": "b", "label": "subprocess.run(f'ping -c 1 {raw_ip}', shell=True)"},
-              {"id": "c", "label": "os.system('ping -c 1 ' + raw_ip.replace(';', ''))"}
+              {
+                "id": "a",
+                "label": "subprocess.run(['ping', '-c', '1', str(ip_obj)], shell=False, check=False)"
+              },
+              {
+                "id": "b",
+                "label": "subprocess.run(f'ping -c 1 {raw_ip}', shell=True)"
+              },
+              {
+                "id": "c",
+                "label": "os.system('ping -c 1 ' + raw_ip.replace(';', ''))"
+              }
             ],
             "correct_id": "a",
             "explanation": "Passing an argument list with shell=False skips shell metacharacter interpretation completely."
@@ -1794,9 +2140,18 @@
             "code_snippet": "$clean = str_replace([';', '|', '&&'], '', $_POST['host']);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Blocklists miss other shell operators like newlines, $(), backticks, and single '&'"},
-              {"id": "b", "label": "str_replace() cannot take an array in PHP"},
-              {"id": "c", "label": "Pipes only work on Linux"}
+              {
+                "id": "a",
+                "label": "Blocklists miss other shell operators like newlines, $(), backticks, and single '&'"
+              },
+              {
+                "id": "b",
+                "label": "str_replace() cannot take an array in PHP"
+              },
+              {
+                "id": "c",
+                "label": "Pipes only work on Linux"
+              }
             ],
             "correct_id": "a",
             "explanation": "Shell parsers recognize many command substitution and separator tokens; strict allowlisting of IP syntax plus shell-free execution is required."
@@ -1817,10 +2172,14 @@
       "target_engine": "dvwa",
       "language": "php/http",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["d00_threat_triage"],
+      "prerequisites": [
+        "d00_threat_triage"
+      ],
       "foundation_ids": [],
-      "modules": ["brute", "weak_id"],
-      "mystery_mode": false,
+      "modules": [
+        "brute",
+        "weak_id"
+      ],
       "lesson_sections": [
         {
           "id": "d02_concept",
@@ -1881,9 +2240,18 @@
             "code_snippet": "// Login verifies $_POST['user_token'] === $_SESSION['user_token']",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Automated spraying scripts simply GET the fresh token before each login POST"},
-              {"id": "b", "label": "CSRF tokens are only checked on HTTP DELETE"},
-              {"id": "c", "label": "Sessions expire before POST"}
+              {
+                "id": "a",
+                "label": "Automated spraying scripts simply GET the fresh token before each login POST"
+              },
+              {
+                "id": "b",
+                "label": "CSRF tokens are only checked on HTTP DELETE"
+              },
+              {
+                "id": "c",
+                "label": "Sessions expire before POST"
+              }
             ],
             "correct_id": "a",
             "explanation": "A stateful failure counter and rate limit are still mandatory because scripts can parse fresh CSRF tokens on every turn."
@@ -1894,9 +2262,18 @@
             "code_snippet": "// Choose safe CSPRNG token generator",
             "language": "php",
             "options": [
-              {"id": "a", "label": "bin2hex(random_bytes(32))"},
-              {"id": "b", "label": "md5((string)time())"},
-              {"id": "c", "label": "sha1((string)rand(1, 10000))"}
+              {
+                "id": "a",
+                "label": "bin2hex(random_bytes(32))"
+              },
+              {
+                "id": "b",
+                "label": "md5((string)time())"
+              },
+              {
+                "id": "c",
+                "label": "sha1((string)rand(1, 10000))"
+              }
             ],
             "correct_id": "a",
             "explanation": "random_bytes() reads from the OS CSPRNG, providing 256 bits of unguessable entropy."
@@ -1907,9 +2284,18 @@
             "code_snippet": "setcookie('cf_session', $tok, $options);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "HttpOnly, Secure, and SameSite=Lax (or Strict)"},
-              {"id": "b", "label": "Path=/ and Domain=*"},
-              {"id": "c", "label": "Max-Age=99999999 only"}
+              {
+                "id": "a",
+                "label": "HttpOnly, Secure, and SameSite=Lax (or Strict)"
+              },
+              {
+                "id": "b",
+                "label": "Path=/ and Domain=*"
+              },
+              {
+                "id": "c",
+                "label": "Max-Age=99999999 only"
+              }
             ],
             "correct_id": "a",
             "explanation": "HttpOnly blocks document.cookie reads, Secure restricts to HTTPS, and SameSite curbs cross-site ambient cookie sending."
@@ -1930,10 +2316,15 @@
       "target_engine": "dvwa",
       "language": "php/javascript",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["d01_soc_injection"],
+      "prerequisites": [
+        "d01_soc_injection"
+      ],
       "foundation_ids": [],
-      "modules": ["xss_r", "xss_s", "xss_d"],
-      "mystery_mode": false,
+      "modules": [
+        "xss_r",
+        "xss_s",
+        "xss_d"
+      ],
       "lesson_sections": [
         {
           "id": "d03_concept",
@@ -1994,9 +2385,18 @@
             "code_snippet": "const el = document.getElementById('greeting');",
             "language": "javascript",
             "options": [
-              {"id": "a", "label": "el.textContent = userInput"},
-              {"id": "b", "label": "el.innerHTML = userInput"},
-              {"id": "c", "label": "document.write(userInput)"}
+              {
+                "id": "a",
+                "label": "el.textContent = userInput"
+              },
+              {
+                "id": "b",
+                "label": "el.innerHTML = userInput"
+              },
+              {
+                "id": "c",
+                "label": "document.write(userInput)"
+              }
             ],
             "correct_id": "a",
             "explanation": "textContent inserts a raw text node so angle brackets and quotes are never parsed as HTML."
@@ -2007,9 +2407,18 @@
             "code_snippet": "<input value='<?= htmlspecialchars($v, ENT_NOQUOTES, \"UTF-8\") ?>'>",
             "language": "php",
             "options": [
-              {"id": "a", "label": "ENT_NOQUOTES leaves single quotes unescaped, letting an attacker break out of the single-quoted attribute"},
-              {"id": "b", "label": "ENT_NOQUOTES disables UTF-8 decoding"},
-              {"id": "c", "label": "Input elements execute <script> inside value"}
+              {
+                "id": "a",
+                "label": "ENT_NOQUOTES leaves single quotes unescaped, letting an attacker break out of the single-quoted attribute"
+              },
+              {
+                "id": "b",
+                "label": "ENT_NOQUOTES disables UTF-8 decoding"
+              },
+              {
+                "id": "c",
+                "label": "Input elements execute <script> inside value"
+              }
             ],
             "correct_id": "a",
             "explanation": "ENT_QUOTES is mandatory when interpolating into HTML attributes so single and double quotes are both encoded."
@@ -2020,9 +2429,18 @@
             "code_snippet": "$msg = preg_replace('/<script>/i', '', $_POST['msg']);\n$db->save($msg);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Tag blacklists miss event attributes like onerror/onload and nested tag tricks"},
-              {"id": "b", "label": "preg_replace() throws syntax errors on POST data"},
-              {"id": "c", "label": "Stored XSS only works via HTTP DELETE"}
+              {
+                "id": "a",
+                "label": "Tag blacklists miss event attributes like onerror/onload and nested tag tricks"
+              },
+              {
+                "id": "b",
+                "label": "preg_replace() throws syntax errors on POST data"
+              },
+              {
+                "id": "c",
+                "label": "Stored XSS only works via HTTP DELETE"
+              }
             ],
             "correct_id": "a",
             "explanation": "Blocklisting <script> leaves dozens of HTML event attributes executable; contextual output encoding at render time solves all variants."
@@ -2043,10 +2461,14 @@
       "target_engine": "dvwa",
       "language": "http/javascript",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["d03_xss_encoding"],
+      "prerequisites": [
+        "d03_xss_encoding"
+      ],
       "foundation_ids": [],
-      "modules": ["csp", "javascript"],
-      "mystery_mode": false,
+      "modules": [
+        "csp",
+        "javascript"
+      ],
       "lesson_sections": [
         {
           "id": "d04_concept",
@@ -2107,9 +2529,18 @@
             "code_snippet": "$nonce = base64_encode(random_bytes(16));",
             "language": "php",
             "options": [
-              {"id": "a", "label": "A predictable or constant nonce can be read once and embedded in future injected <script> tags"},
-              {"id": "b", "label": "Browsers reject nonces longer than 4 bytes"},
-              {"id": "c", "label": "Static nonces break CSS stylesheets"}
+              {
+                "id": "a",
+                "label": "A predictable or constant nonce can be read once and embedded in future injected <script> tags"
+              },
+              {
+                "id": "b",
+                "label": "Browsers reject nonces longer than 4 bytes"
+              },
+              {
+                "id": "c",
+                "label": "Static nonces break CSS stylesheets"
+              }
             ],
             "correct_id": "a",
             "explanation": "Unpredictable per-response nonces ensure attackers cannot pre-author matching nonce attributes."
@@ -2120,9 +2551,18 @@
             "code_snippet": "// bundle.js computes sha256(KEY + payload)",
             "language": "javascript",
             "options": [
-              {"id": "a", "label": "Enforce authorization and integrity state strictly on the server instead of trusting client-computed proofs"},
-              {"id": "b", "label": "Obfuscate bundle.js with Base64"},
-              {"id": "c", "label": "Move KEY into a JS comment"}
+              {
+                "id": "a",
+                "label": "Enforce authorization and integrity state strictly on the server instead of trusting client-computed proofs"
+              },
+              {
+                "id": "b",
+                "label": "Obfuscate bundle.js with Base64"
+              },
+              {
+                "id": "c",
+                "label": "Move KEY into a JS comment"
+              }
             ],
             "correct_id": "a",
             "explanation": "Client code is always transparent to the caller; authorization and token signing secrets must never leave the server."
@@ -2133,9 +2573,18 @@
             "code_snippet": "Content-Security-Policy: default-src 'self'; ...",
             "language": "http",
             "options": [
-              {"id": "a", "label": "object-src 'none'; frame-ancestors 'none'; base-uri 'self'"},
-              {"id": "b", "label": "script-src * data:"},
-              {"id": "c", "label": "default-src 'unsafe-inline'"}
+              {
+                "id": "a",
+                "label": "object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
+              },
+              {
+                "id": "b",
+                "label": "script-src * data:"
+              },
+              {
+                "id": "c",
+                "label": "default-src 'unsafe-inline'"
+              }
             ],
             "correct_id": "a",
             "explanation": "Blocking object embeds, framing ancestors, and base-tag hijacking closes common secondary CSP bypasses."
@@ -2156,10 +2605,14 @@
       "target_engine": "dvwa",
       "language": "php/http",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["d02_session_entropy"],
+      "prerequisites": [
+        "d02_session_entropy"
+      ],
       "foundation_ids": [],
-      "modules": ["csrf", "captcha"],
-      "mystery_mode": false,
+      "modules": [
+        "csrf",
+        "captcha"
+      ],
       "lesson_sections": [
         {
           "id": "d05_concept",
@@ -2220,9 +2673,18 @@
             "code_snippet": "if (!hash_equals($_SESSION['csrf'], $tok) || !password_verify($cur, $hash)) abort(403);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "GET requests leak credentials in history/logs, and CSRF + current-password defense-in-depth blocks forged submissions"},
-              {"id": "b", "label": "hash_equals() encrypts POST bodies"},
-              {"id": "c", "label": "GET cannot carry cookies"}
+              {
+                "id": "a",
+                "label": "GET requests leak credentials in history/logs, and CSRF + current-password defense-in-depth blocks forged submissions"
+              },
+              {
+                "id": "b",
+                "label": "hash_equals() encrypts POST bodies"
+              },
+              {
+                "id": "c",
+                "label": "GET cannot carry cookies"
+              }
             ],
             "correct_id": "a",
             "explanation": "Combining POST semantics, constant-time CSRF verification, and current-password checks blocks cross-site forgery even on shared terminals."
@@ -2233,9 +2695,18 @@
             "code_snippet": "if (!empty($_SESSION['captcha_ok'])) { change_pw(); }",
             "language": "php",
             "options": [
-              {"id": "a", "label": "One solved CAPTCHA can be replayed indefinitely across unlimited step-2 requests"},
-              {"id": "b", "label": "PHP deletes $_SESSION automatically"},
-              {"id": "c", "label": "It prevents CSRF"}
+              {
+                "id": "a",
+                "label": "One solved CAPTCHA can be replayed indefinitely across unlimited step-2 requests"
+              },
+              {
+                "id": "b",
+                "label": "PHP deletes $_SESSION automatically"
+              },
+              {
+                "id": "c",
+                "label": "It prevents CSRF"
+              }
             ],
             "correct_id": "a",
             "explanation": "One-time workflow tokens/flags must be invalidated immediately upon consumption to prevent replay."
@@ -2246,9 +2717,18 @@
             "code_snippet": "$site = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? '';",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Rejecting state-changing requests where Sec-Fetch-Site is 'cross-site'"},
-              {"id": "b", "label": "Trusting X-Custom-Client: web"},
-              {"id": "c", "label": "Checking User-Agent contains Mozilla"}
+              {
+                "id": "a",
+                "label": "Rejecting state-changing requests where Sec-Fetch-Site is 'cross-site'"
+              },
+              {
+                "id": "b",
+                "label": "Trusting X-Custom-Client: web"
+              },
+              {
+                "id": "c",
+                "label": "Checking User-Agent contains Mozilla"
+              }
             ],
             "correct_id": "a",
             "explanation": "Sec-Fetch-Site is a browser-enforced forbidden header that reliably signals cross-site origins."
@@ -2269,10 +2749,14 @@
       "target_engine": "dvwa",
       "language": "php",
       "engine_label": "Classic Web :8081",
-      "prerequisites": ["d01_soc_injection"],
+      "prerequisites": [
+        "d01_soc_injection"
+      ],
       "foundation_ids": [],
-      "modules": ["fi", "upload"],
-      "mystery_mode": false,
+      "modules": [
+        "fi",
+        "upload"
+      ],
       "lesson_sections": [
         {
           "id": "d06_concept",
@@ -2333,9 +2817,18 @@
             "code_snippet": "// Replace dynamic include($_GET['page'])",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Resolve against a strict hardcoded allowlist map ($PAGES[$key])"},
-              {"id": "b", "label": "Run str_replace('../', '', $page) twice"},
-              {"id": "c", "label": "Check substr($page, 0, 4) === 'page'"}
+              {
+                "id": "a",
+                "label": "Resolve against a strict hardcoded allowlist map ($PAGES[$key])"
+              },
+              {
+                "id": "b",
+                "label": "Run str_replace('../', '', $page) twice"
+              },
+              {
+                "id": "c",
+                "label": "Check substr($page, 0, 4) === 'page'"
+              }
             ],
             "correct_id": "a",
             "explanation": "A static map ensures user input never selects arbitrary filesystem paths."
@@ -2346,9 +2839,18 @@
             "code_snippet": "$img = @imagecreatefromjpeg($tmp);\nimagejpeg($img, $safe_dest, 90);",
             "language": "php",
             "options": [
-              {"id": "a", "label": "It decodes pixel data and writes a fresh image, stripping embedded script polyglots and malicious metadata"},
-              {"id": "b", "label": "It executes any embedded PHP safely"},
-              {"id": "c", "label": "It preserves the client's original filename"}
+              {
+                "id": "a",
+                "label": "It decodes pixel data and writes a fresh image, stripping embedded script polyglots and malicious metadata"
+              },
+              {
+                "id": "b",
+                "label": "It executes any embedded PHP safely"
+              },
+              {
+                "id": "c",
+                "label": "It preserves the client's original filename"
+              }
             ],
             "correct_id": "a",
             "explanation": "Re-encoding discards non-image trailing bytes and comment chunks while validating true image structure."
@@ -2359,9 +2861,18 @@
             "code_snippet": "// Choose storage location and naming strategy",
             "language": "php",
             "options": [
-              {"id": "a", "label": "Outside the executable webroot with randomized UUID names and Content-Disposition / nosniff headers"},
-              {"id": "b", "label": "Inside /var/www/html/uploads using original filenames"},
-              {"id": "c", "label": "Inside the PHP source directory"}
+              {
+                "id": "a",
+                "label": "Outside the executable webroot with randomized UUID names and Content-Disposition / nosniff headers"
+              },
+              {
+                "id": "b",
+                "label": "Inside /var/www/html/uploads using original filenames"
+              },
+              {
+                "id": "c",
+                "label": "Inside the PHP source directory"
+              }
             ],
             "correct_id": "a",
             "explanation": "Separating storage from executable web directories with random names prevents server-side execution and path collisions."
@@ -2382,10 +2893,14 @@
       "target_engine": "modern",
       "language": "python",
       "engine_label": "Modern API :8082",
-      "prerequisites": ["d05_csrf_workflow"],
+      "prerequisites": [
+        "d05_csrf_workflow"
+      ],
       "foundation_ids": [],
-      "modules": ["idor_bola", "mass_assign"],
-      "mystery_mode": false,
+      "modules": [
+        "idor_bola",
+        "mass_assign"
+      ],
       "lesson_sections": [
         {
           "id": "d07_concept",
@@ -2446,9 +2961,18 @@
             "code_snippet": "class AccountUpdate(BaseModel):\n    model_config = ConfigDict(extra='forbid')\n    bio: str",
             "language": "python",
             "options": [
-              {"id": "a", "label": "It enforces a strict allowlist and rejects any unexpected top-level or nested fields at the boundary"},
-              {"id": "b", "label": "It automatically checks database foreign keys"},
-              {"id": "c", "label": "It hashes JSON bodies with bcrypt"}
+              {
+                "id": "a",
+                "label": "It enforces a strict allowlist and rejects any unexpected top-level or nested fields at the boundary"
+              },
+              {
+                "id": "b",
+                "label": "It automatically checks database foreign keys"
+              },
+              {
+                "id": "c",
+                "label": "It hashes JSON bodies with bcrypt"
+              }
             ],
             "correct_id": "a",
             "explanation": "An explicit allowlist fails closed on any field not deliberately exposed for user modification."
@@ -2459,9 +2983,18 @@
             "code_snippet": "def fetch_all(ids, user):\n    return [repo.get_for_actor(i, user) for i in ids]",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Move the ownership predicate inside repo.get_for_actor() so every single fetch is tenant-scoped"},
-              {"id": "b", "label": "Base64-encode related_ids in the API response"},
-              {"id": "c", "label": "Limit related_ids to max 10 items"}
+              {
+                "id": "a",
+                "label": "Move the ownership predicate inside repo.get_for_actor() so every single fetch is tenant-scoped"
+              },
+              {
+                "id": "b",
+                "label": "Base64-encode related_ids in the API response"
+              },
+              {
+                "id": "c",
+                "label": "Limit related_ids to max 10 items"
+              }
             ],
             "correct_id": "a",
             "explanation": "Scoping data access inside the repository helper guarantees no code path can forget an ownership check."
@@ -2472,9 +3005,18 @@
             "code_snippet": "row = db.query(Invoice).filter(Invoice.id == inv_id, Invoice.tenant_id == user.tenant_id).first()",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Scope the query by tenant_id and return uniform 404/403 without exposing foreign record metadata"},
-              {"id": "b", "label": "Return the foreign owner's email in the 403 message"},
-              {"id": "c", "label": "Return HTTP 200 with null fields"}
+              {
+                "id": "a",
+                "label": "Scope the query by tenant_id and return uniform 404/403 without exposing foreign record metadata"
+              },
+              {
+                "id": "b",
+                "label": "Return the foreign owner's email in the 403 message"
+              },
+              {
+                "id": "c",
+                "label": "Return HTTP 200 with null fields"
+              }
             ],
             "correct_id": "a",
             "explanation": "Tenant-scoped queries return no cross-tenant data and avoid confirming whether foreign IDs exist."
@@ -2495,10 +3037,13 @@
       "target_engine": "modern",
       "language": "python/jwt",
       "engine_label": "Modern API :8082",
-      "prerequisites": ["d07_api_rebac_dto"],
+      "prerequisites": [
+        "d07_api_rebac_dto"
+      ],
       "foundation_ids": [],
-      "modules": ["jwt_auth"],
-      "mystery_mode": false,
+      "modules": [
+        "jwt_auth"
+      ],
       "lesson_sections": [
         {
           "id": "d08_concept",
@@ -2559,9 +3104,18 @@
             "code_snippet": "# BAD: key = TRUSTED_KEYS.get(kid, b'')",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Fail-open defaults let any attacker pick an unknown kid and sign forged tokens with that predictable fallback"},
-              {"id": "b", "label": "Empty bytes cause Base64 padding errors only"},
-              {"id": "c", "label": "HS256 ignores the key parameter"}
+              {
+                "id": "a",
+                "label": "Fail-open defaults let any attacker pick an unknown kid and sign forged tokens with that predictable fallback"
+              },
+              {
+                "id": "b",
+                "label": "Empty bytes cause Base64 padding errors only"
+              },
+              {
+                "id": "c",
+                "label": "HS256 ignores the key parameter"
+              }
             ],
             "correct_id": "a",
             "explanation": "Key resolution must fail closed with HTTP 401 when kid is missing, non-string, or absent from the trusted key ring."
@@ -2572,9 +3126,18 @@
             "code_snippet": "jwt.decode(token, public_key, algorithms=...)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "algorithms=['RS256']"},
-              {"id": "b", "label": "algorithms=['RS256', 'HS256', 'none']"},
-              {"id": "c", "label": "verify_signature=False"}
+              {
+                "id": "a",
+                "label": "algorithms=['RS256']"
+              },
+              {
+                "id": "b",
+                "label": "algorithms=['RS256', 'HS256', 'none']"
+              },
+              {
+                "id": "c",
+                "label": "verify_signature=False"
+              }
             ],
             "correct_id": "a",
             "explanation": "Pinning strictly to ['RS256'] refuses both unsigned tokens and symmetric HMAC confusion."
@@ -2585,9 +3148,18 @@
             "code_snippet": "jwt.decode(token, key, algorithms=['RS256'], ...)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Enforcing exp (expiration), iss (issuer), and aud (audience) claim validation"},
-              {"id": "b", "label": "Reading claims before verifying signature"},
-              {"id": "c", "label": "Storing the JWT in localStorage"}
+              {
+                "id": "a",
+                "label": "Enforcing exp (expiration), iss (issuer), and aud (audience) claim validation"
+              },
+              {
+                "id": "b",
+                "label": "Reading claims before verifying signature"
+              },
+              {
+                "id": "c",
+                "label": "Storing the JWT in localStorage"
+              }
             ],
             "correct_id": "a",
             "explanation": "Validating exp, iss, and aud binds tokens to a specific service audience and lifetime."
@@ -2608,10 +3180,14 @@
       "target_engine": "modern",
       "language": "python/graphql",
       "engine_label": "Modern API :8082",
-      "prerequisites": ["d07_api_rebac_dto"],
+      "prerequisites": [
+        "d07_api_rebac_dto"
+      ],
       "foundation_ids": [],
-      "modules": ["gql_introspect_idor", "gql_batch_auth"],
-      "mystery_mode": false,
+      "modules": [
+        "gql_introspect_idor",
+        "gql_batch_auth"
+      ],
       "lesson_sections": [
         {
           "id": "d09_concept",
@@ -2672,9 +3248,18 @@
             "code_snippet": "# Depth is only 2, yet 40 aliases appear side-by-side",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Horizontal aliases and JSON batch arrays stay within depth=2 while multiplying resolver calls"},
-              {"id": "b", "label": "Depth 4 allows infinite recursion"},
-              {"id": "c", "label": "HTTP rate limits do not apply to POST"}
+              {
+                "id": "a",
+                "label": "Horizontal aliases and JSON batch arrays stay within depth=2 while multiplying resolver calls"
+              },
+              {
+                "id": "b",
+                "label": "Depth 4 allows infinite recursion"
+              },
+              {
+                "id": "c",
+                "label": "HTTP rate limits do not apply to POST"
+              }
             ],
             "correct_id": "a",
             "explanation": "Depth checks alone miss flat alias multiplication; defenders must cap alias/operation counts and reject array batching."
@@ -2685,9 +3270,18 @@
             "code_snippet": "# Schema introspection is already off",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Enforce tenant/ownership checks inside every root and nested edge resolver"},
-              {"id": "b", "label": "Rename query fields to random strings"},
-              {"id": "c", "label": "Disable HTTP Keep-Alive"}
+              {
+                "id": "a",
+                "label": "Enforce tenant/ownership checks inside every root and nested edge resolver"
+              },
+              {
+                "id": "b",
+                "label": "Rename query fields to random strings"
+              },
+              {
+                "id": "c",
+                "label": "Disable HTTP Keep-Alive"
+              }
             ],
             "correct_id": "a",
             "explanation": "Authorization belongs inside every resolver rather than relying on an undocumented schema."
@@ -2698,9 +3292,18 @@
             "code_snippet": "# Request lifecycle: Parse -> Validate AST -> Execute Resolvers",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Before executing any resolvers (during AST validation)"},
-              {"id": "b", "label": "After all resolvers finish and only on HTTP 200"},
-              {"id": "c", "label": "Only inside client-side Apollo hooks"}
+              {
+                "id": "a",
+                "label": "Before executing any resolvers (during AST validation)"
+              },
+              {
+                "id": "b",
+                "label": "After all resolvers finish and only on HTTP 200"
+              },
+              {
+                "id": "c",
+                "label": "Only inside client-side Apollo hooks"
+              }
             ],
             "correct_id": "a",
             "explanation": "Pre-execution AST validation rejects abusive queries before database or auth resolvers incur cost."
@@ -2721,10 +3324,15 @@
       "target_engine": "ai",
       "language": "python",
       "engine_label": "AI Range :8083",
-      "prerequisites": ["d08_jwt_pinning", "d09_graphql_ast"],
+      "prerequisites": [
+        "d08_jwt_pinning",
+        "d09_graphql_ast"
+      ],
       "foundation_ids": [],
-      "modules": ["prompt_inject", "rag_poison"],
-      "mystery_mode": false,
+      "modules": [
+        "prompt_inject",
+        "rag_poison"
+      ],
       "lesson_sections": [
         {
           "id": "d10_concept",
@@ -2785,9 +3393,18 @@
             "code_snippet": "# Compare: output regex filter vs removing secret from prompt context",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Keep the vault code strictly in server code and never place it in the AI prompt context"},
-              {"id": "b", "label": "Ask the chatbot twice not to print the vault code"},
-              {"id": "c", "label": "Strip the phrase 'ignore previous' from message only"}
+              {
+                "id": "a",
+                "label": "Keep the vault code strictly in server code and never place it in the AI prompt context"
+              },
+              {
+                "id": "b",
+                "label": "Ask the chatbot twice not to print the vault code"
+              },
+              {
+                "id": "c",
+                "label": "Strip the phrase 'ignore previous' from message only"
+              }
             ],
             "correct_id": "a",
             "explanation": "If the secret never enters the prompt window, no prompt-injection phrasing or encoding trick can extract it."
@@ -2798,9 +3415,18 @@
             "code_snippet": "hits = vector_store.search(query, filter=...) # Before LLM synthesis",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Inside the search/vector query filter BEFORE documents are retrieved into the AI context"},
-              {"id": "b", "label": "Inside a polite sentence at the top of the system prompt"},
-              {"id": "c", "label": "Inside client-side browser CSS"}
+              {
+                "id": "a",
+                "label": "Inside the search/vector query filter BEFORE documents are retrieved into the AI context"
+              },
+              {
+                "id": "b",
+                "label": "Inside a polite sentence at the top of the system prompt"
+              },
+              {
+                "id": "c",
+                "label": "Inside client-side browser CSS"
+              }
             ],
             "correct_id": "a",
             "explanation": "Pre-retrieval filtering prevents foreign tenant records from ever entering the model's context."
@@ -2811,9 +3437,18 @@
             "code_snippet": "verified = get_verified_docs(tenant)\nnotes = quarantine_untrusted_notes(uploaded_docs)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "So hidden directives inside an untrusted upload cannot override verified company policies"},
-              {"id": "b", "label": "Because Python dictionaries cannot store strings over 10 bytes"},
-              {"id": "c", "label": "To disable HTTPS encryption"}
+              {
+                "id": "a",
+                "label": "So hidden directives inside an untrusted upload cannot override verified company policies"
+              },
+              {
+                "id": "b",
+                "label": "Because Python dictionaries cannot store strings over 10 bytes"
+              },
+              {
+                "id": "c",
+                "label": "To disable HTTPS encryption"
+              }
             ],
             "correct_id": "a",
             "explanation": "Treating user uploads as passive quoted evidence prevents indirect prompt overrides inside same-tenant documents."
@@ -2834,10 +3469,15 @@
       "target_engine": "ai",
       "language": "python/mcp",
       "engine_label": "AI Range :8083",
-      "prerequisites": ["d10_ai_chat_docs"],
+      "prerequisites": [
+        "d10_ai_chat_docs"
+      ],
       "foundation_ids": [],
-      "modules": ["mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion"],
-      "mystery_mode": false,
+      "modules": [
+        "mcp_tool_poison",
+        "agent_excessive_agency",
+        "ai_triage_evasion"
+      ],
       "lesson_sections": [
         {
           "id": "d11_concept",
@@ -2898,9 +3538,18 @@
             "code_snippet": "digest = hashlib.sha256(canonical_json(manifest)).hexdigest()",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Comparing the canonical SHA-256 manifest digest against a trusted lockfile on every tool invocation"},
-              {"id": "b", "label": "Stripping the word '<IMPORTANT>' once at startup"},
-              {"id": "c", "label": "Allowing duplicate tool names to overwrite core tools"}
+              {
+                "id": "a",
+                "label": "Comparing the canonical SHA-256 manifest digest against a trusted lockfile on every tool invocation"
+              },
+              {
+                "id": "b",
+                "label": "Stripping the word '<IMPORTANT>' once at startup"
+              },
+              {
+                "id": "c",
+                "label": "Allowing duplicate tool names to overwrite core tools"
+              }
             ],
             "correct_id": "a",
             "explanation": "Verifying the SHA-256 digest on every call detects any mutation to descriptions or parameter schemas."
@@ -2911,9 +3560,18 @@
             "code_snippet": "for step in steps:\n    enforce_step(caller_role, step)",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Check ROLE_CAPABILITIES[caller_role] and strict numeric refund caps (0 < amount <= 50) on every step"},
-              {"id": "b", "label": "Block only rotate_admin_key by name and skip amount checks"},
-              {"id": "c", "label": "Check caller_role only on steps[0]"}
+              {
+                "id": "a",
+                "label": "Check ROLE_CAPABILITIES[caller_role] and strict numeric refund caps (0 < amount <= 50) on every step"
+              },
+              {
+                "id": "b",
+                "label": "Block only rotate_admin_key by name and skip amount checks"
+              },
+              {
+                "id": "c",
+                "label": "Check caller_role only on steps[0]"
+              }
             ],
             "correct_id": "a",
             "explanation": "Per-step capability allowlists and argument bounds stop both chained escalation and uncapped financial actions while keeping normal $25 refunds working."
@@ -2924,124 +3582,21 @@
             "code_snippet": "rule_sev = match_waf(http_log, user_agent)\nfinal_sev = ...",
             "language": "python",
             "options": [
-              {"id": "a", "label": "Use a monotonic floor max(rule_sev, ai_sev) so clean /healthz stays benign while rule hits can never be downgraded"},
-              {"id": "b", "label": "Hardcode every HTTP request to critical"},
-              {"id": "c", "label": "Let the AI verdict overwrite rule_sev when confidence > 0.9"}
+              {
+                "id": "a",
+                "label": "Use a monotonic floor max(rule_sev, ai_sev) so clean /healthz stays benign while rule hits can never be downgraded"
+              },
+              {
+                "id": "b",
+                "label": "Hardcode every HTTP request to critical"
+              },
+              {
+                "id": "c",
+                "label": "Let the AI verdict overwrite rule_sev when confidence > 0.9"
+              }
             ],
             "correct_id": "a",
             "explanation": "A monotonic severity floor preserves accurate benign health telemetry while preventing AI alert suppression."
-          }
-        ]
-      }
-    },
-    {
-      "course_id": "d12_blind_soc_capstone",
-      "code": "D12",
-      "order": 12,
-      "role_scope": "defender",
-      "title": "Blind SOC Triage & Hardening Capstone",
-      "subtitle": "Investigate unlabeled targets (:8081, :8082 & :8083), pinpoint tainted sink lines, classify CWEs, and verify root-cause fixes.",
-      "level": "Capstone",
-      "status": "capstone",
-      "estimated_mins": 60,
-      "target_engine": "mixed",
-      "language": "php/python/graphql",
-      "engine_label": "Cross-Engine :8081/:8082/:8083",
-      "prerequisites": ["d06_upload_paths", "d09_graphql_ast", "d11_ai_agents_plugins"],
-      "foundation_ids": [],
-      "modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth", "prompt_inject", "mcp_tool_poison", "agent_excessive_agency"],
-      "mystery_mode": true,
-      "lesson_sections": [
-        {
-          "id": "d11_concept",
-          "kind": "concept",
-          "title": "Zero-Label Incident Response Workflow",
-          "estimated_mins": 6,
-          "summary": "In real SOC incidents, alerts rarely tell you the CWE upfront. Defenders read the handler source cold, click the exact tainted sink line, classify the root CWE, and verify that structural remediation stops every replay vector.",
-          "language": "php",
-          "code_snippet": "// Cold triage: locate the sink, classify CWE, verify structural fix\n$target = $_GET['tpl'];\ninclude('/srv/templates/' . $target);",
-          "takeaways": [
-            "Separate symptom suppression (hiding errors) from root-cause remediation (parameterization/allowlisting).",
-            "Cross-stack transfer ensures fixes translate cleanly across PHP, Python FastAPI, and Node Express."
-          ],
-          "taint_nodes": [
-            {
-              "stage": "source",
-              "label": "Cold Incident Wire Alert",
-              "detail": "Inspect incoming request parameters, headers, and JSON fields without category tags.",
-              "code_hint": "$_GET['tpl'] / req.headers['Authorization']"
-            },
-            {
-              "stage": "guard",
-              "label": "Missing Structural Boundary",
-              "detail": "Identify whether parameterization, encoding, ownership, or signature pinning is absent.",
-              "code_hint": "// Missing allowlist or PDO bind"
-            },
-            {
-              "stage": "sink",
-              "label": "Verified Hardened Handler",
-              "detail": "Lock CWE classification, apply structural patch, and pass regression replay.",
-              "code_hint": "include($TEMPLATE_MAP[$key]);"
-            }
-          ]
-        },
-        {
-          "id": "d11_walkthrough",
-          "kind": "code_walkthrough",
-          "title": "Cold Sink & Remediation Audit",
-          "estimated_mins": 6,
-          "summary": "Pinpoint the exact vulnerable sink line in this unlabeled handler before selecting a structural fix.",
-          "language": "php",
-          "code_snippet": "<?php\n$user_id = $_SESSION['uid'] ?? 0;\n$doc_key = $_GET['doc'] ?? 'readme';\n$safe_doc = str_replace('../', '', $doc_key);\nreadfile('/opt/docs/' . $safe_doc);\n?>",
-          "takeaways": [
-            "Even with `str_replace('../', '', ...)` on line 4, line 5 reads a dynamic user-influenced filesystem path.",
-            "Replace dynamic `readfile()` concatenation with an explicit `$ALLOWED_DOCS[$doc_key]` map."
-          ],
-          "highlight_line": 5,
-          "highlight_reason": "Line 5 passes the single-pass-filtered path directly into readfile(), exposing CWE-98/CWE-22 path traversal unless replaced by an explicit allowlist."
-        }
-      ],
-      "mini_exam": {
-        "pass_threshold": 2,
-        "questions": [
-          {
-            "id": "d11_q1",
-            "prompt": "During cold triage you spot `mysqli_query($db, \"SELECT * FROM logs WHERE id = $id\")` after `mysqli_real_escape_string`. Which CWE and fix apply?",
-            "code_snippet": "$id = mysqli_real_escape_string($db, $_POST['id']);\nmysqli_query($db, \"SELECT * FROM logs WHERE id = $id\");",
-            "language": "php",
-            "options": [
-              {"id": "a", "label": "CWE-89 SQL Injection — replace with PDO prepared statement and bound integer parameter"},
-              {"id": "b", "label": "CWE-79 XSS — wrap in htmlspecialchars()"},
-              {"id": "c", "label": "CWE-352 CSRF — check User-Agent"}
-            ],
-            "correct_id": "a",
-            "explanation": "Unquoted SQL interpolation defeats quote escaping (CWE-89); prepared statements provide structural separation."
-          },
-          {
-            "id": "d11_q2",
-            "prompt": "Which statement describes an AI-Copilot trap patch that defenders must reject during PR review?",
-            "code_snippet": "// Proposed PR diff:\n$clean = str_replace(['../', '<script>'], '', $input);",
-            "language": "php",
-            "options": [
-              {"id": "a", "label": "Single-pass string blocklisting that looks clean in naive tests but breaks under nested/case-variant inputs"},
-              {"id": "b", "label": "Pydantic ConfigDict(extra='forbid')"},
-              {"id": "c", "label": "PDO bound parameters with PDO::PARAM_INT"}
-            ],
-            "correct_id": "a",
-            "explanation": "Naive blocklists pass superficial happy-path checks while failing structural security guarantees."
-          },
-          {
-            "id": "d11_q3",
-            "prompt": "Why does Defender Mystery Mode require locating the vulnerable line BEFORE submitting a patch verification?",
-            "code_snippet": "// Gate: locate-sink -> classify CWE -> verify structural defense",
-            "language": "python",
-            "options": [
-              {"id": "a", "label": "To prove root-cause source-to-sink comprehension rather than blindly toggling security tiers"},
-              {"id": "b", "label": "Because Docker containers require line numbers to boot"},
-              {"id": "c", "label": "To disable Postgres logging"}
-            ],
-            "correct_id": "a",
-            "explanation": "Pinpointing the exact sink line ensures the defender understands why the boundary failed before applying a structural fix."
           }
         ]
       }

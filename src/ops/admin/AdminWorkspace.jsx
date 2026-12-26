@@ -10,6 +10,7 @@ import {
   UsersThree,
 } from '@phosphor-icons/react';
 import { apiFetch } from '../../shared/api/client';
+import { fetchRagIndexStatus, triggerRagReindex } from '../api/opsApi';
 import { getUserPrefs, PREFS_UPDATED_EVENT } from '../../shared/api/sessionSync';
 import { adminPathForTab, classifyOpsPath, getOpsDocumentTitle } from '../../utils/opsRoutes';
 import { RouteFeedback } from '../../components/ui/RouteFeedback';
@@ -52,6 +53,8 @@ export default function AdminWorkspace({ user, onSignOut, onOpenOverview }) {
     modern: { status: 'checking' },
     ai: { status: 'checking' },
   });
+  const [ragStatus, setRagStatus] = useState(null);
+  const [ragSyncing, setRagSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -68,7 +71,7 @@ export default function AdminWorkspace({ user, onSignOut, onOpenOverview }) {
       setRefreshing(true);
       try {
         const healthPath = forceProbe ? '/health/ranges?force=1' : '/health/ranges';
-        const [statsRes, modsRes, actRes, dbRes, rngRes] = await Promise.all([
+        const [statsRes, modsRes, actRes, dbRes, rngRes, ragRes] = await Promise.all([
           apiFetch('/api/admin/stats'),
           apiFetch('/api/moderators'),
           apiFetch('/api/activity?event_type=all&limit=120'),
@@ -78,12 +81,14 @@ export default function AdminWorkspace({ user, onSignOut, onOpenOverview }) {
             modern: { status: 'offline', reachable: false },
             ai: { status: 'offline', reachable: false },
           })),
+          fetchRagIndexStatus(apiFetch).catch(() => null),
         ]);
         setStats(statsRes);
         setModerators(Array.isArray(modsRes) ? modsRes : []);
         setActivity(Array.isArray(actRes) ? actRes : []);
         setDbHealth(dbRes || { status: 'error', database: 'offline' });
         setRangesHealth(rngRes || {});
+        if (ragRes) setRagStatus(ragRes);
         setLastSyncedAt(new Date().toISOString());
         setError('');
         if (notify) {
@@ -100,6 +105,28 @@ export default function AdminWorkspace({ user, onSignOut, onOpenOverview }) {
     },
     [pushToast]
   );
+
+  const handleSyncRagIndex = useCallback(async () => {
+    setRagSyncing(true);
+    try {
+      const result = await triggerRagReindex(apiFetch, { force: false });
+      const nextStatus = await fetchRagIndexStatus(apiFetch).catch(() => null);
+      if (nextStatus) setRagStatus(nextStatus);
+      pushToast({
+        variant: 'success',
+        title: 'RAG Index Synced',
+        message: `${result?.total_chunks ?? 0} chunks checked (${result?.indexed_new ?? 0} new, ${result?.reused_cached ?? 0} reused).`,
+      });
+    } catch (err) {
+      pushToast({
+        variant: err?.status === 409 ? 'warning' : 'error',
+        title: err?.status === 409 ? 'Sync Already Running' : 'RAG Sync Failed',
+        message: err?.message || 'Unable to sync RAG vector index.',
+      });
+    } finally {
+      setRagSyncing(false);
+    }
+  }, [pushToast]);
 
   useEffect(() => {
     let active = true;
@@ -266,6 +293,9 @@ export default function AdminWorkspace({ user, onSignOut, onOpenOverview }) {
           <AdminInfrastructureTab
             dbHealth={dbHealth}
             rangesHealth={rangesHealth}
+            ragStatus={ragStatus}
+            ragSyncing={ragSyncing}
+            onSyncRagIndex={handleSyncRagIndex}
             lastSyncedAt={lastSyncedAt}
             refreshing={refreshing}
             onForceProbe={() => syncAdminData({ notify: true, forceProbe: true })}

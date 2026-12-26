@@ -217,7 +217,7 @@
     "recommended_lens_map": [
       {"min_score": 0, "max_score": 4, "lens_id": "scratch", "rationale": "Start with Course 0.1 Foundations to build wire, taint, and diff intuition before Track I."},
       {"min_score": 5, "max_score": 8, "lens_id": "basics", "rationale": "Jump directly into Path 1 classic DVWA tracks and preview Modern API & AI paths."},
-      {"min_score": 9, "max_score": 12, "lens_id": "specialist", "rationale": "Spotlight Modern APIs, Agentic AI Security, and blind Mystery Mode capstones."}
+      {"min_score": 9, "max_score": 12, "lens_id": "specialist", "rationale": "Spotlight Modern APIs, Agentic AI Security, and AI-assisted code auditing."}
     ]
   }
 }

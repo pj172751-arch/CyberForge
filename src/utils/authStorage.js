@@ -227,6 +227,7 @@ export async function fetchSessionUser() {
 
 export async function registerUser({
   fullName,
+  age,
   email,
   password,
   role,
@@ -239,6 +240,24 @@ export async function registerUser({
     return {
       success: false,
       error: 'Username, email, and password are required.',
+      status: 400,
+      retryAfter: null,
+    };
+  }
+  const rawAge = typeof age === 'string' ? age.trim() : String(age ?? '');
+  if (!/^\d+$/.test(rawAge)) {
+    return {
+      success: false,
+      error: 'Please enter a valid whole-number age between 13 and 120.',
+      status: 400,
+      retryAfter: null,
+    };
+  }
+  const parsedAge = Number.parseInt(rawAge, 10);
+  if (!Number.isInteger(parsedAge) || parsedAge < 13 || parsedAge > 120) {
+    return {
+      success: false,
+      error: 'Age must be between 13 and 120 to register.',
       status: 400,
       retryAfter: null,
     };
@@ -256,6 +275,7 @@ export async function registerUser({
     '/api/auth/register',
     {
       username,
+      age: parsedAge,
       email: cleanEmail,
       password,
       role: role || 'attacker',

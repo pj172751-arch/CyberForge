@@ -16,7 +16,6 @@ export default function CourseHub({
   user,
   view,
   courseId,
-  onOpenCalibration,
   onOpen3DRange,
   codeFontSize,
   codeLineWrap,
@@ -48,7 +47,6 @@ export default function CourseHub({
       navigate(
         `${base}${buildLabSearch({
           courseId: ctx?.course_id || ctx?.track_id || null,
-          mystery: Boolean(ctx?.mystery_mode),
         })}`
       );
     },
@@ -120,7 +118,6 @@ export default function CourseHub({
         onRetry={catalog.reload}
         onSelectCourse={handleSelectCourse}
         onLaunchLab={handleLaunchLab}
-        onOpenCalibration={onOpenCalibration}
         onOpen3DRange={onOpen3DRange}
       />
     </div>

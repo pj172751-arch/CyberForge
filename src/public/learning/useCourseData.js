@@ -83,8 +83,8 @@ export function useCourseCatalog(enabled = true) {
 }
 
 /**
- * One course with its syllabus (`GET /api/curriculum/courses/:id`). Mystery masking and
- * answer-key stripping happen server-side; the client renders the payload as-is.
+ * One course with its syllabus (`GET /api/curriculum/courses/:id`). Answer-key
+ * stripping happens server-side; the client renders the payload as-is.
  */
 export function useCourseDetail(courseId) {
   const [state, setState] = useState({

@@ -196,7 +196,7 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         foundations_cat = get_foundations_catalog()
 
         self.assertEqual(len(paths_cat.experience_lenses), 3)
-        self.assertEqual(len(paths_cat.paths), 5)
+        self.assertEqual(len(paths_cat.paths), 4)
         self.assertEqual(len(foundations_cat.labs), 4)
         self.assertEqual(len(foundations_cat.placement_check.questions), 4)
         self.assertEqual(
@@ -288,7 +288,7 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         roadmap_res = att_client.get("/api/curriculum/roadmap", headers=headers)
         self.assertEqual(roadmap_res.status_code, 200)
         roadmap_json = roadmap_res.json()
-        self.assertEqual(len(roadmap_json["paths"]), 5)
+        self.assertEqual(len(roadmap_json["paths"]), 4)
         self.assertEqual(len(roadmap_json["foundations"]["labs"]), 4)
         self.assertEqual(len(roadmap_json["module_cards"]), 24)
         self.assertEqual(roadmap_json["upcoming_module_titles"], {})
@@ -308,11 +308,10 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
         self.assertEqual(len(src_json["taint_pipeline"]), 3)
         self.assertIsNotNone(src_json["predict_check"])
 
-    def test_post_solve_transfer_and_mystery_redaction(self):
+    def test_post_solve_transfer(self):
         att_client, _ = self._login("att_m2a", "public", client_ip="10.77.0.4")
         def_client, _ = self._login("def_m2a", "public", client_ip="10.77.0.5")
         ch_sqli = self.challenges[0]
-        ch_unsolved = self.challenges[1]
 
         with self.TestingSessionLocal() as db:
             now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
@@ -356,44 +355,6 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             ).json()
             self.assertIsNotNone(def_src["cross_stack_fixes"])
             self.assertIn("medium_bypass_anatomy", def_src["cross_role_debrief"])
-
-            mys_src = att_client.get(
-                f"/api/challenges/{ch_unsolved.challenge_id}/source?mystery=true",
-                headers=self._plane_headers("public", client_ip="10.77.0.4"),
-            ).json()
-            self.assertIsNone(mys_src["cross_stack_fixes"])
-            self.assertIsNone(mys_src["cross_role_debrief"])
-            self.assertEqual(mys_src["taint_pipeline"], [])
-            self.assertIsNone(mys_src["predict_check"])
-            self.assertIsNone(mys_src["ai_offense_note"])
-            self.assertEqual(mys_src["language"], "redacted")
-            self.assertEqual(mys_src["target_engine"], "redacted")
-            self.assertEqual(mys_src["stage_guides"], {})
-            self.assertEqual(mys_src["debrief"], {})
-            self.assertIsNone(mys_src["starter_request"])
-            self.assertIsNone(mys_src["tier_labels"])
-
-            with self.TestingSessionLocal() as db:
-                ch_modern = Challenge(
-                    moderator_id=None,
-                    title="Federated Partner Gateway (JWT)",
-                    vulnerability_type="JWT Auth Bypass",
-                    difficulty="Hard",
-                    dvwa_page_ref="modern/jwt_auth/",
-                    reference_payload="eyJhbGciOiJub25lIn0.eyJyb2xlIjoiYWRtaW4ifQ.",
-                )
-                db.add(ch_modern)
-                db.commit()
-                db.refresh(ch_modern)
-            mys_mod_src = att_client.get(
-                f"/api/challenges/{ch_modern.challenge_id}/source?mystery=true",
-                headers=self._plane_headers("public", client_ip="10.77.0.4"),
-            ).json()
-            self.assertEqual(mys_mod_src["language"], "redacted")
-            self.assertEqual(mys_mod_src["target_engine"], "redacted")
-            vuln_blob = mys_mod_src.get("vulnerable_code") or ""
-            for spoiler in ("# SINK:", "alg=none tokens", "IDOR / BOLA", "Low tier", "Medium tier", "High tier"):
-                self.assertNotIn(spoiler, vuln_blob)
 
     def test_curiosity_hint_tier2_unlock_and_non_punitive_trust_score(self):
         att_client, att_login = self._login("att_m2a", "public", client_ip="10.77.0.6")
@@ -503,7 +464,7 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
 
     def test_role_courses_catalog_coverage_and_module_parity(self):
         catalog = get_role_courses_catalog()
-        self.assertEqual(len(catalog.courses), 27)
+        self.assertEqual(len(catalog.courses), 25)
         found_ids = [lab.id for lab in get_foundations_catalog().labs]
         expected_live = {m for tr in LEARNING_TRACKS for m in tr["modules"]}
         self.assertEqual(len(expected_live), 24)
@@ -526,7 +487,6 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
                 "a10_graphql",
                 "a11_ai_chat_docs",
                 "a12_ai_agents_plugins",
-                "a13_blind_capstone",
             ],
         )
         self.assertEqual(
@@ -544,7 +504,6 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
                 "d09_graphql_ast",
                 "d10_ai_chat_docs",
                 "d11_ai_agents_plugins",
-                "d12_blind_soc_capstone",
             ],
         )
 
@@ -558,15 +517,11 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
                     self.assertEqual(summary["modules"], [])
                 elif summary["status"] == "live":
                     covered_live.extend(summary["modules"])
-                elif summary["status"] == "capstone":
-                    self.assertTrue(summary["mystery_mode"])
-                    engines = {LAB_GUIDES[m]["target_engine"] for m in summary["modules"]}
-                    self.assertEqual(engines, {"dvwa", "modern", "ai"})
 
             self.assertEqual(len(covered_live), 24, f"Expected 24 unique live labs for {role}")
             self.assertEqual(set(covered_live), expected_live)
 
-        # Verify highlight_line bounds on every code_walkthrough across all 27 courses
+        # Verify highlight_line bounds on every code_walkthrough across all 25 courses
         for course in catalog.courses:
             for sec in course.lesson_sections:
                 if sec.kind == "code_walkthrough":

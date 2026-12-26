@@ -1,22 +1,13 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import {
   ArrowsClockwise,
-  ArrowLeft,
-  CheckCircle,
   Clock,
-  Eye,
-  EyeSlash,
-  WarningCircle,
   WifiSlash,
-  X,
 } from '@phosphor-icons/react';
 import BrandMark from './components/ui/BrandMark';
 import { Button } from './components/ui/primitives';
-import CyberForgeWordmark from './public/site/CyberForgeWordmark';
-import { RogueDroneSprite, ShieldWardSprite } from './public/site/CyberSprites';
 import { ensurePublicSiteFonts } from './public/site/fontLoader';
-import './public/site/site.css';
 import { getCsrfToken, setUnauthorizedHandler, tryRefreshSession } from './shared/api/client';
 import {
   applyCalmMotionPreference,
@@ -40,22 +31,22 @@ import {
 } from './utils/publicRoutes';
 
 const loadPublicHomePage = () => import('./public/site/PublicHomePage');
+const loadPublicAuthView = () => import('./public/site/PublicAuthView');
 const loadRangesPage = () => import('./public/site/RangesPage');
 const loadCurriculumPage = () => import('./public/site/CurriculumPage');
 const loadLegalPage = () => import('./public/site/LegalPage');
 const loadKineticTypeCurtain = () =>
   import('./components/ui/kinetic').then((m) => ({ default: m.KineticTypeCurtain }));
-const loadFallingPhysics = () => import('./components/FallingPhysics');
 const loadRoleLandingPage = () => import('./components/RoleLandingPage');
 const loadAttackerConsole = () => import('./components/console/AttackerConsole');
 const loadDefenderConsole = () => import('./components/console/DefenderConsole');
 
 const PublicHomePage = lazy(loadPublicHomePage);
+const PublicAuthView = lazy(loadPublicAuthView);
 const RangesPage = lazy(loadRangesPage);
 const CurriculumPage = lazy(loadCurriculumPage);
 const LegalPage = lazy(loadLegalPage);
 const KineticTypeCurtain = lazy(loadKineticTypeCurtain);
-const FallingPhysics = lazy(loadFallingPhysics);
 const RoleLandingPage = lazy(loadRoleLandingPage);
 const AttackerConsole = lazy(loadAttackerConsole);
 const DefenderConsole = lazy(loadDefenderConsole);
@@ -141,6 +132,7 @@ export default function App() {
 
   const isSignUp = location.pathname !== '/login';
   const [fullName, setFullName] = useState('');
+  const [age, setAge] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -264,6 +256,7 @@ export default function App() {
         setSessionStatus('unauthenticated');
         setAuthError('');
         setFullName('');
+        setAge('');
         setEmail('');
         setPassword('');
         setRoleChoice({ search: null, role: 'attacker' });
@@ -400,6 +393,7 @@ export default function App() {
       const res = isSignUp
         ? await registerUser({
             fullName,
+            age,
             email,
             password,
             role: signupRole,
@@ -469,6 +463,7 @@ export default function App() {
       setSessionStatus('unauthenticated');
       setAuthError('');
       setFullName('');
+      setAge('');
       setEmail('');
       setPassword('');
       setRole('attacker');
@@ -482,10 +477,13 @@ export default function App() {
     }
   };
 
-  const handleToggleMode = () => {
+  const handleSelectAuthMode = (targetMode) => {
+    const nextIsSignUp = targetMode === 'signup';
+    if (nextIsSignUp === isSignUp) return;
     setAuthError('');
     setPendingAuthNotice(null);
     setFullName('');
+    setAge('');
     setEmail('');
     setPassword('');
     const preservedRole = readSignupRoleFromSearch(location.search);
@@ -493,11 +491,11 @@ export default function App() {
     setRememberMe(true);
     setAcceptedTerms(false);
     const nextSearch = location.search || '';
-    navigate(`${isSignUp ? '/login' : '/signup'}${nextSearch}`, { replace: true });
+    navigate(`${nextIsSignUp ? '/signup' : '/login'}${nextSearch}`, { replace: true });
   };
 
   const handlePrefetchApp = useCallback(() => {
-    loadFallingPhysics();
+    loadPublicAuthView();
     loadKineticTypeCurtain();
     if (currentUserRef.current?.role === 'defender') {
       loadDefenderConsole();
@@ -573,7 +571,6 @@ export default function App() {
     });
   }, [currentUser?.role, role, triggerKineticTransition, navigate]);
 
-  const isAttackerRole = role === 'attacker';
   const activeAuthNotice = location.state?.authNotice || pendingAuthNotice;
   const sessionExpiredNotice = !isSignUp && activeAuthNotice === 'session_expired';
   const logoutUnconfirmedNotice = !isSignUp && activeAuthNotice === 'logout_unconfirmed';
@@ -584,454 +581,35 @@ export default function App() {
   const activeNextLabel = activeSafeNext ? describePublicNextPath(activeSafeNext) : null;
 
   const authElement = (
-    <div className="cf-site-surface min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full flex flex-col lg:flex-row">
-      {/* LEFT 46% COLUMN: Retro-Futuristic Editorial Operator Desk */}
-      <section className="w-full lg:w-[46%] lg:h-full cf-riso-paper flex flex-col justify-between px-6 sm:px-10 lg:px-12 py-5 lg:py-6 lg:overflow-y-auto">
-        <header className="flex items-center justify-between gap-3 pb-4 border-b border-[#004437]/20 shrink-0">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-3 group rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]"
-          >
-            <CyberForgeWordmark size={32} surface="light" />
-            <span className="inline-flex items-center gap-1 cf-mono text-[12px] text-[#2D5148] group-hover:text-[#004437] transition-colors">
-              <ArrowLeft className="w-3.5 h-3.5" weight="bold" />
-              <span>Site</span>
-            </span>
-          </Link>
-          <span className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 border border-[#004437]/25 bg-[#FFF3E6] cf-mono text-[12px] font-medium text-[#004437]">
-            <span className="w-2 h-2 rounded-full bg-[#004437]" aria-hidden="true" />
-            <span>0 Egress · 3 Engines</span>
-          </span>
-        </header>
-
-        <main className="my-auto py-4 space-y-4">
-          <div className="space-y-2">
-            <h1 className="cf-display text-[34px] sm:text-[40px] text-[#004437] leading-[1.06] text-balance">
-              {isSignUp ? 'Enter the Cyber Range' : 'Resume Range Session'}
-            </h1>
-            <p className="text-[15px] text-[#2D5148] leading-relaxed text-pretty">
-              Train on live PHP, modern API, and AI/MCP targets, inspect real HTTP traffic, and verify patches in real time.
-            </p>
-          </div>
-
-          <div className="bg-[#004437] text-[#FFF3E6] border border-[#381932] px-3.5 py-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 cf-mono text-[12px] font-semibold">
-            <span>24 Live Labs</span>
-            <span className="text-[#B7F2E0]" aria-hidden="true">·</span>
-            <span>96 Code States</span>
-            <span className="text-[#B7F2E0]" aria-hidden="true">·</span>
-            <span>27 Courses</span>
-          </div>
-
-          {activeNextLabel && (
-            <div
-              role="status"
-              className="px-3.5 py-2 bg-[#FFF3E6] border-2 border-[#004437] cf-mono text-[12px] text-[#004437] flex items-center justify-between gap-2"
-            >
-              <span className="truncate">
-                After {isSignUp ? 'sign-up' : 'sign-in'} you&apos;ll open: <strong>{activeNextLabel}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={handleClearNextParam}
-                aria-label="Clear destination redirect"
-                className="p-0.5 rounded hover:bg-[#004437]/10 text-[#004437] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]"
-              >
-                <X className="w-3.5 h-3.5" weight="bold" />
-              </button>
-            </div>
-          )}
-
-          {signedOutNotice && !authError && (
-            <div
-              role="status"
-              className="p-3 bg-[#004437]/10 border border-[#004437]/40 text-[#004437] text-sm font-medium flex items-start gap-2.5"
-            >
-              <CheckCircle className="w-4 h-4 text-[#004437] shrink-0 mt-0.5" weight="bold" />
-              <span>Signed out cleanly. Session cookies cleared.</span>
-            </div>
-          )}
-
-          {sessionExpiredNotice && !authError && (
-            <div
-              role="status"
-              className="p-3 bg-[#381932]/10 border border-[#381932]/40 text-[#381932] text-sm font-medium flex items-start gap-2.5"
-            >
-              <Clock className="w-4 h-4 text-[#381932] shrink-0 mt-0.5" weight="bold" />
-              <span>Your session expired. Sign in again to return to your workspace.</span>
-            </div>
-          )}
-
-          {logoutUnconfirmedNotice && !authError && (
-            <div
-              role="status"
-              className="p-3 bg-[#381932]/10 border border-[#381932]/40 text-[#381932] text-sm font-medium flex items-start gap-2.5"
-            >
-              <WarningCircle className="w-4 h-4 text-[#381932] shrink-0 mt-0.5" weight="bold" />
-              <span>Server sign-out could not be confirmed. Close this browser window on shared machines.</span>
-            </div>
-          )}
-
-          {authError && (
-            <div
-              role="alert"
-              className="p-3 bg-[#381932] border-2 border-[#381932] text-[#FFF3E6] text-sm font-medium flex items-start gap-2.5"
-            >
-              <WarningCircle className="w-4 h-4 text-[#B7F2E0] shrink-0 mt-0.5" weight="bold" />
-              <span>{authError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} autoComplete="off" className="space-y-3.5">
-            <input
-              type="text"
-              name="fakeusernameremembered"
-              style={{ display: 'none' }}
-              tabIndex={-1}
-              autoComplete="off"
-            />
-            <input
-              type="password"
-              name="fakepasswordremembered"
-              style={{ display: 'none' }}
-              tabIndex={-1}
-              autoComplete="off"
-            />
-
-            {isSignUp ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="cf-full-name"
-                    className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
-                  >
-                    Operator Name
-                  </label>
-                  <input
-                    id="cf-full-name"
-                    type="text"
-                    name="cf_full_name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    required
-                    minLength={2}
-                    maxLength={50}
-                    placeholder="e.g. Alex Rivera"
-                    autoComplete="off"
-                    className="w-full h-11 px-3.5 text-[15px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="cf-user-email"
-                    className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
-                  >
-                    Email
-                  </label>
-                  <input
-                    id="cf-user-email"
-                    type="email"
-                    name="cf_user_email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    placeholder="operator@cyberforge.dev"
-                    autoComplete="new-password"
-                    className="w-full h-11 px-3.5 text-[15px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
-                  />
-                </div>
-              </div>
-            ) : (
-              <div>
-                <label
-                  htmlFor="cf-user-email"
-                  className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
-                >
-                  Username or Email
-                </label>
-                <input
-                  id="cf-user-email"
-                  type="text"
-                  name="cf_user_email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  placeholder="username or operator@cyberforge.dev"
-                  autoComplete="new-password"
-                  className="w-full h-11 px-3.5 text-[15px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
-                />
-              </div>
-            )}
-
-            <div>
-              <label
-                htmlFor="cf-user-password"
-                className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
-              >
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="cf-user-password"
-                  type={showPassword ? 'text' : 'password'}
-                  name="cf_user_password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={isSignUp ? 10 : undefined}
-                  maxLength={isSignUp ? 72 : 256}
-                  placeholder="Enter passphrase"
-                  autoComplete="new-password"
-                  className="w-full h-11 px-3.5 pr-11 text-[15px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded text-[#2D5148] hover:text-[#004437] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] transition-colors"
-                >
-                  {showPassword ? <EyeSlash className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-              {isSignUp && (
-                <p className="mt-1 text-[13px] text-[#2D5148]">
-                  Use 10–72 characters with letters and numbers or symbols.
-                </p>
-              )}
-            </div>
-
-            {isSignUp && (
-              <div>
-                <span
-                  id="cf-role-label"
-                  className="block text-[14px] font-semibold text-[#0B2620] mb-1.5"
-                >
-                  Select Training Role
-                </span>
-                <div
-                  role="radiogroup"
-                  aria-labelledby="cf-role-label"
-                  className="grid grid-cols-2 gap-3"
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={isAttackerRole}
-                    onClick={() => setRole('attacker')}
-                    className={[
-                      'group p-3 border-2 text-left transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#381932]',
-                      isAttackerRole
-                        ? 'bg-[#381932] text-[#FFF3E6] border-[#381932] shadow-[3px_3px_0_#004437]'
-                        : 'bg-[#FFF3E6] text-[#0B2620] border-[#004437]/25 hover:border-[#381932]',
-                    ].join(' ')}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="inline-flex items-center gap-2 text-[14px] font-bold">
-                        <RogueDroneSprite size={22} />
-                        Attacker
-                      </span>
-                      <span
-                        className={[
-                          'w-2.5 h-2.5 rounded-full border',
-                          isAttackerRole
-                            ? 'bg-[#B7F2E0] border-[#B7F2E0]'
-                            : 'border-[#004437]/40 bg-transparent',
-                        ].join(' ')}
-                      />
-                    </div>
-                    <p
-                      className={[
-                        'text-[13px] leading-snug',
-                        isAttackerRole ? 'text-[#B7F2E0]' : 'text-[#2D5148]',
-                      ].join(' ')}
-                    >
-                      Exploit sinks, capture live proofs.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={!isAttackerRole}
-                    onClick={() => setRole('defender')}
-                    className={[
-                      'group p-3 border-2 text-left transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]',
-                      !isAttackerRole
-                        ? 'bg-[#004437] text-[#FFF3E6] border-[#004437] shadow-[3px_3px_0_#381932]'
-                        : 'bg-[#FFF3E6] text-[#0B2620] border-[#004437]/25 hover:border-[#004437]',
-                    ].join(' ')}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="inline-flex items-center gap-2 text-[14px] font-bold">
-                        <ShieldWardSprite size={22} />
-                        Defender
-                      </span>
-                      <span
-                        className={[
-                          'w-2.5 h-2.5 rounded-full border',
-                          !isAttackerRole
-                            ? 'bg-[#B7F2E0] border-[#B7F2E0]'
-                            : 'border-[#004437]/40 bg-transparent',
-                        ].join(' ')}
-                      />
-                    </div>
-                    <p
-                      className={[
-                        'text-[13px] leading-snug',
-                        !isAttackerRole ? 'text-[#B7F2E0]' : 'text-[#2D5148]',
-                      ].join(' ')}
-                    >
-                      Patch code, block live replays.
-                    </p>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="pt-0.5 space-y-2.5">
-              <label
-                htmlFor="cf-remember-me"
-                className="flex items-start gap-2.5 cursor-pointer select-none"
-              >
-                <input
-                  id="cf-remember-me"
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 rounded border-[#004437]/40 accent-[#004437] cursor-pointer"
-                />
-                <span className="flex flex-col">
-                  <span className="text-[13px] font-semibold text-[#0B2620]">
-                    Keep me signed in (7 days)
-                  </span>
-                  <span className="text-[12px] text-[#2D5148]">
-                    Uncheck on shared lab computers for session-only cookies
-                  </span>
-                </span>
-              </label>
-
-              {isSignUp && (
-                <label
-                  htmlFor="cf-accept-terms"
-                  className="flex items-start gap-2.5 cursor-pointer select-none p-2.5 border border-[#004437]/25 bg-[#F5E5D4] rounded-sm"
-                >
-                  <input
-                    id="cf-accept-terms"
-                    type="checkbox"
-                    checked={acceptedTerms}
-                    onChange={(e) => {
-                      setAcceptedTerms(e.target.checked);
-                      if (e.target.checked && authError) setAuthError('');
-                    }}
-                    className="mt-0.5 w-4 h-4 rounded border-[#004437]/50 accent-[#004437] cursor-pointer shrink-0"
-                  />
-                  <span className="text-[13px] leading-snug text-[#0B2620]">
-                    I agree to the{' '}
-                    <a
-                      href="/terms"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-semibold text-[#004437] underline underline-offset-2"
-                    >
-                      Terms of Service
-                    </a>
-                    ,{' '}
-                    <a
-                      href="/privacy"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-semibold text-[#004437] underline underline-offset-2"
-                    >
-                      Privacy Policy
-                    </a>
-                    , and{' '}
-                    <a
-                      href="/acceptable-use"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-semibold text-[#004437] underline underline-offset-2"
-                    >
-                      Acceptable Use Policy
-                    </a>{' '}
-                    (isolated local sandbox scope only).
-                  </span>
-                </label>
-              )}
-            </div>
-
-            <div className="pt-1">
-              <button
-                type="submit"
-                disabled={isSubmitting || (isSignUp && !acceptedTerms)}
-                className={[
-                  'w-full h-11 rounded-sm font-semibold text-[15px] cursor-pointer',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]',
-                  'disabled:opacity-50 disabled:cursor-not-allowed',
-                  isSignUp && isAttackerRole ? 'cf-btn-secondary !bg-[#381932] !text-[#FFF3E6] !border-[#381932]' : 'cf-btn-primary',
-                ].join(' ')}
-              >
-                {isSubmitting
-                  ? isSignUp
-                    ? 'Provisioning operator...'
-                    : 'Verifying credentials...'
-                  : isSignUp
-                    ? isAttackerRole
-                      ? 'Enter Range as Attacker'
-                      : 'Enter Range as Defender'
-                    : 'Sign In to CyberForge'}
-              </button>
-            </div>
-          </form>
-        </main>
-
-        <footer className="pt-3 border-t border-[#004437]/20 flex flex-wrap items-center justify-between gap-2 text-sm text-[#2D5148] shrink-0">
-          <div>
-            {isSignUp ? (
-              <>
-                <span>Already registered? </span>
-                <button
-                  type="button"
-                  onClick={handleToggleMode}
-                  className="font-semibold text-[#004437] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] rounded"
-                >
-                  Log in
-                </button>
-              </>
-            ) : (
-              <>
-                <span>New operator? </span>
-                <button
-                  type="button"
-                  onClick={handleToggleMode}
-                  className="font-semibold text-[#004437] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] rounded"
-                >
-                  Create account
-                </button>
-              </>
-            )}
-          </div>
-          <Link
-            to="/acceptable-use"
-            className="text-[13px] font-medium text-[#2D5148] hover:text-[#004437] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] rounded"
-          >
-            Training Scope &amp; Ethics
-          </Link>
-        </footer>
-      </section>
-
-      {/* RIGHT 54% COLUMN: Interactive Matter.js Physics Stage */}
-      <section
-        aria-label="Interactive security primitives playground"
-        className="w-full lg:w-[54%] h-[340px] sm:h-[400px] lg:h-full relative overflow-hidden bg-[#250F21] border-t-2 lg:border-t-0 lg:border-l-2 border-[#004437] flex flex-col justify-end"
-      >
-        <Suspense fallback={<div className="w-full h-full bg-[#250F21]" />}>
-          <FallingPhysics mode="both" />
-        </Suspense>
-        <div className="pointer-events-none absolute top-4 right-4 z-20 px-3 py-1.5 bg-[#004437]/90 border border-[#B7F2E0]/40 cf-mono text-[12px] text-[#B7F2E0]">
-          Interactive Physics Stage · Drag cards
-        </div>
-      </section>
-    </div>
+    <PublicAuthView
+      isSignUp={isSignUp}
+      fullName={fullName}
+      setFullName={setFullName}
+      age={age}
+      setAge={setAge}
+      email={email}
+      setEmail={setEmail}
+      password={password}
+      setPassword={setPassword}
+      showPassword={showPassword}
+      setShowPassword={setShowPassword}
+      role={role}
+      setRole={setRole}
+      rememberMe={rememberMe}
+      setRememberMe={setRememberMe}
+      acceptedTerms={acceptedTerms}
+      setAcceptedTerms={setAcceptedTerms}
+      authError={authError}
+      setAuthError={setAuthError}
+      isSubmitting={isSubmitting}
+      activeNextLabel={activeNextLabel}
+      signedOutNotice={signedOutNotice}
+      sessionExpiredNotice={sessionExpiredNotice}
+      logoutUnconfirmedNotice={logoutUnconfirmedNotice}
+      onClearNextParam={handleClearNextParam}
+      onSubmit={handleSubmit}
+      onSelectMode={handleSelectAuthMode}
+    />
   );
 
   let routedContent = null;

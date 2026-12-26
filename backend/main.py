@@ -9,7 +9,7 @@ from .dvwa import fetch_all_dvwa_sources, verify_attack, verify_defense
 from .lab_guides import get_public_guide
 from .middleware import register_security_middleware_and_handlers
 from .routers import auth, learner, ops
-from .seed import align_legacy_challenge_refs, seed_initial_accounts, seed_initial_challenges
+from .seed import align_legacy_challenge_refs, ensure_schema_upgrades, seed_initial_accounts, seed_initial_challenges
 from .services import evaluate_attempt_payload as _evaluate_attempt_payload
 
 logger = logging.getLogger("cyberforge.api")
@@ -20,6 +20,7 @@ async def lifespan(_app: FastAPI):
     """Initialize schema and optionally seed configured accounts and challenges on startup."""
     try:
         Base.metadata.create_all(bind=engine)
+        ensure_schema_upgrades(engine)
         print("CyberForge database tables verified.")
         seed_initial_accounts()
         seed_initial_challenges()

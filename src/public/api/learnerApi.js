@@ -7,26 +7,17 @@ export async function locateChallengeSink(challengeId, lineNumber) {
   });
 }
 
-export async function probeChallenge(challengeId, payload, { mystery = false } = {}) {
-  const qs = mystery ? '?mystery=true' : '';
-  return apiFetch(`/api/challenges/${encodeURIComponent(challengeId)}/probe${qs}`, {
+export async function probeChallenge(challengeId, payload) {
+  return apiFetch(`/api/challenges/${encodeURIComponent(challengeId)}/probe`, {
     method: 'POST',
     body: payload,
   });
 }
 
-export async function submitAttempt(payload, { mystery = false } = {}) {
-  const qs = mystery ? '?mystery=true' : '';
-  return apiFetch(`/api/attempts${qs}`, {
+export async function submitAttempt(payload) {
+  return apiFetch('/api/attempts', {
     method: 'POST',
     body: payload,
-  });
-}
-
-export async function classifyMysteryChallenge(challengeId, cweId) {
-  return apiFetch(`/api/challenges/${encodeURIComponent(challengeId)}/classify-mystery`, {
-    method: 'POST',
-    body: { cwe_id: String(cweId || '').trim() },
   });
 }
 
@@ -46,5 +37,12 @@ export async function submitRoleCourseExam(courseId, answers) {
   return apiFetch(`/api/curriculum/courses/${encodeURIComponent(courseId)}/exam`, {
     method: 'POST',
     body: { answers: answers && typeof answers === 'object' ? answers : {} },
+  });
+}
+
+export async function askSocraticMentor(payload) {
+  return apiFetch('/api/mentor/ask', {
+    method: 'POST',
+    body: payload,
   });
 }

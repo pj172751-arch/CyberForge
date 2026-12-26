@@ -36,3 +36,6 @@ venv/
 
 # Scratch & test assets
 scratch/
+
+# Generated RAG vector index artifacts (rebuild via: python -m backend.rag_indexer)
+storage/rag_index/

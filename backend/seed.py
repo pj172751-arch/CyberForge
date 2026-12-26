@@ -1,7 +1,7 @@
 import datetime
 import os
 
-from sqlalchemy import func
+from sqlalchemy import func, inspect, text
 
 from .auth import hash_password
 from .database import SessionLocal
@@ -90,6 +90,84 @@ LEGACY_CHALLENGE_REMAP = {
     "vulnerabilities/ssrf/": ("Brute Force Login", "Brute Force", "Easy", "vulnerabilities/brute/", "admin:password"),
     "vulnerabilities/audit/": ("CSP Bypass", "CSP Bypass", "Hard", "vulnerabilities/csp/", "https://pastebin.com/raw/R570EE00"),
 }
+
+
+def ensure_schema_upgrades(engine) -> None:
+    """Idempotently add M2B v3 columns, CHECK constraints, and indexes to existing 8 tables."""
+    dialect = engine.dialect.name
+    ts_type = "TIMESTAMP" if dialect == "postgresql" else "DATETIME"
+    column_specs = {
+        "attacker": [
+            ("age", "INTEGER"),
+            ("accepted_terms_version", "VARCHAR(40)"),
+            ("accepted_terms_at", ts_type),
+        ],
+        "defender": [
+            ("age", "INTEGER"),
+            ("accepted_terms_version", "VARCHAR(40)"),
+            ("accepted_terms_at", ts_type),
+        ],
+        "attempts": [
+            ("target_security_level", "VARCHAR(20) NOT NULL DEFAULT 'low'"),
+        ],
+    }
+    index_specs = [
+        ("ix_moderator_admin_id", "moderator", "admin_id"),
+        ("ix_attacker_moderator_id", "attacker", "moderator_id"),
+        ("ix_defender_moderator_id", "defender", "moderator_id"),
+        ("ix_challenges_moderator_id", "challenges", "moderator_id"),
+        ("ix_attempts_attacker_id", "attempts", "attacker_id"),
+        ("ix_attempts_challenge_id", "attempts", "challenge_id"),
+        ("ix_attempts_timestamp", "attempts", "timestamp"),
+        ("ix_defenses_defender_id", "defenses", "defender_id"),
+        ("ix_defenses_challenge_id", "defenses", "challenge_id"),
+        ("ix_defenses_timestamp", "defenses", "timestamp"),
+        ("ix_alerts_challenge_id", "alerts", "challenge_id"),
+        ("ix_alerts_alert_type", "alerts", "alert_type"),
+        ("ix_alerts_timestamp", "alerts", "timestamp"),
+    ]
+
+    with engine.begin() as conn:
+        inspector = inspect(conn)
+        existing_tables = set(inspector.get_table_names())
+        for table, cols in column_specs.items():
+            if table not in existing_tables:
+                continue
+            present = {c["name"] for c in inspector.get_columns(table)}
+            for col_name, col_ddl in cols:
+                if col_name not in present:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_ddl}"))
+
+        if dialect == "postgresql":
+            for table, ck_name in (("attacker", "ck_attacker_age_range"), ("defender", "ck_defender_age_range")):
+                if table not in existing_tables:
+                    continue
+                exists = conn.execute(
+                    text("SELECT 1 FROM pg_constraint WHERE conname = :ck"),
+                    {"ck": ck_name},
+                ).first()
+                if not exists:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE {table} ADD CONSTRAINT {ck_name} "
+                            "CHECK (age IS NULL OR (age >= 13 AND age <= 120))"
+                        )
+                    )
+
+        for ix_name, table, col in index_specs:
+            if table in existing_tables:
+                conn.execute(text(f"CREATE INDEX IF NOT EXISTS {ix_name} ON {table} ({col})"))
+
+        if "attempts" in existing_tables:
+            # Backfill legacy encoded tier prefixes cleanly with zero data loss.
+            for tier in ("medium", "high", "impossible"):
+                conn.execute(
+                    text(
+                        "UPDATE attempts SET target_security_level = :tier "
+                        "WHERE target_security_level = 'low' AND payload_used LIKE :pat"
+                    ),
+                    {"tier": tier, "pat": f"[tier:{tier}]%"},
+                )
 
 
 def seed_initial_accounts() -> None:

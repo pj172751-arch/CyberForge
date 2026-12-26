@@ -238,7 +238,7 @@ export default function CourseCatalogView({
         <div className="space-y-0.5">
           <h2 className="text-lg font-bold text-[#111317] text-balance">Topic Courses</h2>
           <p className="text-[14px] text-[#4B5260]">
-            Structured modules from foundations to live targets and blind capstones.
+            Structured modules from foundations to live classic, API, and AI targets.
           </p>
         </div>
 

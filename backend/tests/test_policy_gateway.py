@@ -387,6 +387,7 @@ class PolicyGatewayTestCase(unittest.TestCase):
                 "email": "sneaky@cyberforge.io",
                 "password": "ValidPassword#2026",
                 "role": "attacker",
+                "age": 21,
                 "accepted_terms": True,
             },
             headers={
@@ -454,6 +455,7 @@ class PolicyGatewayTestCase(unittest.TestCase):
                 "email": "noterms@cyberforge.io",
                 "password": "ValidPassword#2026",
                 "role": "attacker",
+                "age": 21,
             },
             headers=pub_headers,
         )
@@ -466,6 +468,7 @@ class PolicyGatewayTestCase(unittest.TestCase):
                 "email": "falseterms@cyberforge.io",
                 "password": "ValidPassword#2026",
                 "role": "attacker",
+                "age": 21,
                 "accepted_terms": False,
             },
             headers=pub_headers,
@@ -488,12 +491,14 @@ class PolicyGatewayTestCase(unittest.TestCase):
                 "email": "termsok@cyberforge.io",
                 "password": "ValidPassword#2026",
                 "role": "attacker",
+                "age": 21,
                 "accepted_terms": True,
             },
             headers=pub_headers,
         )
         self.assertEqual(res.status_code, 201)
         created_id = res.json()["user"]["id"]
+        self.assertEqual(res.json()["user"]["age"], 21)
 
         with self.TestingSessionLocal() as db:
             audit_row = (
@@ -505,8 +510,79 @@ class PolicyGatewayTestCase(unittest.TestCase):
                 .first()
             )
             self.assertIsNotNone(audit_row)
-            self.assertIn("policy_version=2026-12-demo", audit_row.message)
+            self.assertIn("policy_version=2026-12-demo-v2", audit_row.message)
             self.assertIn("role=attacker", audit_row.message)
+            self.assertNotIn("age=", audit_row.message)
+
+    def test_register_age_validation_matrix_and_admin_brackets(self):
+        pub_headers = {
+            **self._plane_headers("public"),
+            "Origin": "http://127.0.0.1:8080",
+            "Sec-Fetch-Site": "same-origin",
+        }
+        for idx, bad_age in enumerate((12, 121, "21", True, 21.5, None)):
+            resp = self.client.post(
+                "/api/auth/register",
+                json={
+                    "username": f"bad_age_{idx}",
+                    "email": f"badage{idx}@cyberforge.dev",
+                    "password": "ValidPassword#2026",
+                    "role": "attacker",
+                    "age": bad_age,
+                    "accepted_terms": True,
+                },
+                headers={**pub_headers, "X-Real-IP": f"10.88.1.{idx + 1}"},
+            )
+            self.assertEqual(resp.status_code, 422, f"Expected 422 for bad age={bad_age!r}")
+
+        bucket_samples = [
+            (13, "attacker"),
+            (17, "defender"),
+            (18, "attacker"),
+            (24, "defender"),
+            (25, "attacker"),
+            (34, "defender"),
+            (35, "attacker"),
+        ]
+        last_client = None
+        for idx, (valid_age, role) in enumerate(bucket_samples):
+            c = TestClient(main_mod.app)
+            resp = c.post(
+                "/api/auth/register",
+                json={
+                    "username": f"cohort_u_{idx}",
+                    "email": f"cohort{idx}@cyberforge.dev",
+                    "password": "ValidPassword#2026",
+                    "role": role,
+                    "age": valid_age,
+                    "accepted_terms": True,
+                },
+                headers={**pub_headers, "X-Real-IP": f"10.88.2.{idx + 1}"},
+            )
+            self.assertEqual(resp.status_code, 201, f"Failed valid age={valid_age}: {resp.text}")
+            self.assertEqual(resp.json()["user"]["age"], valid_age)
+            last_client = c
+
+        me_res = last_client.get("/api/auth/me", headers=pub_headers)
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.json()["user"]["age"], 35)
+
+        # Admin sees aggregated brackets ONLY; moderator & list/dossier routes never leak raw age.
+        admin_client, _ = self._login("root_admin", "ops", "10.88.3.1")
+        ops_hdr = self._plane_headers("ops")
+        stats = admin_client.get("/api/admin/stats", headers=ops_hdr).json()
+        self.assertEqual(stats["age_brackets"]["13-17"], 2)
+        self.assertEqual(stats["age_brackets"]["18-24"], 2)
+        self.assertEqual(stats["age_brackets"]["25-34"], 2)
+        self.assertEqual(stats["age_brackets"]["35+"], 1)
+        self.assertGreaterEqual(stats["age_brackets"]["unspecified"], 3)
+
+        for path in ("/api/attackers", "/api/defenders"):
+            rows = admin_client.get(path, headers=ops_hdr).json()
+            self.assertTrue(all("age" not in r for r in rows), f"Raw age leaked on {path}")
+        dossier = admin_client.get(f"/api/moderators/{self.mod_a.moderator_id}/dossier", headers=ops_hdr).json()
+        for key in ("assigned_attackers", "assigned_defenders", "unassigned_attackers", "unassigned_defenders"):
+            self.assertTrue(all("age" not in r for r in dossier[key]), f"Raw age leaked in dossier.{key}")
 
     def test_trusted_gateway_ip_anti_spoofing(self):
         untrusted_req = SimpleNamespace(
@@ -1115,16 +1191,6 @@ class PolicyGatewayTestCase(unittest.TestCase):
         self.assertFalse(sqli_row["exam_passed"])
         self.assertFalse(sqli_row["completed"])
 
-        # Mystery capstone: titles/modules/tracks masked, module list hidden.
-        capstone = next(c for c in body["courses"] if c["course_id"] == "a13_blind_capstone")
-        self.assertEqual(capstone["modules"], [])
-        self.assertTrue(capstone["linked_labs"])
-        for lab in capstone["linked_labs"]:
-            self.assertEqual(lab["module_key"], "classified")
-            self.assertEqual(lab["track_id"], "classified")
-            self.assertEqual(lab["title"], f"Mystery Target #{lab['challenge_id']}")
-            self.assertTrue(lab["route_path"].endswith("&mystery=1"))
-
         # Cross-role and ops-role denial.
         self.assertEqual(att_client.get("/api/curriculum/courses/d01_soc_injection", headers=pub).status_code, 403)
         self.assertEqual(def_client.get("/api/curriculum/courses/a01_sqli", headers=pub).status_code, 403)
@@ -1153,9 +1219,16 @@ class PolicyGatewayTestCase(unittest.TestCase):
         self.assertEqual(d["mini_exam"]["passed"], False)
         self.assertEqual(d["course_code"], "A01")
 
-        cap_detail = att_client.get("/api/curriculum/courses/a13_blind_capstone", headers=pub).json()
-        self.assertEqual(cap_detail["modules"], [])
-        self.assertTrue(all(lab["module_key"] == "classified" for lab in cap_detail["linked_labs"]))
+        # Removed Blind Mystery capstone & classify-mystery route return 404
+        self.assertEqual(att_client.get("/api/curriculum/courses/a13_blind_capstone", headers=pub).status_code, 404)
+        self.assertEqual(
+            att_client.post(
+                f"/api/challenges/{self.ch_a.challenge_id}/classify-mystery",
+                json={"cwe_id": "CWE-89"},
+                headers=hdr(att_login),
+            ).status_code,
+            404,
+        )
 
         # Exam: extra fields rejected, oversize keys rejected, grading persists best result.
         h = hdr(att_login)

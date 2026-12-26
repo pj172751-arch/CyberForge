@@ -17,9 +17,9 @@
     {
       "id": "specialist",
       "label": "AI & AppSec Specialist",
-      "headline": "Stress-test blind classification, API authz, and agentic security",
-      "description": "Focus on modern API authorization, LLM/MCP supply-chain defense, and unprimed Mystery Mode capstones.",
-      "spotlight_paths": ["path_2_modern_api", "path_3_ai_agentic", "path_4_capstones"]
+      "headline": "Stress-test API authorization, RAG poisoning, and agentic security",
+      "description": "Focus on modern API authorization, LLM/MCP supply-chain defense, and grounded AI-assisted code auditing.",
+      "spotlight_paths": ["path_2_modern_api", "path_3_ai_agentic"]
     }
   ],
   "paths": [
@@ -71,17 +71,6 @@
       "difficulty": "Hard",
       "status": "live",
       "courses": ["track_7_llm_rag", "track_8_agentic_mcp"]
-    },
-    {
-      "path_id": "path_4_capstones",
-      "path_order": 4,
-      "belt_label": "Black Belt · Unprimed Mastery",
-      "title": "Path 4 · Mystery & Cross-Role Capstones",
-      "subtitle": "Unlabeled live Classic Web, Modern API, and AI/Agentic targets that demand blind sink triage, CWE classification, and cross-stack fixes.",
-      "experience_level": "Capstone",
-      "difficulty": "Hard",
-      "status": "live",
-      "courses": ["track_9_mystery_capstone"]
     }
   ],
   "courses": [
@@ -279,27 +268,6 @@
           "Pair deterministic security rules with a monotonic severity floor so AI explanations can escalate alerts but never downgrade real attacks."
         ],
         "drill_modules": ["mcp_tool_poison", "agent_excessive_agency", "ai_triage_evasion"]
-      }
-    },
-    {
-      "track_id": "track_9_mystery_capstone",
-      "track_order": 9,
-      "path_id": "path_4_capstones",
-      "title": "Track IX · Mystery Assessment Capstone",
-      "subtitle": "Tackle active Classic Web, Modern API, and AI/Agentic modules with category labels stripped — prove blind sink and CWE mastery.",
-      "difficulty": "Hard",
-      "estimated_mins": 60,
-      "prerequisites": ["track_1_injection", "track_2_client", "track_3_auth", "track_4_server"],
-      "target_engine": "mixed",
-      "language": "php/python/javascript",
-      "status": "live",
-      "modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth", "prompt_inject", "mcp_tool_poison", "agent_excessive_agency"],
-      "rewind_recap": {
-        "summary_points": [
-          "Blind source auditing prioritizes tracing untrusted channels to sinks before guessing vulnerability classes.",
-          "Cross-stack transfer ensures fixes translate from legacy PHP and Python APIs directly into AI guardrail codebases."
-        ],
-        "drill_modules": ["sqli", "xss_d", "csrf", "fi", "upload", "csp", "idor_bola", "jwt_auth", "mass_assign", "gql_introspect_idor", "gql_batch_auth", "prompt_inject", "mcp_tool_poison", "agent_excessive_agency"]
       }
     }
   ],

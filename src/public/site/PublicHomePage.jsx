@@ -21,6 +21,8 @@ export default function PublicHomePage({
     let lenis = null;
     let tickerFn = null;
     let gsapRef = null;
+    let resizeObserver = null;
+    let resizeTimer = null;
 
     const initMotion = async () => {
       try {
@@ -46,8 +48,8 @@ export default function PublicHomePage({
           const heroArt = pageRef.current?.querySelector('[data-cf-hero-art]');
           if (heroArt) {
             gsap.to(heroArt, {
-              yPercent: 8,
-              scale: 1.05,
+              yPercent: 6,
+              scale: 1.04,
               ease: 'none',
               scrollTrigger: {
                 trigger: '[data-cf-hero-stage]',
@@ -97,6 +99,18 @@ export default function PublicHomePage({
             );
           }
         });
+
+        if (typeof ResizeObserver !== 'undefined' && pageRef.current) {
+          resizeObserver = new ResizeObserver(() => {
+            if (resizeTimer) window.clearTimeout(resizeTimer);
+            resizeTimer = window.setTimeout(() => {
+              if (!active) return;
+              lenis?.resize?.();
+              ScrollTrigger.refresh();
+            }, 120);
+          });
+          resizeObserver.observe(pageRef.current);
+        }
       } catch {
         // Motion is strictly progressive enhancement; static layout already renders at opacity: 1
       }
@@ -106,6 +120,8 @@ export default function PublicHomePage({
 
     return () => {
       active = false;
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      if (resizeObserver) resizeObserver.disconnect();
       if (mm) mm.revert();
       if (gsapRef && tickerFn) gsapRef.ticker.remove(tickerFn);
       if (lenis) lenis.destroy();
@@ -122,90 +138,84 @@ export default function PublicHomePage({
       onPrefetchApp={onPrefetchApp}
     >
       <div ref={pageRef} className="cf-riso-paper">
-        {/* BEAT 1: FULL-WIDTH EDGE-TO-EDGE POSTER HERO */}
+        {/* BEAT 1: FULL-WIDTH EDGE-TO-EDGE POSTER HERO (TRUE 12-COL GRID, ZERO TEXT/ART COLLISION) */}
         <section
           data-cf-hero-stage
           aria-labelledby="hero-heading"
           className="relative w-full overflow-hidden bg-[#FFF3E6] border-b-2 border-[#004437]"
         >
-          {/* Full-bleed risograph artwork positioned right so the left 42% stays crisp warm cream */}
-          <div className="hidden lg:block absolute inset-0 pointer-events-none">
-            <img
-              data-cf-hero-art
-              src="/assets/art/retro-hero-ai-breach.jpg"
-              alt="Retro-futuristic risograph illustration of a rogue AI automaton breaching browser windows, API grids, and firewall panes"
-              width="1440"
-              height="810"
-              decoding="async"
-              fetchPriority="high"
-              className="w-full h-full object-cover object-right will-change-transform"
-            />
-          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch lg:min-h-[calc(100dvh-68px)]">
+            <div className="lg:col-span-5 relative z-10 flex flex-col justify-center px-5 sm:px-8 lg:pl-[max(2rem,calc((100vw-1360px)/2+2rem))] lg:pr-8 pt-10 pb-8 lg:py-16 bg-[#FFF3E6]">
+              <div className="max-w-[520px] space-y-6">
+                <div className="inline-flex flex-wrap items-center gap-4">
+                  <span className="cf-stamp-seal cf-mono text-[12px] font-semibold tracking-[0.06em] uppercase">
+                    <Lock className="w-3.5 h-3.5 text-[#004437]" weight="bold" />
+                    <span>Verified · 0 Egress</span>
+                  </span>
+                </div>
 
-          <div className="relative z-10 mx-auto max-w-[1360px] px-5 sm:px-8 pt-12 pb-14 lg:py-20 lg:min-h-[calc(100dvh-68px)] flex flex-col justify-center">
-            <div className="max-w-[520px] space-y-6">
-              {/* Single signature hero micro-artifact: tilted stamp seal */}
-              <div className="inline-flex flex-wrap items-center gap-4">
-                <span className="cf-stamp-seal cf-mono text-[12px] font-semibold tracking-[0.06em] uppercase">
-                  <Lock className="w-3.5 h-3.5 text-[#004437]" weight="bold" />
-                  <span>Verified · 0 Egress</span>
-                </span>
-              </div>
-
-              <h1
-                id="hero-heading"
-                className="cf-display text-[44px] sm:text-[58px] lg:text-[66px] leading-[1.02] text-[#004437] text-balance"
-              >
-                AI agents are breaking real web stacks.
-              </h1>
-
-              <p className="text-[18px] sm:text-[20px] leading-[1.5] text-[#0B2620] max-w-[38ch] text-pretty">
-                Break live PHP, API, and AI apps from the source. Patch the bug and watch real attacks fail.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3.5 pt-2">
-                <Link
-                  to={primaryCtaHref}
-                  onMouseEnter={onPrefetchApp}
-                  onFocus={onPrefetchApp}
-                  className="cf-btn-primary px-6 py-3.5 text-[15px] font-semibold rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]"
+                <h1
+                  id="hero-heading"
+                  className="cf-display text-[clamp(34px,3.8vw,62px)] leading-[1.03] text-[#004437] text-balance"
                 >
-                  <RogueDroneSprite size={20} />
-                  <span>{currentUser ? 'Resume Workspace' : 'Start as Attacker'}</span>
-                  <ArrowRight className="w-4 h-4" weight="bold" />
-                </Link>
+                  AI agents are breaking real web stacks.
+                </h1>
 
-                <Link
-                  to={secondaryCtaHref}
-                  onMouseEnter={onPrefetchApp}
-                  onFocus={onPrefetchApp}
-                  className="cf-btn-secondary px-6 py-3.5 text-[15px] font-semibold rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#381932] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]"
-                >
-                  <ShieldWardSprite size={20} />
-                  <span>{currentUser ? 'Explore Live Ranges' : 'Start as Defender'}</span>
-                </Link>
-              </div>
+                <p className="text-[17px] sm:text-[19px] leading-[1.5] text-[#0B2620] max-w-[38ch] text-pretty">
+                  Break live PHP, API, and AI apps from the source. Patch the bug and watch real attacks fail.
+                </p>
 
-              {/* Grounded factual telemetry strip */}
-              <div className="pt-5 border-t border-[#004437]/20 flex flex-wrap items-center gap-x-6 gap-y-2 cf-mono text-[12px] font-semibold text-[#004437]">
-                <span>24 Live Labs</span>
-                <span aria-hidden="true">·</span>
-                <span>96 Code States</span>
-                <span aria-hidden="true">·</span>
-                <span>27 Role Courses</span>
+                <div className="flex flex-wrap items-center gap-3.5 pt-2">
+                  <Link
+                    to={primaryCtaHref}
+                    onMouseEnter={onPrefetchApp}
+                    onFocus={onPrefetchApp}
+                    className="cf-btn-primary px-5 py-3 text-[15px] font-semibold rounded-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]"
+                  >
+                    <RogueDroneSprite size={20} />
+                    <span>{currentUser ? 'Resume Workspace' : 'Start as Attacker'}</span>
+                    <ArrowRight className="w-4 h-4" weight="bold" />
+                  </Link>
+
+                  <Link
+                    to={secondaryCtaHref}
+                    onMouseEnter={onPrefetchApp}
+                    onFocus={onPrefetchApp}
+                    className="cf-btn-secondary px-5 py-3 text-[15px] font-semibold rounded-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#381932] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]"
+                  >
+                    <ShieldWardSprite size={20} />
+                    <span>{currentUser ? 'Explore Live Ranges' : 'Start as Defender'}</span>
+                  </Link>
+                </div>
+
+                <div className="pt-5 border-t border-[#004437]/20 flex flex-wrap items-center gap-x-5 gap-y-2 cf-mono text-[12px] font-semibold text-[#004437]">
+                  <span>24 Live Labs</span>
+                  <span aria-hidden="true">·</span>
+                  <span>96 Code States</span>
+                  <span aria-hidden="true">·</span>
+                  <span>25 Role Courses</span>
+                </div>
               </div>
             </div>
 
-            {/* Mobile/tablet stacked poster artwork (lazy-loaded so desktop LCP stays lean) */}
-            <div className="lg:hidden mt-8 border border-[#004437]/25 overflow-hidden bg-[#FFF3E6]">
+            <div className="lg:col-span-7 relative overflow-hidden bg-[#FFF3E6] min-h-[240px] sm:min-h-[340px] lg:min-h-0">
               <img
+                data-cf-hero-art
                 src="/assets/art/retro-hero-ai-breach.jpg"
-                alt="Retro-futuristic risograph illustration of a rogue AI automaton breaching browser windows and API grids"
+                alt="Retro-futuristic risograph illustration of a rogue AI automaton breaching browser windows, API grids, and firewall panes"
                 width="1440"
                 height="810"
-                loading="lazy"
                 decoding="async"
-                className="w-full aspect-[16/10] object-cover object-right"
+                fetchPriority="high"
+                className="w-full h-full object-cover object-right will-change-transform"
+              />
+              <div
+                aria-hidden="true"
+                className="hidden lg:block absolute inset-y-0 left-0 w-24 pointer-events-none"
+                style={{
+                  background:
+                    'linear-gradient(90deg, #FFF3E6 0%, rgba(255, 243, 230, 0.55) 45%, rgba(255, 243, 230, 0) 100%)',
+                }}
               />
             </div>
           </div>
@@ -246,7 +256,7 @@ export default function PublicHomePage({
         <section
           data-cf-portal-stage
           aria-labelledby="containment-heading"
-          className="cf-defer-section mx-auto max-w-[1360px] px-5 sm:px-8 py-20 sm:py-24"
+          className="mx-auto max-w-[1360px] px-5 sm:px-8 py-20 sm:py-24"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
             <div className="lg:col-span-6 relative">
@@ -311,17 +321,17 @@ export default function PublicHomePage({
           </div>
         </section>
 
-        {/* BEAT 3: BLIND MYSTERY CAPSTONE HORIZON BANNER */}
+        {/* BEAT 3: GROUNDED AI SOCRATIC TUTOR SHOWCASE */}
         <section
-          aria-labelledby="capstone-heading"
-          className="cf-defer-section mx-auto max-w-[1360px] px-5 sm:px-8 pb-20 sm:pb-24"
+          aria-labelledby="ai-tutor-heading"
+          className="mx-auto max-w-[1360px] px-5 sm:px-8 pb-20 sm:pb-24"
         >
           <div className="cf-plum-surface cf-plum-frame relative overflow-hidden">
             <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
               <div className="lg:col-span-6 relative">
                 <img
                   src="/assets/art/retro-capstone-horizon.jpg"
-                  alt="Curved pine-teal cyber planet horizon lit by a mint rim with two orbital satellite drones scanning the surface on deep plum ground"
+                  alt="Curved pine-teal cyber planet horizon lit by a mint rim representing grounded AI guidance orbiting live lab code"
                   width="1440"
                   height="810"
                   loading="lazy"
@@ -331,27 +341,27 @@ export default function PublicHomePage({
               </div>
               <div className="lg:col-span-6 p-8 sm:p-12 lg:p-14 space-y-5 bg-[#381932]">
                 <p className="cf-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B7F2E0]">
-                  Unlabeled Final Test · A13 &amp; D12
+                  Built-In Hybrid RAG · Zero Spoilers
                 </p>
                 <h2
-                  id="capstone-heading"
+                  id="ai-tutor-heading"
                   className="cf-display text-[34px] sm:text-[42px] leading-[1.08] text-[#FFF3E6] text-balance"
                 >
-                  No hints. No labels. Find the bug yourself.
+                  Stuck on a lab? Ask an AI Tutor that reads the exact line.
                 </h2>
                 <p className="text-[16px] leading-relaxed text-[#FFF3E6]/85">
-                  Blind Capstones strip every title across all three engines. Read the sink, spot the flaw, and prove your fix keeps real traffic working.
+                  Instead of dumping answers, the Socratic Tutor searches live PHP, API, and AI handler code plus project docs, cites exact line numbers, and guides your next probe.
                 </p>
                 <div className="flex flex-wrap gap-3 pt-2">
                   <Link
-                    to={currentUser ? '/courses/a13_blind_capstone' : '/signup?role=attacker'}
+                    to={currentUser ? '/courses/a11_ai_chat_docs' : '/signup?role=attacker'}
                     className="cf-btn-mint px-6 py-3 text-[14px] font-semibold rounded-sm"
                   >
                     <span>Start Attacker Track</span>
                     <ArrowRight className="w-4 h-4" weight="bold" />
                   </Link>
                   <Link
-                    to={currentUser ? '/courses/d12_blind_soc_capstone' : '/signup?role=defender'}
+                    to={currentUser ? '/courses/d10_ai_chat_docs' : '/signup?role=defender'}
                     className="px-6 py-3 border-2 border-[#FFF3E6]/50 text-[#FFF3E6] hover:bg-[#FFF3E6] hover:text-[#381932] transition-colors text-[14px] font-semibold rounded-sm inline-flex items-center gap-2"
                   >
                     <span>Start Defender Track</span>

@@ -335,8 +335,7 @@ export default function RoleLandingPage({
       ...apiCourses.filter(
         (c) =>
           c.status === 'live' &&
-          c.target_engine !== 'client' &&
-          c.path_id !== 'path_4_capstones'
+          c.target_engine !== 'client'
       ),
       ...(tracks || []),
     ];

@@ -65,12 +65,12 @@ git diff --name-only backend/models.py
    try { Invoke-WebRequest -Uri "http://127.0.0.1:8080/api/admin/stats" -TimeoutSec 5 } catch { $_.Exception.Response.StatusCode.value__ }
    ```
    Expected: **`404`** (blocked at Nginx edge before reaching FastAPI).
-3. Sign in as **Attacker** -> land on `/dashboard` showing role-native courses (`A00..A13`, `27` total across both learner roles) inside the headerless `LearnerSidebarShell`.
+3. Sign in as **Attacker** -> land on `/dashboard` showing role-native courses (`A00..A12`, `25` total across both learner roles and `4` paths) inside the headerless `LearnerSidebarShell`.
 
 ### `1:00–2:00` · Engine 1 (`:8081` Classic Web DVWA — SQL Injection)
 1. Open **Broken Login** (`vulnerabilities/sqli/`).
 2. Point out the `.cf-darkroom` 4-tier PHP source viewer (`low` / `medium` / `high`) inside `ResizableSplitPane` (`32%–68%`).
-3. Click the vulnerable sink line (**Blind Sink Locate**), send a non-scoring **Probe** in `HttpWorkbench` (unlocking Hint Tier 2 cleanly), then execute `' OR '1'='1` on `low` -> show the octagonal **`EXPLOIT VERIFIED`** stamp and live HTTP wire trace.
+3. Click the vulnerable sink line (**Blind Sink Locate**), send a non-scoring **Probe** in `HttpWorkbench` (unlocking Hint Tier 2 cleanly), click **Ask AI Tutor why this failed** if a probe misses to show grounded Socratic coaching with live line citations, then execute `' OR '1'='1` on `low` -> show the octagonal **`EXPLOIT VERIFIED`** stamp and live HTTP wire trace.
 
 ### `2:00–3:00` · Engine 2 (`:8082` Modern API) + Engine 3 (`:8083` AI/RAG/MCP X-Ray)
 1. Briefly open a Modern REST/GraphQL lab (`modern/idor_bola/` or `modern/jwt_auth/`) to show `v1..v4` Python handlers and JSON/JWT inspection.
@@ -79,7 +79,7 @@ git diff --name-only backend/models.py
    `1. What the AI Saw` → `2. What the AI Tried to Do` → `3. What the Safety Code Checked` → `4. What Happened`.
 
 ### `3:00–4:00` · Defender 3-Gate Remediation (`:8080`)
-1. Sign in as **Defender** (`D00..D12`) and open a lab (classic DVWA or AI lab).
+1. Sign in as **Defender** (`D00..D11`) and open a lab (classic DVWA or AI lab).
 2. Walk through all 3 gates:
    - **Gate 1:** Blind Sink Locate in `.cf-darkroom`.
    - **Gate 2:** Root-Cause Patch Audit Quiz (exposes naive blocklist / AI-Copilot traps without leaking answer keys).
@@ -89,8 +89,8 @@ git diff --name-only backend/models.py
 ### `4:00–5:00` · Isolated Ops Plane (`:8443`) & Frozen Schema Proof
 1. Open `http://127.0.0.1:8443` — point out the split-screen Ops login (`12h` TTL, isolated `cyberforge_ops_*` cookies) and zero Recharts preload on `/login`.
 2. **Moderator:** Show `OpsSidebarShell`, Cohort Readiness charts, URL bar drilldowns (`?inspect=` / `?engine=`), and DDE-safe authenticated CSV export.
-3. **Admin:** Open **Infrastructure / Ranges** (`/health/ranges`) showing all 3 zero-egress engines (`:8081`, `:8082`, `:8083`) healthy with `8s` singleflight cache + `?force=1` refresh.
-4. Close with the frozen 8-table schema proof (`backend/models.py`: `admin`, `moderator`, `attacker`, `defender`, `challenges`, `attempts`, `defenses`, `alerts`).
+3. **Admin:** Open **Infrastructure / Ranges** (`/health/ranges`) showing all 3 zero-egress engines (`:8081`, `:8082`, `:8083`) healthy with `8s` singleflight cache + `?force=1` refresh, plus the **RAG Tutor Knowledge Index** card (`GET /api/admin/rag/status` + **Sync RAG Index**).
+4. Close with the permanently re-frozen 8-table schema v2 proof (`backend/models.py`: `admin`, `moderator`, `attacker`, `defender`, `challenges`, `attempts`, `defenses`, `alerts`, including `age` `13..120` cohort privacy & `target_security_level`).
 
 ---
 

@@ -2,8 +2,8 @@ import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpenText,
   CheckCircle,
-  Detective,
   Lightbulb,
   SidebarSimple,
 } from '@phosphor-icons/react';
@@ -12,19 +12,16 @@ import { getCourseCode, getRolePalette } from './learningUtils';
 
 /**
  * Single quiet breadcrumb & control bar for Distraction-Free Lab Focus (`/studio/:id` & `/remediate/:id`).
- * Replaces the cramped MissionRibbon while keeping tier, mystery, sidebar, and hint toggles accessible.
+ * Replaces the cramped MissionRibbon while keeping tier, sidebar, AI Tutor, and hint toggles accessible.
  */
 export default function FocusBreadcrumbBar({
   role = 'attacker',
   courseDetail = null,
   courseId = null,
-  isBlindMystery = false,
   moduleLabel = '',
   tiers = [],
   activeTier = 'low',
   onTierChange,
-  mysteryMode = false,
-  onToggleMystery,
   showSidebarToggle = false,
   sidebarOpen = false,
   onToggleSidebar,
@@ -32,6 +29,8 @@ export default function FocusBreadcrumbBar({
   onToggleHints,
   hintsLabel = 'Hints',
   hintsSummary = null,
+  mentorOpen = false,
+  onToggleMentor = null,
   onBack,
 }) {
   const palette = getRolePalette(role);
@@ -42,9 +41,7 @@ export default function FocusBreadcrumbBar({
     : courseId
       ? 'Back to Course'
       : 'Back to Courses';
-  const contextLabel = isBlindMystery
-    ? 'Blind CWE Lab'
-    : moduleLabel || (courseDetail ? 'Focus Lab' : '');
+  const contextLabel = moduleLabel || (courseDetail ? 'Focus Lab' : '');
   const courseCode = courseDetail ? getCourseCode(courseDetail) : null;
 
   return (
@@ -72,12 +69,7 @@ export default function FocusBreadcrumbBar({
             {courseCode && <span className="font-bold text-[#111317] shrink-0">{courseCode}</span>}
             {courseCode && contextLabel && <span aria-hidden="true">/</span>}
             {contextLabel && (
-              <span
-                className={[
-                  'truncate max-w-[240px]',
-                  isBlindMystery ? 'font-semibold text-[#92400E]' : '',
-                ].join(' ')}
-              >
+              <span className="truncate max-w-[240px]">
                 {contextLabel}
               </span>
             )}
@@ -122,26 +114,6 @@ export default function FocusBreadcrumbBar({
               );
             })}
           </div>
-        )}
-
-        {typeof onToggleMystery === 'function' && (
-          <button
-            type="button"
-            onClick={onToggleMystery}
-            aria-pressed={mysteryMode}
-            title="Toggle blind CWE classification challenge"
-            className={[
-              'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-xs font-semibold transition-colors',
-              'focus-visible:outline-none focus-visible:ring-2',
-              palette.ringClass,
-              mysteryMode
-                ? 'bg-[#111317] border-[#111317] text-[#FAF8F3]'
-                : 'bg-[#F3EFE6] hover:bg-[#EAE4D7] border-[#111317]/20 text-[#111317]',
-            ].join(' ')}
-          >
-            <Detective className="w-3.5 h-3.5 shrink-0" weight={mysteryMode ? 'fill' : 'regular'} />
-            <span>{mysteryMode ? 'Mystery ON' : 'Mystery'}</span>
-          </button>
         )}
 
         {typeof onToggleHints === 'function' && (
@@ -214,6 +186,28 @@ export default function FocusBreadcrumbBar({
               </OriginAwareMenu>
             )}
           </div>
+        )}
+
+        {typeof onToggleMentor === 'function' && (
+          <button
+            type="button"
+            onClick={onToggleMentor}
+            aria-pressed={mentorOpen}
+            className={[
+              'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-xs font-semibold transition-colors',
+              'focus-visible:outline-none focus-visible:ring-2',
+              palette.ringClass,
+              mentorOpen
+                ? 'bg-[#111317] border-[#111317] text-[#FAF8F3]'
+                : 'bg-[#F3EFE6] hover:bg-[#EAE4D7] border-[#111317]/20 text-[#111317]',
+            ].join(' ')}
+          >
+            <BookOpenText
+              className="w-3.5 h-3.5 shrink-0"
+              weight={mentorOpen ? 'fill' : 'regular'}
+            />
+            <span>AI Tutor</span>
+          </button>
         )}
 
         {showSidebarToggle && typeof onToggleSidebar === 'function' && (

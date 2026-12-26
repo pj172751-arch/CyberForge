@@ -172,6 +172,7 @@ class AuthenticatedUser:
     exp: float
     family_id: Optional[str] = None
     plane: str = "public"
+    age: Optional[int] = None
 
 
 def get_plane_cookie_names(plane: str) -> Tuple[str, str, str]:
@@ -547,6 +548,7 @@ def rotate_refresh_token(
                 exp=float(cached_tokens["access_exp"]),
                 family_id=fam,
                 plane=norm_plane,
+                age=getattr(row, "age", None),
             )
             return auth_user, cached_tokens
 
@@ -603,6 +605,7 @@ def rotate_refresh_token(
         exp=float(tokens["access_exp"]),
         family_id=fam,
         plane=norm_plane,
+        age=getattr(row, "age", None),
     )
     return auth_user, tokens
 
@@ -940,6 +943,7 @@ def _authenticate_request(
         exp=float(payload["exp"]),
         family_id=payload.get("fam") if isinstance(payload.get("fam"), str) else None,
         plane=plane,
+        age=getattr(row, "age", None),
     )
 
 

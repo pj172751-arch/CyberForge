@@ -1,4 +1,4 @@
-export const LEVEL_ORDER = ['beginner', 'intermediate', 'advanced', 'specialist', 'capstone'];
+export const LEVEL_ORDER = ['beginner', 'intermediate', 'advanced', 'specialist'];
 
 export const LEVEL_LABELS = {
   all: 'All',
@@ -6,14 +6,10 @@ export const LEVEL_LABELS = {
   intermediate: 'Intermediate',
   advanced: 'Advanced',
   specialist: 'Specialist',
-  capstone: 'Capstone',
 };
 
 export function normalizeCourseLevel(course) {
   const raw = String(course?.level || course?.difficulty || '').trim().toLowerCase();
-  if (raw === 'capstone' || course?.status === 'capstone' || course?.mystery_mode) {
-    return 'capstone';
-  }
   if (raw === 'specialist' || course?.status === 'upcoming' || course?.status === 'upcoming_m3b') {
     return 'specialist';
   }
@@ -35,9 +31,6 @@ export function formatEngineLabel(course) {
   if (engine === 'ai' || engine.includes('8083') || engine.includes('m3b')) {
     return 'AI Range :8083';
   }
-  if (course?.mystery_mode || course?.status === 'capstone') {
-    return 'Cross-Engine';
-  }
   if (course?.status === 'foundation' || engine === 'client' || engine === 'foundations') {
     return 'Foundations';
   }
@@ -48,7 +41,7 @@ export function formatEngineLabel(course) {
 }
 
 export function getCourseIndustryTag(course) {
-  if (!course || course?.mystery_mode) return null;
+  if (!course) return null;
   const direct = String(
     course?.owasp_category || course?.cwe_label || course?.industry_tag || ''
   ).trim();
@@ -111,16 +104,8 @@ export function isCourseFading(course) {
   return course?.decay_status === 'fading' || course?.decay_status === 'review_due';
 }
 
-export function getLabDisplayTitle(lab, courseMysteryMode = false) {
-  const blinded = isLabBlinded(lab, courseMysteryMode);
-  if (blinded) {
-    return `Mystery Target #${lab?.challenge_id ?? '?'}`;
-  }
+export function getLabDisplayTitle(lab) {
   return String(lab?.title || lab?.module_key || `Target #${lab?.challenge_id ?? '?'}`);
-}
-
-export function isLabBlinded(lab, courseMysteryMode = false) {
-  return Boolean((lab?.mystery_mode ?? courseMysteryMode) && !lab?.mystery_classified);
 }
 
 export function getNextUnfinishedLab(course) {
@@ -247,8 +232,7 @@ export function findNextTrackChallenge({
       ? roadmap.courses.filter(
           (c) =>
             c.status === 'live' &&
-            c.target_engine !== 'client' &&
-            c.path_id !== 'path_4_capstones'
+            c.target_engine !== 'client'
         )
       : []),
     ...(Array.isArray(tracks) ? tracks : []),

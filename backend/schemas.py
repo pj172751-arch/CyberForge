@@ -2,7 +2,7 @@ import datetime
 import os
 import re
 from typing import Dict, Literal, Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictInt, field_validator, model_validator
 
 from .security import validate_strong_password
 
@@ -60,6 +60,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=10, max_length=72)
     role: Literal["attacker", "defender"]
+    age: StrictInt = Field(ge=13, le=120)
     remember_me: bool = Field(default=True)
     accepted_terms: bool
 
@@ -90,6 +91,7 @@ class AuthUserResponse(BaseModel):
     username: str
     email: str
     role: str
+    age: Optional[int] = None
     created_at: datetime.datetime
 
 
@@ -378,9 +380,6 @@ class ChallengeSourceResponse(BaseModel):
     cross_stack_fixes: Optional[dict] = None
     cross_role_debrief: Optional[dict] = None
     patch_quiz: dict
-    cwe_options: list[dict] = []
-    mystery_mode: bool = False
-    mystery_classified: bool = False
     solved_tiers: list[str] = []
     verified: bool = False
     request_mode: Literal["form_param", "rest_json", "graphql", "ai_prompt", "mcp_json"] = "form_param"
@@ -656,23 +655,6 @@ class ProbeResponse(BaseModel):
     diagnostic: Optional[dict] = None
 
 
-class MysteryClassifyRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    cwe_id: str = Field(min_length=3, max_length=32)
-
-
-class MysteryClassifyResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    correct: bool
-    mystery_classified: bool
-    feedback: str
-    cwe_id: Optional[str] = None
-    cwe_label: Optional[str] = None
-    owasp_category: Optional[str] = None
-
-
 class RecallCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -800,3 +782,82 @@ class PlatformStatsResponse(BaseModel):
     unassigned_trainees_count: int = 0
     governance_audits_count: int = 0
     recon_blocked_count: int = 0
+    age_brackets: Dict[str, int] = Field(default_factory=dict)
+
+
+# --- Hybrid RAG Socratic Mentor Schemas ---
+class MentorTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["learner", "mentor"]
+    content: str = Field(min_length=1, max_length=400)
+
+
+class MentorAskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=3, max_length=600)
+    challenge_id: Optional[int] = Field(default=None, ge=1)
+    course_id: Optional[str] = Field(default=None, max_length=64)
+    tier: Optional[Literal["low", "medium", "high", "impossible"]] = None
+    last_wire_status: Optional[int] = Field(default=None, ge=100, le=599)
+    last_diagnostic: Optional[str] = Field(default=None, max_length=300)
+    history: list[MentorTurn] = Field(default_factory=list, max_length=4)
+
+
+class MentorCitation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    chunk_id: str
+    citation_label: str
+    source_type: str
+    score: float
+    excerpt: str
+    tier: Optional[str] = None
+    line_start: Optional[int] = None
+    line_end: Optional[int] = None
+
+
+class MentorAskResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    answer: str
+    guiding_question: str
+    next_step: str
+    mode: Literal["hybrid_rag_llm", "grounded_local"]
+    provider: str
+    retrieval_strategy: Literal["hybrid_rrf", "bm25_local"]
+    posture: Literal["socratic_pre_solve", "adaptive_post_solve"]
+    guardrail_triggered: bool = False
+    cached: bool = False
+    citations: list[MentorCitation] = Field(default_factory=list)
+    suggested_prompts: list[str] = Field(default_factory=list)
+
+
+class RagReindexResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    status: str
+    backend: str
+    embed_model: str
+    embed_dim: int
+    indexed_new: int
+    reused_cached: int
+    pruned: int
+    total_chunks: int
+
+
+class RagStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    status: str
+    backend: str
+    embed_model: str
+    embed_dim: int
+    indexed_chunks: int
+    total_chunks: int
+    complete: bool
+    space_matches: bool
+    index_dir_exists: bool
+    manifest_mtime: Optional[float] = None
+    last_error: Optional[str] = None

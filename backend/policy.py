@@ -31,9 +31,11 @@ class Action(str, Enum):
     MODERATOR_WRITE = "moderator:write"
     MODERATOR_DELETE = "moderator:delete"
     ADMIN_STATS_READ = "admin:stats:read"
+    ADMIN_RAG_REINDEX = "admin:rag:reindex"
     ACTIVITY_READ = "activity:read"
     ACTIVITY_EXPORT = "activity:export"
     ACCOUNT_SELF_MANAGE = "account:self:manage"
+    MENTOR_ASK = "mentor:ask"
 
 
 ROLE_CAPABILITIES: Dict[str, FrozenSet[Action]] = {
@@ -44,6 +46,7 @@ ROLE_CAPABILITIES: Dict[str, FrozenSet[Action]] = {
             Action.ATTEMPT_READ,
             Action.ATTEMPT_SUBMIT,
             Action.ACCOUNT_SELF_MANAGE,
+            Action.MENTOR_ASK,
         }
     ),
     "defender": frozenset(
@@ -54,6 +57,7 @@ ROLE_CAPABILITIES: Dict[str, FrozenSet[Action]] = {
             Action.DEFENSE_VERIFY,
             Action.ALERT_READ,
             Action.ACCOUNT_SELF_MANAGE,
+            Action.MENTOR_ASK,
         }
     ),
     "moderator": frozenset(
@@ -89,6 +93,7 @@ ROLE_CAPABILITIES: Dict[str, FrozenSet[Action]] = {
             Action.MODERATOR_WRITE,
             Action.MODERATOR_DELETE,
             Action.ADMIN_STATS_READ,
+            Action.ADMIN_RAG_REINDEX,
             Action.ACTIVITY_READ,
             Action.ACTIVITY_EXPORT,
             Action.ACCOUNT_SELF_MANAGE,
@@ -156,6 +161,7 @@ OPS_ONLY_ACTIONS: FrozenSet[Action] = frozenset(
         Action.MODERATOR_WRITE,
         Action.MODERATOR_DELETE,
         Action.ADMIN_STATS_READ,
+        Action.ADMIN_RAG_REINDEX,
         Action.ACTIVITY_READ,
         Action.ACTIVITY_EXPORT,
     }

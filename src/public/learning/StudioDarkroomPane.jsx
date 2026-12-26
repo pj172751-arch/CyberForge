@@ -48,10 +48,9 @@ export default function StudioDarkroomPane({
   lineMissText = '',
 }) {
   const isDefender = role === 'defender';
-  const isMysteryBlind = Boolean(targetMeta?.isMysteryBlind);
   const hasAiTrace = Boolean(wireTrace?.ai_trace);
-  const showAiXrayTab = !isMysteryBlind && (Boolean(targetMeta?.isAi) || hasAiTrace);
-  const renderAiXray = hasAiTrace || (!isMysteryBlind && Boolean(targetMeta?.isAi));
+  const showAiXrayTab = Boolean(targetMeta?.isAi) || hasAiTrace;
+  const renderAiXray = hasAiTrace || Boolean(targetMeta?.isAi);
   const lastAiTraceRef = useRef(null);
 
   useEffect(() => {
@@ -226,7 +225,6 @@ export default function StudioDarkroomPane({
               wireTrace={wireTrace}
               role={role}
               targetStage={targetStage || 'low'}
-              isBlindMystery={isMysteryBlind}
               legitimateCheck={resolvedLegitimateCheck}
             />
           ) : (

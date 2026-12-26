@@ -104,7 +104,7 @@ export default function RetroWorkbench({ currentUser = null }) {
         <div className="cf-plum-frame bg-[#250F21]">
           {/* Engine tabs rail */}
           <div className="bg-[#004437] border-b border-[#B7F2E0]/25 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Range engine selector">
+            <div className="flex flex-nowrap overflow-x-auto gap-2 pb-1 max-w-full" role="tablist" aria-label="Range engine selector">
               {WORKBENCH_ENGINES.map((item) => {
                 const active = item.id === engine.id;
                 return (
@@ -115,7 +115,7 @@ export default function RetroWorkbench({ currentUser = null }) {
                     aria-selected={active}
                     onClick={() => handleEngineSwitch(item.id)}
                     className={[
-                      'px-3.5 py-2 cf-mono text-[12px] font-semibold border transition-colors cursor-pointer',
+                      'px-3.5 py-2 cf-mono text-[12px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B7F2E0]',
                       active
                         ? 'bg-[#B7F2E0] text-[#002E25] border-[#B7F2E0]'
@@ -127,7 +127,7 @@ export default function RetroWorkbench({ currentUser = null }) {
                 );
               })}
             </div>
-            <span className="cf-mono text-[12px] text-[#B7F2E0]">{engine.portTag}</span>
+            <span className="cf-mono text-[12px] text-[#B7F2E0] shrink-0">{engine.portTag}</span>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12">
@@ -159,7 +159,7 @@ export default function RetroWorkbench({ currentUser = null }) {
                 </div>
               </div>
 
-              <pre className="bg-[#002E25] border border-[#B7F2E0]/25 p-5 overflow-x-auto cf-mono text-[13px] leading-[1.65] text-[#FFF3E6]">
+              <pre className="bg-[#002E25] border border-[#B7F2E0]/25 p-4 sm:p-5 whitespace-pre-wrap break-words sm:whitespace-pre sm:overflow-x-auto cf-mono text-[12.5px] sm:text-[13px] leading-[1.65] text-[#FFF3E6]">
                 <code>{specimen.code}</code>
               </pre>
 

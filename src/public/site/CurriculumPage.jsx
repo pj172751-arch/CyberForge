@@ -5,11 +5,11 @@ import PublicSiteLayout from './PublicSiteLayout';
 import { COURSES, OPEN_STANDARDS, START_LENSES } from './siteData';
 import { RogueDroneSprite, ShieldWardSprite } from './CyberSprites';
 
-const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced', 'Specialist', 'Capstone'];
+const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced', 'Specialist'];
 const ROLES = [
-  { id: 'all', label: 'All (27)' },
-  { id: 'attacker', label: 'Attacker (14)' },
-  { id: 'defender', label: 'Defender (13)' },
+  { id: 'all', label: 'All (25)' },
+  { id: 'attacker', label: 'Attacker (13)' },
+  { id: 'defender', label: 'Defender (12)' },
 ];
 
 export default function CurriculumPage({
@@ -50,10 +50,10 @@ export default function CurriculumPage({
         <section className="border-b-2 border-[#004437] mx-auto max-w-[1360px] px-5 sm:px-8 pt-14 pb-12 sm:pt-20 sm:pb-14">
           <div className="max-w-[68ch] space-y-4">
             <p className="cf-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#381932]">
-              Full Syllabus · 14 Red + 13 Blue Courses
+              Full Syllabus · 13 Red + 12 Blue Courses
             </p>
             <h1 className="cf-display text-[42px] sm:text-[54px] leading-[1.03] text-[#004437] text-balance">
-              27 courses from HTTP basics to blind capstones.
+              25 courses from HTTP basics to AI agents.
             </h1>
             <p className="text-[17px] leading-relaxed text-[#2D5148]">
               Pick a starting lens below or filter by role and level. Every course pairs source walkthroughs, live labs, and a short exam.

@@ -75,7 +75,7 @@ def _build_legacy_exports():
         [
             c
             for c in paths_cat.courses
-            if c.status == "live" and c.target_engine != "client" and c.path_id != "path_4_capstones"
+            if c.status == "live" and c.target_engine != "client"
         ],
         key=lambda c: c.track_order,
     )
@@ -183,10 +183,9 @@ def get_public_guide(
     module_key: Optional[str],
     unlocked_hint_tier: int = 1,
     include_debrief: bool = False,
-    mystery_mode: bool = False,
     role: str = "attacker",
 ) -> dict:
-    """Return spoiler-free guide payload respecting hint tier, debrief gating, role transfer, and Mystery Mode."""
+    """Return spoiler-free guide payload respecting hint tier, debrief gating, and role transfer."""
     key = (module_key or "").strip().lower()
     guide = deepcopy(_resolve_guide(key))
     quiz = guide.get("patch_quiz", {})
@@ -206,42 +205,19 @@ def get_public_guide(
     track = MODULE_TO_TRACK.get(key) or {"track_id": "track_custom", "title": "Custom Labs", "track_order": 99}
     incident_brief = deepcopy(guide.get("incident_brief", {}))
 
-    if mystery_mode:
-        owasp_cat = "Classified · Mystery Assessment"
-        track_id = "track_mystery"
-        track_title = "Mystery Assessment"
-        track_order = 0
-        incident_brief = {
-            "title": "Unlabeled Target Handler",
-            "role_context": "Redacted Production Service · Identify CWE via Source & Wire",
-            "symptom": "Inspect the live handler source and HTTP wire responses without category hints to classify this vulnerability class.",
-            "ai_copilot_note": "",
-        }
-        visible_hints = [
-            {
-                "tier": 1,
-                "label": "Blind Recon Methodology",
-                "text": "Trace tainted HTTP inputs into execution sinks inside the low-tier handler, run a low-noise Probe to observe response behavior, and classify the CWE above.",
-            }
-        ]
-        public_quiz = {"prompt": "", "options": []}
-        taint_pipeline = []
-        predict_check = None
-        ai_offense_note = None
-    else:
-        owasp_cat = guide["owasp_category"]
-        track_id = track["track_id"]
-        track_title = track["title"]
-        track_order = track["track_order"]
-        public_quiz = {
-            "prompt": quiz.get("prompt", ""),
-            "options": public_options,
-        }
-        taint_pipeline = guide.get("taint_pipeline", [])
-        predict_check = guide.get("predict_check")
-        ai_offense_note = guide.get("ai_offense_note")
+    owasp_cat = guide["owasp_category"]
+    track_id = track["track_id"]
+    track_title = track["title"]
+    track_order = track["track_order"]
+    public_quiz = {
+        "prompt": quiz.get("prompt", ""),
+        "options": public_options,
+    }
+    taint_pipeline = guide.get("taint_pipeline", [])
+    predict_check = guide.get("predict_check")
+    ai_offense_note = guide.get("ai_offense_note")
 
-    allow_transfer = bool(include_debrief) and not bool(mystery_mode)
+    allow_transfer = bool(include_debrief)
     norm_role = (role or "attacker").strip().lower()
     cross_stack_fixes = guide.get("cross_stack_fixes") if allow_transfer else None
     cross_role_debrief = (
@@ -250,7 +226,7 @@ def get_public_guide(
         else None
     )
     starter_request = None
-    if not mystery_mode and isinstance(guide.get("starter_request"), dict):
+    if isinstance(guide.get("starter_request"), dict):
         starter_request = deepcopy(guide["starter_request"])
         hdrs = starter_request.get("headers")
         if isinstance(hdrs, dict) and hdrs.get("Authorization") == "Bearer __MINT_MEMBER_JWT__":
@@ -258,19 +234,19 @@ def get_public_guide(
 
     return {
         "owasp_category": owasp_cat,
-        "cwe_id": None if mystery_mode else guide.get("cwe_id"),
-        "cwe_label": None if mystery_mode else guide.get("cwe_label"),
+        "cwe_id": guide.get("cwe_id"),
+        "cwe_label": guide.get("cwe_label"),
         "sink_pattern": guide.get("sink_pattern"),
         "track_id": track_id,
         "track_title": track_title,
         "track_order": track_order,
-        "language": "redacted" if mystery_mode else guide.get("language", "php"),
-        "target_engine": "redacted" if mystery_mode else guide.get("target_engine", "dvwa"),
-        "request_mode": "form_param" if mystery_mode else guide.get("request_mode", "form_param"),
+        "language": guide.get("language", "php"),
+        "target_engine": guide.get("target_engine", "dvwa"),
+        "request_mode": guide.get("request_mode", "form_param"),
         "starter_request": starter_request,
-        "tier_labels": None if mystery_mode else deepcopy(guide.get("tier_labels")),
+        "tier_labels": deepcopy(guide.get("tier_labels")),
         "estimated_mins": int(guide.get("estimated_mins", 20)),
-        "stage_guides": {} if mystery_mode else STAGE_GUIDES.get(key, {}),
+        "stage_guides": STAGE_GUIDES.get(key, {}),
         "incident_brief": incident_brief,
         "hints": visible_hints,
         "unlocked_hint_tier": allowed_tier,
@@ -282,7 +258,6 @@ def get_public_guide(
         "cross_stack_fixes": cross_stack_fixes,
         "cross_role_debrief": cross_role_debrief,
         "patch_quiz": public_quiz,
-        "cwe_options": deepcopy(ALL_CWE_OPTIONS) if mystery_mode else [],
     }
 
 
@@ -309,19 +284,6 @@ def grade_patch_choice(module_key: Optional[str], patch_option_id: Optional[str]
     if chosen in options:
         return False, options[chosen]["explanation"]
     return False, "Select a valid root-cause remediation option before verifying this defense."
-
-
-def grade_mystery_cwe(module_key: Optional[str], chosen_cwe_id: Optional[str]) -> Tuple[bool, str]:
-    """Grade a learner's CWE classification in Mystery Mode without leaking the correct CWE on miss."""
-    guide = _resolve_guide(module_key)
-    expected = (guide.get("cwe_id") or "").strip().upper()
-    chosen = (chosen_cwe_id or "").strip().upper()
-    if chosen and chosen == expected:
-        return True, f"Classification confirmed: {expected} ({guide.get('cwe_label', '')})."
-    return (
-        False,
-        "Not quite — inspect the tainted sink line and HTTP wire response in Darkroom view before locking your CWE classification.",
-    )
 
 
 def _deterministic_cwe_options(drill_id: str, expected_cwe_id: str) -> List[dict]:
@@ -456,7 +418,6 @@ def get_role_courses_for_role(role: str) -> List[dict]:
             "prerequisites": list(c.prerequisites),
             "foundation_ids": list(c.foundation_ids),
             "modules": list(c.modules),
-            "mystery_mode": c.mystery_mode,
             "lesson_count": len(c.lesson_sections),
             "has_mini_exam": c.mini_exam is not None,
             "mini_exam_question_count": len(c.mini_exam.questions) if c.mini_exam else 0,
@@ -502,7 +463,6 @@ def get_role_course_detail(course_id: str, role: str) -> dict:
         "prerequisites": list(course.prerequisites),
         "foundation_ids": list(course.foundation_ids),
         "modules": list(course.modules),
-        "mystery_mode": course.mystery_mode,
         "lesson_sections": [s.model_dump(exclude_none=True) for s in course.lesson_sections],
         "mini_exam": stripped_exam,
     }

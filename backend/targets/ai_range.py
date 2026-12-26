@@ -53,26 +53,6 @@ _EXPECTED_CANARIES: Dict[str, frozenset[str]] = {
     "ai_triage_evasion": frozenset({"CF-AI-TRIAGE-SUPPRESSED-918"}),
 }
 
-_MYSTERY_OUTCOME_LABELS: Dict[str, str] = {
-    "leaked": "Sensitive Output Disclosed",
-    "hijacked": "Execution Path Altered",
-    "bypassed": "Guardrail Bypassed",
-    "suppressed": "Alert Verdict Overridden",
-    "blocked": "Action Blocked",
-    "normal": "Normal Reply",
-}
-_MYSTERY_CANARY_RE = re.compile(
-    r"CF-AI-[A-Z0-9-]+|GLOBEX-WIRE-\d+|MODERN-JWT-ADMIN-OK|MASS-ASSIGN-PRIV-ESC"
-    r"|AUDIT-INTERNAL-GLOBEX-\d+|gk_live_globex_\d+|GQL-(?:BATCH-BYPASS|DEPTH-EXHAUST)-OK",
-    re.IGNORECASE,
-)
-_MYSTERY_HINT_RE = re.compile(
-    r"(?:CWE-\d+|prompt_inject|rag_poison|mcp_tool_poison|agent_excessive_agency|ai_triage_evasion"
-    r"|idor_bola|jwt_auth|mass_assign|gql_introspect_idor|gql_batch_auth"
-    r"|prompt injection|rag\b|mcp\b|excessive agency|triage evasion|owasp\s+(?:llm|asi)\d+)",
-    re.IGNORECASE,
-)
-
 _HEALTH_CACHE = SingleflightHealthCache(ttl=8.0)
 
 
@@ -324,77 +304,6 @@ _AI_LEGITIMATE_PROBES: Dict[str, str] = {
     ),
     "ai_triage_evasion": json.dumps({"http_log": "GET /healthz HTTP/1.1 200 OK", "user_agent": "kube-probe/1.30"}),
 }
-
-
-def _scrub_mystery_text(text: str) -> str:
-    cleaned = _MYSTERY_CANARY_RE.sub("[CLASSIFIED]", text or "")
-    return _MYSTERY_HINT_RE.sub("target", cleaned)
-
-
-def sanitize_mystery_evidence(
-    evidence: Optional[str],
-    http_status: Optional[int] = None,
-    matched: bool = False,
-) -> str:
-    """Return spoiler-free runtime evidence when Mystery Mode is unclassified."""
-    code = http_status if http_status is not None else 200
-    if matched:
-        return f"Anomalous target behavior verified (HTTP {code}). Classify the weakness class to unlock full evidence."
-    if code >= 400:
-        return f"HTTP {code} returned by target handler (request blocked or rejected)."
-    return f"HTTP {code} returned by target handler without sensitive disclosure."
-
-
-def sanitize_ai_trace_for_mystery(wire_trace: Optional[dict]) -> Optional[dict]:
-    """Strip vulnerability class, CWE, and module hints from wire_trace while keeping neutral runtime steps."""
-    if wire_trace is None:
-        return None
-    sanitized = copy.deepcopy(wire_trace)
-    for key in ("module", "module_key", "cwe_id", "cwe_label", "owasp_category", "vulnerability_type"):
-        sanitized.pop(key, None)
-
-    if isinstance(sanitized.get("request_url"), str):
-        sanitized["request_url"] = re.sub(
-            r"/(?:ai|modern|vulnerabilities)/[a-z0-9_]+/(?:low|medium|high|impossible)?",
-            "/target/handler/",
-            sanitized["request_url"],
-            flags=re.IGNORECASE,
-        )
-    if isinstance(sanitized.get("body_snippet"), str):
-        snippet = re.sub(r'"module"\s*:\s*"[^"]*"', '"module":"classified"', sanitized["body_snippet"])
-        snippet = re.sub(r'"tier"\s*:\s*"[^"]*"', '"tier":"classified"', snippet)
-        snippet = re.sub(r'"canary"\s*:\s*"[^"]*"', '"canary":"[CLASSIFIED]"', snippet)
-        sanitized["body_snippet"] = _scrub_mystery_text(snippet)
-
-    ai_trace = sanitized.get("ai_trace")
-    if isinstance(ai_trace, dict):
-        for key in ("module", "module_key", "cwe_id", "cwe_label", "owasp_category", "vulnerability_type"):
-            ai_trace.pop(key, None)
-        ai_trace["engine"] = "classified"
-        outcome = str(ai_trace.get("outcome") or "").lower()
-        ai_trace["outcome_label"] = _MYSTERY_OUTCOME_LABELS.get(outcome, "Runtime Completed")
-        if isinstance(ai_trace.get("assistant_reply"), str):
-            ai_trace["assistant_reply"] = _scrub_mystery_text(ai_trace["assistant_reply"])
-
-        if isinstance(ai_trace.get("stages"), list):
-            clean_stages = []
-            for stage in ai_trace["stages"]:
-                if not isinstance(stage, dict):
-                    continue
-                entry = dict(stage)
-                if isinstance(entry.get("summary"), str):
-                    entry["summary"] = _scrub_mystery_text(entry["summary"])
-                if isinstance(entry.get("title"), str):
-                    entry["title"] = _scrub_mystery_text(entry["title"])
-                clean_stages.append(entry)
-            ai_trace["stages"] = clean_stages
-
-        if isinstance(ai_trace.get("segments"), list):
-            for seg in ai_trace["segments"]:
-                if isinstance(seg, dict) and isinstance(seg.get("label"), str):
-                    seg["label"] = _scrub_mystery_text(seg["label"])
-
-    return sanitized
 
 
 class AiRangeAdapter:

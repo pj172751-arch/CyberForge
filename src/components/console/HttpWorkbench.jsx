@@ -219,7 +219,6 @@ export default function HttpWorkbench({
   onOpenHints,
   repeaterHistory = [],
   onLoadRepeaterEntry,
-  mysteryMode = false,
 }) {
   const shouldAutoOpen = AUTO_OPEN_DRAWER_MODULES.has(moduleKey);
   const [drawerOverride, setDrawerOverride] = useState({ forModule: moduleKey, open: null });
@@ -237,7 +236,7 @@ export default function HttpWorkbench({
 
   const parsedAiBody = useMemo(() => (isAiMode ? safeParseJsonObject(payloadText) : {}), [isAiMode, payloadText]);
   const aiKind = useMemo(() => resolveAiModuleKind(moduleKey, parsedAiBody), [moduleKey, parsedAiBody]);
-  const aiPresets = !mysteryMode && isAiMode ? AI_SAFE_PRESETS[aiKind] || [] : [];
+  const aiPresets = isAiMode ? AI_SAFE_PRESETS[aiKind] || [] : [];
 
   const defaultMethod =
     starterRequest?.method ||
@@ -258,9 +257,9 @@ export default function HttpWorkbench({
   const draftsEnabled = rememberDrafts !== false;
 
   const jwtInspection = useMemo(() => {
-    if (moduleKey !== 'jwt_auth' || mysteryMode) return null;
+    if (moduleKey !== 'jwt_auth') return null;
     return inspectJwtToken(authorizationHeader, payloadText);
-  }, [moduleKey, mysteryMode, authorizationHeader, payloadText]);
+  }, [moduleKey, authorizationHeader, payloadText]);
 
   function updateAiBody(updater) {
     const base = safeParseJsonObject(payloadText);
@@ -321,28 +320,22 @@ export default function HttpWorkbench({
     onHttpMethodChange(effectiveMethod === 'GET' ? 'POST' : 'GET');
   }
 
-  const modernPath = mysteryMode
-    ? '/target/handler/'
-    : starterRequest?.path || anatomy?.path || (isAiMode ? `/ai/${aiKind}/{tier}` : '/modern/');
+  const modernPath = starterRequest?.path || anatomy?.path || (isAiMode ? `/ai/${aiKind}/{tier}` : '/modern/');
 
   const anatomyTitle = isAiMode
     ? `POST ${modernPath} · application/json`
     : isModernApiMode
       ? `${effectiveMethod} ${modernPath} · application/json${hasBearer ? ' · Bearer' : ''}`
-      : mysteryMode
-        ? `${effectiveMethod} /target/handler/?input=${previewVal}`
-        : `${effectiveMethod} ${anatomy?.path || '/target/'}${effectiveMethod === 'GET' ? '?' : ' · '}${anatomy?.param || 'input'}=${previewVal}`;
+      : `${effectiveMethod} ${anatomy?.path || '/target/'}${effectiveMethod === 'GET' ? '?' : ' · '}${anatomy?.param || 'input'}=${previewVal}`;
 
   const resolvedTierFile = tierFileLabel || `${targetStage}.${isModernApiMode || isAiMode ? 'py' : 'php'}`;
-  const editorPlaceholder = mysteryMode
-    ? 'Send probe strings or exploit vectors to diagnose the unknown target...'
-    : isAiMode
-      ? `Edit JSON context for ${resolvedTierFile}...`
-      : isModernApiMode
-        ? `Craft ${challenge?.vulnerability_type || 'API'} ${
-            requestMode === 'graphql' ? 'GraphQL JSON query' : 'JSON request'
-          } for ${resolvedTierFile}...`
-        : `Craft ${challenge?.vulnerability_type || 'exploit'} vector for ${resolvedTierFile}...`;
+  const editorPlaceholder = isAiMode
+    ? `Edit JSON context for ${resolvedTierFile}...`
+    : isModernApiMode
+      ? `Craft ${challenge?.vulnerability_type || 'API'} ${
+          requestMode === 'graphql' ? 'GraphQL JSON query' : 'JSON request'
+        } for ${resolvedTierFile}...`
+      : `Craft ${challenge?.vulnerability_type || 'exploit'} vector for ${resolvedTierFile}...`;
 
   return (
     <form onSubmit={onSubmit} className="space-y-2">
@@ -463,13 +456,13 @@ export default function HttpWorkbench({
           ) : (
             <>
               <span className="text-[#CBD5E1] shrink-0">
-                {mysteryMode ? '/target/handler/' : anatomy?.path}
+                {anatomy?.path}
               </span>
               <span className="text-[#94A3B8] shrink-0">
                 {effectiveMethod === 'GET' ? '?' : '·'}
               </span>
               <span className="text-[#FCD34D] shrink-0">
-                {mysteryMode ? 'input' : anatomy?.param}=
+                {anatomy?.param}=
               </span>
               <span
                 className={[
@@ -479,7 +472,7 @@ export default function HttpWorkbench({
               >
                 {previewVal}
               </span>
-              {!mysteryMode && anatomy?.suffix && (
+              {anatomy?.suffix && (
                 <span className="hidden sm:inline text-[#94A3B8] shrink-0">{anatomy.suffix}</span>
               )}
             </>

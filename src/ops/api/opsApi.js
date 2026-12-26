@@ -87,3 +87,12 @@ export function exportActivityCsvUrl(params = {}) {
   const qs = query.toString();
   return `${API_BASE}/api/reports/export${qs ? `?${qs}` : ''}`;
 }
+
+export async function fetchRagIndexStatus(apiFetchFn) {
+  return apiFetchFn('/api/admin/rag/status');
+}
+
+export async function triggerRagReindex(apiFetchFn, { force = false } = {}) {
+  const qs = force ? '?force=true' : '';
+  return apiFetchFn(`/api/admin/rag/reindex${qs}`, { method: 'POST' });
+}

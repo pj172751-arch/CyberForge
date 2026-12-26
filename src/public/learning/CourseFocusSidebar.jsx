@@ -3,9 +3,7 @@ import { BookOpen, CheckCircle, Code, Cube, SealCheck } from '@phosphor-icons/re
 import { readCourseUnitProgress } from '../../shared/api/sessionSync';
 import { getCourseCode, getCourseLabs, getRolePalette, isCourseExamPassed } from './learningUtils';
 
-function getMaskedLabTitle(lab, courseMystery, forceMask) {
-  const blinded = (forceMask || courseMystery || lab?.mystery_mode) && !lab?.mystery_classified;
-  if (blinded) return `Mystery Target #${lab?.challenge_id ?? '?'}`;
+function getLabTitle(lab) {
   return String(lab?.title || lab?.module_key || `Target #${lab?.challenge_id ?? '?'}`);
 }
 
@@ -57,7 +55,6 @@ export default function CourseFocusSidebar({
   courseDetail,
   loading = false,
   activeChallengeId = null,
-  maskLabs = false,
   onOpenUnit,
   onSelectLab,
 }) {
@@ -77,7 +74,6 @@ export default function CourseFocusSidebar({
   const walkthroughs = sections.filter((s) => s?.kind === 'code_walkthrough');
   const labs = getCourseLabs(courseDetail);
   const hasExam = Boolean(courseDetail?.mini_exam && Array.isArray(courseDetail.mini_exam.questions));
-  const courseMystery = Boolean(courseDetail?.mystery_mode);
 
   return (
     <aside
@@ -134,7 +130,7 @@ export default function CourseFocusSidebar({
                 {labs.map((lab) => (
                   <SidebarRow
                     key={lab.challenge_id ?? lab.module_key}
-                    title={getMaskedLabTitle(lab, courseMystery, maskLabs)}
+                    title={getLabTitle(lab)}
                     done={Boolean(lab.completed || lab.solved || lab.verified)}
                     active={String(lab.challenge_id) === String(activeChallengeId)}
                     palette={palette}

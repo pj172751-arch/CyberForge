@@ -53,6 +53,18 @@ export default function AdminOverviewTab({
   const moderatorsCount = stats?.moderators_count ?? moderators.length;
   const attackersCount = stats?.attackers_count ?? 0;
   const defendersCount = stats?.defenders_count ?? 0;
+  const ageBracketRows = useMemo(() => {
+    const raw = stats?.age_brackets || {};
+    const keys = ['13-17', '18-24', '25-34', '35+', 'unspecified'];
+    const total = keys.reduce((acc, k) => acc + (Number(raw[k]) || 0), 0);
+    return {
+      total,
+      items: keys.map((k) => {
+        const count = Number(raw[k]) || 0;
+        return { key: k, label: k === 'unspecified' ? 'Legacy / Unspecified' : k, count, pct: total ? Math.round((count / total) * 100) : 0 };
+      }),
+    };
+  }, [stats?.age_brackets]);
 
   const auditHighlights = useMemo(
     () =>
@@ -262,44 +274,73 @@ export default function AdminOverviewTab({
           </section>
         </div>
 
-        <HairlineCard
-          eyebrow="Audit Trail"
-          title="Recent Governance Events"
-          subtitle="Staff actions & blocked probes (hidden from learners)"
-          className="lg:col-span-5"
-          bodyClassName="p-0"
-          action={
-            <Button variant="secondary" size="sm" onClick={() => onNavigateTab('audit')}>
-              <span>Full Log</span>
-            </Button>
-          }
-        >
-          <div className="divide-y divide-[#111317]/10">
-            {loading && auditHighlights.length === 0 ? (
-              <div className="p-5 text-xs font-mono text-[#4B5260]">Loading audit feed...</div>
-            ) : auditHighlights.length === 0 ? (
-              <EmptyState
-                title="No sensitive governance events yet"
-                description="Deploying staff, deleting accounts, exporting CSVs, or blocked recon probes appear here."
-                className="border-0 rounded-none py-8"
-              />
-            ) : (
-              auditHighlights.map((item) => (
-                <div key={item.id} className="px-5 py-3 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant={getActivityStatusVariant(item.status)}>{item.status}</Badge>
-                    <span className="text-xs font-mono text-[#4B5260] tabular-nums">
-                      {formatUtcTimestamp(item.timestamp)}
+        <div className="lg:col-span-5 space-y-5 min-w-0">
+          <HairlineCard
+            eyebrow="Anonymized Demographics"
+            title="Learner Age Cohorts"
+            subtitle="Aggregated buckets only; raw ages are never exposed to staff"
+          >
+            <div className="space-y-3">
+              {ageBracketRows.items.map((row) => (
+                <div key={row.key} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-mono text-[#111317]">
+                    <span>{row.label}</span>
+                    <span className="tabular-nums text-[#4B5260]">
+                      {row.count} ({row.pct}%)
                     </span>
                   </div>
-                  <p className="text-[13px] text-[#111317] font-medium leading-snug break-words">
-                    {item.subtitle}
-                  </p>
+                  <div className="h-2 rounded-sm bg-[#EAE4D7] overflow-hidden">
+                    <div
+                      className="h-full rounded-sm bg-[#047857] transition-[width] duration-300"
+                      style={{ width: `${row.pct}%` }}
+                    />
+                  </div>
                 </div>
-              ))
-            )}
-          </div>
-        </HairlineCard>
+              ))}
+              {ageBracketRows.total === 0 && (
+                <p className="text-xs font-mono text-[#4B5260]">No learner accounts registered yet.</p>
+              )}
+            </div>
+          </HairlineCard>
+
+          <HairlineCard
+            eyebrow="Audit Trail"
+            title="Recent Governance Events"
+            subtitle="Staff actions & blocked probes (hidden from learners)"
+            bodyClassName="p-0"
+            action={
+              <Button variant="secondary" size="sm" onClick={() => onNavigateTab('audit')}>
+                <span>Full Log</span>
+              </Button>
+            }
+          >
+            <div className="divide-y divide-[#111317]/10">
+              {loading && auditHighlights.length === 0 ? (
+                <div className="p-5 text-xs font-mono text-[#4B5260]">Loading audit feed...</div>
+              ) : auditHighlights.length === 0 ? (
+                <EmptyState
+                  title="No sensitive governance events yet"
+                  description="Deploying staff, deleting accounts, exporting CSVs, or blocked recon probes appear here."
+                  className="border-0 rounded-none py-8"
+                />
+              ) : (
+                auditHighlights.map((item) => (
+                  <div key={item.id} className="px-5 py-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant={getActivityStatusVariant(item.status)}>{item.status}</Badge>
+                      <span className="text-xs font-mono text-[#4B5260] tabular-nums">
+                        {formatUtcTimestamp(item.timestamp)}
+                      </span>
+                    </div>
+                    <p className="text-[13px] text-[#111317] font-medium leading-snug break-words">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </HairlineCard>
+        </div>
       </div>
     </div>
   );

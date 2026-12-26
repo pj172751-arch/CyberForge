@@ -40,26 +40,12 @@ export function formatDvwaUrl(pageRef) {
   return `http://localhost:8081/${cleanRef}`;
 }
 
-export function formatTargetMeta(challenge, source = null, mysteryMode = false) {
+export function formatTargetMeta(challenge, source = null) {
   const pageRef = String(challenge?.dvwa_page_ref || '');
   const isAi =
     source?.target_engine === 'ai' || pageRef.startsWith('ai/');
   const isModern =
     !isAi && (source?.target_engine === 'modern' || pageRef.startsWith('modern/'));
-
-  if (mysteryMode) {
-    return {
-      languageLabel: 'Handler',
-      tabLabel: 'Handler Source',
-      tierFilename: (tier) => `${tier} handler`,
-      copyLabel: 'Copy Source',
-      rangeBadge: 'Target Range',
-      isModern,
-      isAi,
-      isMysteryBlind: true,
-      showDvwaLinks: false,
-    };
-  }
 
   if (isAi) {
     return {
@@ -70,7 +56,6 @@ export function formatTargetMeta(challenge, source = null, mysteryMode = false) 
       rangeBadge: 'AI Range :8083',
       isModern: false,
       isAi: true,
-      isMysteryBlind: false,
       showDvwaLinks: false,
     };
   }
@@ -84,7 +69,6 @@ export function formatTargetMeta(challenge, source = null, mysteryMode = false) 
       rangeBadge: 'Modern Range :8082',
       isModern: true,
       isAi: false,
-      isMysteryBlind: false,
       showDvwaLinks: false,
     };
   }
@@ -97,7 +81,6 @@ export function formatTargetMeta(challenge, source = null, mysteryMode = false) 
     rangeBadge: 'DVWA :8081',
     isModern: false,
     isAi: false,
-    isMysteryBlind: false,
     showDvwaLinks: true,
   };
 }

@@ -393,27 +393,6 @@ export function clearUserSessionDrafts(user) {
   purgeUserDrafts(user);
 }
 
-export function readCalibrationDismissed(user) {
-  const key = getUserScopedKey('cf_calibration_dismissed', user);
-  if (!key || typeof window === 'undefined' || !window.localStorage) return false;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (raw === '1' || raw === 'true') return true;
-    return raw ? Boolean(JSON.parse(raw)) : false;
-  } catch {
-    return false;
-  }
-}
-
-export function writeCalibrationDismissed(user, dismissed) {
-  const value = Boolean(dismissed);
-  const key = getUserScopedKey('cf_calibration_dismissed', user);
-  if (key && typeof window !== 'undefined') {
-    writeJsonStorage(window.localStorage, key, value);
-  }
-  return value;
-}
-
 function normalizeCompletedUnits(units) {
   if (!Array.isArray(units)) return [];
   const unique = [];
@@ -431,21 +410,16 @@ function normalizeCompletedUnits(units) {
 export function readCourseUnitProgress(user, courseId) {
   const cleanCourseId = typeof courseId === 'string' ? courseId.trim() : String(courseId || '').trim();
   const base = getUserScopedKey('cf_course_progress', user);
-  const calibrationDismissed = readCalibrationDismissed(user);
   if (!base || !cleanCourseId || typeof window === 'undefined') {
-    return { completedUnits: [], calibrationDismissed };
+    return { completedUnits: [] };
   }
   const key = `${base}_${cleanCourseId}`;
   const stored = readJsonStorage(window.localStorage, key);
   if (!stored || typeof stored !== 'object') {
-    return { completedUnits: [], calibrationDismissed };
+    return { completedUnits: [] };
   }
   return {
     completedUnits: normalizeCompletedUnits(stored.completedUnits),
-    calibrationDismissed:
-      typeof stored.calibrationDismissed === 'boolean'
-        ? stored.calibrationDismissed
-        : calibrationDismissed,
     ...(typeof stored.updatedAt === 'string' ? { updatedAt: stored.updatedAt } : {}),
   };
 }
@@ -461,14 +435,9 @@ export function writeCourseUnitProgress(user, courseId, patch) {
     patch && typeof patch.addUnit === 'string' && patch.addUnit.trim()
       ? normalizeCompletedUnits([...baseUnits, patch.addUnit])
       : baseUnits;
-  const nextCalibration =
-    patch && typeof patch.calibrationDismissed === 'boolean'
-      ? writeCalibrationDismissed(user, patch.calibrationDismissed)
-      : current.calibrationDismissed;
 
   const next = {
     completedUnits: nextUnits,
-    ...(typeof nextCalibration === 'boolean' ? { calibrationDismissed: nextCalibration } : {}),
     updatedAt: new Date().toISOString(),
   };
 

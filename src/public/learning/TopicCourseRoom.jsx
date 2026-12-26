@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  BookOpenText,
   CaretDown,
   CaretUp,
   CheckCircle,
@@ -24,6 +25,7 @@ import {
   writeCourseUnitProgress,
 } from '../../shared/api/sessionSync';
 const CourseMiniExam = lazy(() => import('./CourseMiniExam'));
+const SocraticMentorDrawer = lazy(() => import('./SocraticMentorDrawer'));
 import {
   formatEngineLabel,
   getCourseCode,
@@ -32,7 +34,6 @@ import {
   getLabDisplayTitle,
   getRolePalette,
   isCourseExamPassed,
-  isLabBlinded,
   isUpcomingCourse,
   LEVEL_LABELS,
   normalizeCourseLevel,
@@ -64,7 +65,6 @@ function buildSyllabusUnits(courseDetail) {
   const otherSections = sections.filter(
     (s) => s?.kind !== 'concept' && s?.kind !== 'code_walkthrough'
   );
-  const courseMystery = Boolean(courseDetail.mystery_mode);
 
   for (const sec of [...concepts, ...walkthroughs, ...otherSections]) {
     const kind = sec.kind === 'code_walkthrough' ? 'walkthrough' : 'concept';
@@ -81,7 +81,7 @@ function buildSyllabusUnits(courseDetail) {
     units.push({
       id: labId,
       kind: 'lab',
-      title: getLabDisplayTitle(lab, courseMystery),
+      title: getLabDisplayTitle(lab),
       lab,
       completed: Boolean(lab.completed || lab.solved || lab.verified),
     });
@@ -440,16 +440,12 @@ function LiveLabPane({
   onSkipToExam,
   hasMiniExam,
 }) {
-  const courseMystery = Boolean(courseDetail?.mystery_mode);
-  const blinded = isLabBlinded(lab, courseMystery);
-  const displayTitle = getLabDisplayTitle(lab, courseMystery);
+  const displayTitle = getLabDisplayTitle(lab);
   const isDone = Boolean(lab?.completed || lab?.solved || lab?.verified);
   const solvedTiers = Array.isArray(lab?.solved_tiers) ? lab.solved_tiers : [];
   const verifiedCount = Number(lab?.verified_count);
   const currentTier = lab?.current_tier || (solvedTiers.length > 0 ? solvedTiers[solvedTiers.length - 1] : null);
-  const labTags = !blinded
-    ? [lab?.owasp_category, lab?.cwe_label].filter(Boolean)
-    : [];
+  const labTags = [lab?.owasp_category, lab?.cwe_label].filter(Boolean);
 
   return (
     <article className="bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg p-6 space-y-6">
@@ -474,7 +470,7 @@ function LiveLabPane({
               </span>
             )}
             <span className="px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-xs font-mono text-[#1C1F26]">
-              {blinded ? 'Blind Range' : formatEngineLabel(courseDetail)}
+              {formatEngineLabel(courseDetail)}
             </span>
           </div>
         </div>
@@ -507,9 +503,7 @@ function LiveLabPane({
           )}
           {!currentTier && solvedTiers.length === 0 && !Number.isFinite(verifiedCount) && (
             <span>
-              {blinded
-                ? 'Inspect the handler source and wire behavior without category hints.'
-                : 'Launch the distraction-free studio to exploit or remediate this live target.'}
+              Launch the distraction-free studio to exploit or remediate this live target.
             </span>
           )}
         </div>
@@ -580,6 +574,7 @@ function TopicCourseRoomInner({
   });
 
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
+  const [mentorOpen, setMentorOpen] = useState(false);
 
   const completedSet = useMemo(() => {
     const set = new Set(completedUnitIds);
@@ -743,6 +738,15 @@ function TopicCourseRoomInner({
 
         <button
           type="button"
+          onClick={() => setMentorOpen(true)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[#111317]/20 bg-[#F3EFE6] hover:bg-[#EAE4D7] text-xs font-semibold text-[#111317]"
+        >
+          <BookOpenText className="w-3.5 h-3.5" weight="bold" />
+          <span>Mentor</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setMobileRailOpen((prev) => !prev)}
           aria-expanded={mobileRailOpen}
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-[#D8D2C5] bg-[#F3EFE6] text-xs font-mono font-semibold text-[#111317]"
@@ -811,6 +815,15 @@ function TopicCourseRoomInner({
                 />
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setMentorOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border border-[#111317]/20 bg-[#F3EFE6] hover:bg-[#EAE4D7] text-xs font-semibold text-[#111317] transition-colors"
+            >
+              <BookOpenText className="w-3.5 h-3.5 shrink-0" weight="bold" />
+              <span>AI Tutor</span>
+            </button>
           </div>
 
           <nav aria-label="Course units" className="p-2 space-y-1">
@@ -943,6 +956,17 @@ function TopicCourseRoomInner({
           )}
         </main>
       </div>
+      {mentorOpen && (
+        <Suspense fallback={null}>
+          <SocraticMentorDrawer
+            open={mentorOpen}
+            onClose={() => setMentorOpen(false)}
+            role={role}
+            courseId={courseId}
+            courseTitle={courseDetail?.title || ''}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

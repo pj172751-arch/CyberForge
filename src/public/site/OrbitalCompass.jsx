@@ -10,11 +10,10 @@ function polarToCartesian(cx, cy, r, deg) {
 }
 
 const BAND_DEPTH_SCALE = {
-  foundations: 0.2,
-  classic_web: 0.42,
-  modern_api: 0.65,
-  ai_agents: 0.85,
-  capstones: 1,
+  foundations: 0.25,
+  classic_web: 0.5,
+  modern_api: 0.75,
+  ai_agents: 1,
 };
 
 export default function OrbitalCompass({ currentUser = null }) {
@@ -35,28 +34,28 @@ export default function OrbitalCompass({ currentUser = null }) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div className="space-y-1.5">
           <p className="cf-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#381932]">
-            Curriculum Compass · 27 Courses
+            Curriculum Compass · 25 Courses
           </p>
           <h2
             id="orbital-compass-heading"
             className="cf-display text-[32px] sm:text-[42px] leading-[1.06] text-[#004437] text-balance"
           >
-            Five tracks from basics to AI agents.
+            Four tracks from basics to AI agents.
           </h2>
         </div>
         <Link
           to="/curriculum"
-          className="cf-btn-secondary px-4 py-2 text-[14px] font-semibold rounded-sm self-start sm:self-auto"
+          className="cf-btn-secondary px-4 py-2 text-[14px] font-semibold rounded-sm self-start sm:self-auto whitespace-nowrap shrink-0"
         >
-          <span>All 27 courses</span>
+          <span>All 25 courses</span>
           <ArrowRight className="w-4 h-4" weight="bold" />
         </Link>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Left: Compact living radar-sweep dial */}
-        <div className="lg:col-span-5 flex items-center justify-center">
-          <div className="relative w-full max-w-[330px] aspect-square">
+        <div className="lg:col-span-5 flex items-center justify-center px-5 sm:px-0">
+          <div className="relative w-full max-w-[290px] sm:max-w-[330px] aspect-square">
             <svg
               viewBox="0 0 420 420"
               className="w-full h-full overflow-visible"
@@ -175,8 +174,12 @@ export default function OrbitalCompass({ currentUser = null }) {
         </div>
 
         {/* Right: Compact visual track instrument */}
-        <div className="lg:col-span-7 space-y-3.5">
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Curriculum tracks">
+        <div className="lg:col-span-7 space-y-3.5 min-w-0">
+          <div
+            className="flex flex-nowrap overflow-x-auto gap-1.5 pb-1"
+            role="tablist"
+            aria-label="Curriculum tracks"
+          >
             {ORBITAL_BANDS.map((band) => {
               const active = band.id === activeBand.id;
               return (
@@ -187,7 +190,7 @@ export default function OrbitalCompass({ currentUser = null }) {
                   aria-selected={active}
                   onClick={() => setActiveId(band.id)}
                   className={[
-                    'px-3 py-1 cf-mono text-[12px] font-semibold border cursor-pointer',
+                    'px-3 py-1 cf-mono text-[12px] font-semibold border cursor-pointer whitespace-nowrap shrink-0',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]',
                     active
                       ? 'bg-[#004437] text-[#FFF3E6] border-[#004437]'
@@ -257,7 +260,7 @@ export default function OrbitalCompass({ currentUser = null }) {
                       >
                         {course.code}
                       </span>
-                      <span className="text-[14px] font-semibold text-[#0B2620] truncate">
+                      <span className="text-[14px] font-semibold text-[#0B2620] line-clamp-2 leading-snug">
                         {course.title}
                       </span>
                     </div>

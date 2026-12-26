@@ -8,15 +8,10 @@ import {
   Cube,
   Trophy,
   WarningCircle,
-  X,
 } from '@phosphor-icons/react';
 import { AlertBanner, Button } from '../../components/ui/primitives';
 import { ArchivalArtBackdrop, SkeletonHandoff } from '../../components/ui/microSpells';
-import {
-  getLastCourse,
-  readCalibrationDismissed,
-  writeCalibrationDismissed,
-} from '../../shared/api/sessionSync';
+import { getLastCourse } from '../../shared/api/sessionSync';
 import CourseCatalogView from './CourseCatalogView';
 import {
   formatEngineLabel,
@@ -63,7 +58,6 @@ export default function RoleDashboardView({
   courses = [],
   onSelectCourse,
   onLaunchLab,
-  onOpenCalibration,
   onOpen3DRange,
   loading = false,
   error = '',
@@ -72,9 +66,6 @@ export default function RoleDashboardView({
   const role = String(user?.role || 'attacker').toLowerCase() === 'defender' ? 'defender' : 'attacker';
   const palette = getRolePalette(role);
   const [levelFilter, setLevelFilter] = useState('all');
-  const [calibrationDismissed, setCalibrationDismissed] = useState(() =>
-    readCalibrationDismissed(user)
-  );
 
   const metrics = useMemo(() => {
     const safeCourses = Array.isArray(courses) ? courses : [];
@@ -148,13 +139,6 @@ export default function RoleDashboardView({
         : 0
     : 0;
 
-  const showNoviceBanner =
-    !loading &&
-    !calibrationDismissed &&
-    metrics.labsCleared === 0 &&
-    metrics.completedCourses === 0 &&
-    typeof onOpenCalibration === 'function';
-
   const aiSpotlightCourse = useMemo(() => {
     const safeCourses = Array.isArray(courses) ? courses : [];
     const liveAi = safeCourses.find(
@@ -163,11 +147,6 @@ export default function RoleDashboardView({
     if (liveAi) return liveAi;
     return safeCourses.find((c) => String(c?.target_engine || '').trim().toLowerCase() === 'ai') || null;
   }, [courses]);
-
-  function handleDismissCalibration() {
-    writeCalibrationDismissed(user, true);
-    setCalibrationDismissed(true);
-  }
 
   return (
     <div className="cf-paper-grain w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-6 space-y-8 bg-[#F3EFE6] text-[#111317]">
@@ -370,28 +349,6 @@ export default function RoleDashboardView({
             )}
           </div>
         </div>
-
-        {showNoviceBanner && (
-          <div className="bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[14px] text-[#1C1F26] text-pretty">
-              New here? Take a 2-minute baseline check or jump straight into Course 00.
-            </p>
-            <div className="flex items-center gap-2 shrink-0">
-              <Button variant="secondary" size="sm" onClick={() => onOpenCalibration?.()}>
-                <span>2-Min Baseline Check</span>
-                <ArrowRight className="w-3.5 h-3.5" weight="bold" />
-              </Button>
-              <button
-                type="button"
-                onClick={handleDismissCalibration}
-                aria-label="Dismiss baseline check banner"
-                className="p-1.5 rounded text-[#4B5260] hover:text-[#111317] hover:bg-[#EAE4D7] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]"
-              >
-                <X className="w-4 h-4" weight="bold" />
-              </button>
-            </div>
-          </div>
-        )}
 
         {aiSpotlightCourse && (
           <div className="relative bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card cf-ao-card-interactive cf-studio-wash rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-4 overflow-hidden">

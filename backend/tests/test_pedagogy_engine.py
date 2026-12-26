@@ -245,7 +245,7 @@ class PedagogyEngineTestCase(unittest.TestCase):
                 self.assertNotIn("impossible", body["sources_by_tier"])
                 self.assertEqual(body["unlocked_hint_tier"], 1)
 
-    def test_blind_sink_locate_and_mystery_mode(self):
+    def test_blind_sink_locate(self):
         att_client, att_login = self._login("att_ped", "public", client_ip="10.88.0.11")
         pub_headers = {
             **self._plane_headers("public", client_ip="10.88.0.11"),
@@ -257,14 +257,6 @@ class PedagogyEngineTestCase(unittest.TestCase):
         mock_sources = {"low": SAMPLE_PHP_LOW, "medium": SAMPLE_PHP_MED, "impossible": SAMPLE_PHP_IMP}
 
         with patch.object(main_mod, "fetch_all_dvwa_sources", return_value=mock_sources):
-            # Mystery mode redacts module_key & category
-            mys = att_client.get(f"/api/challenges/{ch.challenge_id}/source?mystery=true", headers=pub_headers)
-            self.assertEqual(mys.status_code, 200)
-            mys_json = mys.json()
-            self.assertIsNone(mys_json["module_key"])
-            self.assertEqual(mys_json["owasp_category"], "Classified · Mystery Assessment")
-            self.assertGreaterEqual(len(mys_json["cwe_options"]), 5)
-
             # Wrong sink line gives Socratic feedback without leaking target line
             wrong_line = att_client.post(
                 f"/api/challenges/{ch.challenge_id}/locate-sink",
@@ -285,25 +277,6 @@ class PedagogyEngineTestCase(unittest.TestCase):
             self.assertTrue(right_line.json()["correct"])
             self.assertTrue(right_line.json()["sink_located"])
             self.assertIn(5, right_line.json()["vulnerable_lines"])
-
-            # Wrong Mystery CWE classification does not spoil correct CWE
-            wrong_cwe = att_client.post(
-                f"/api/challenges/{ch.challenge_id}/classify-mystery",
-                json={"cwe_id": "CWE-79"},
-                headers=pub_headers,
-            )
-            self.assertEqual(wrong_cwe.status_code, 200)
-            self.assertFalse(wrong_cwe.json()["correct"])
-            self.assertIsNone(wrong_cwe.json()["cwe_id"])
-
-            right_cwe = att_client.post(
-                f"/api/challenges/{ch.challenge_id}/classify-mystery",
-                json={"cwe_id": "CWE-89"},
-                headers=pub_headers,
-            )
-            self.assertEqual(right_cwe.status_code, 200)
-            self.assertTrue(right_cwe.json()["correct"])
-            self.assertEqual(right_cwe.json()["cwe_id"], "CWE-89")
 
     def test_defender_mandatory_gates_and_medium_blacklist_failure(self):
         def_client, def_login = self._login("def_ped", "public", client_ip="10.88.0.12")
@@ -522,7 +495,7 @@ class PedagogyEngineTestCase(unittest.TestCase):
         csp_trav = dvwa_mod._run_csp(DummyCspClient(), "../../etc/passwd?callback=alert", "high")
         self.assertFalse(csp_trav.matched)
 
-        # P0-4: Cross-tenant Moderator A gets 403 on Moderator B challenge /classify-mystery
+        # P0-4: Cross-tenant Moderator A gets 403 on Moderator B challenge /locate-sink
         mod_a_client, mod_a_login = self._login("mod_ped_a", "ops", client_ip="10.88.0.16")
         mod_a_headers = {
             **self._plane_headers("ops", client_ip="10.88.0.16"),
@@ -530,21 +503,15 @@ class PedagogyEngineTestCase(unittest.TestCase):
             "Sec-Fetch-Site": "same-origin",
             "X-CyberForge-CSRF": mod_a_login["csrf_token"],
         }
-        mod_b_cls = mod_a_client.post(
-            f"/api/challenges/{self.mod_b_challenge.challenge_id}/classify-mystery",
-            json={"cwe_id": "CWE-89"},
+        mod_b_sink = mod_a_client.post(
+            f"/api/challenges/{self.mod_b_challenge.challenge_id}/locate-sink",
+            json={"line_number": 5},
             headers=mod_a_headers,
         )
-        self.assertEqual(mod_b_cls.status_code, 403)
+        self.assertEqual(mod_b_sink.status_code, 403)
 
-        # P1-6 & P1-7: Mystery mode redacts track/hints/symptom/quiz; normal /source hides trap_type
+        # P1-7: Normal /source hides trap_type
         with patch.object(main_mod, "fetch_all_dvwa_sources", return_value=mock_sources):
-            mys = att_client.get(f"/api/challenges/{ch_sqli.challenge_id}/source?mystery=true", headers=att_headers).json()
-            self.assertEqual(mys["track_id"], "track_mystery")
-            self.assertEqual(mys["incident_brief"].get("ai_copilot_note"), "")
-            self.assertNotIn("MariaDB", mys["incident_brief"].get("symptom", ""))
-            self.assertEqual(mys["patch_quiz"]["options"], [])
-
             def_client, def_login = self._login("def_ped", "public", client_ip="10.88.0.17")
             def_headers = {
                 **self._plane_headers("public", client_ip="10.88.0.17"),
@@ -573,10 +540,10 @@ class PedagogyEngineTestCase(unittest.TestCase):
                 self.assertEqual(trap_res.status_code, 201)
                 self.assertTrue(trap_res.json()["patch_is_copilot_trap"])
 
-        # P1-8: Rate limiting on /classify-mystery, /locate-sink, and /recall-check
+        # P1-8: Rate limiting on /locate-sink
         statuses = [
-            att_client.post(f"/api/challenges/{ch_sqli.challenge_id}/classify-mystery", json={"cwe_id": "CWE-79"}, headers=att_headers).status_code
-            for _ in range(13)
+            att_client.post(f"/api/challenges/{ch_sqli.challenge_id}/locate-sink", json={"line_number": 2}, headers=att_headers).status_code
+            for _ in range(26)
         ]
         self.assertIn(429, statuses)
 

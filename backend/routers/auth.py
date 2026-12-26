@@ -54,6 +54,7 @@ from ..tutor_engine import purge_user_pedagogy
 
 logger = logging.getLogger("cyberforge.api")
 router = APIRouter()
+POLICY_VERSION = "2026-12-demo-v2"
 
 
 def _enforce_health_rate_limit(request: Request) -> None:
@@ -183,6 +184,7 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         exp=float(tokens["access_exp"]),
         family_id=tokens["family_id"],
         plane=plane,
+        age=getattr(matched_user, "age", None),
     )
     ctx = build_bff_session_context(auth_user, plane)
     return BffLoginResponse(
@@ -193,6 +195,7 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
             username=matched_user.username,
             email=matched_user.email,
             role=matched_role,
+            age=auth_user.age,
             created_at=matched_user.created_at,
         ),
         csrf_token=tokens["csrf_token"],
@@ -222,11 +225,15 @@ def register(req: RegisterRequest, request: Request, response: Response, db: Ses
     ensure_unique_credentials(db, username=username, email=email)
 
     model, id_attr = ROLE_MODELS[req.role]
+    now = utc_now_naive()
     new_user = model(
         username=username,
         email=email,
         password=hash_password(req.password),
-        created_at=utc_now_naive(),
+        age=req.age,
+        accepted_terms_version=POLICY_VERSION,
+        accepted_terms_at=now,
+        created_at=now,
     )
     db.add(new_user)
     db.flush()
@@ -236,9 +243,9 @@ def register(req: RegisterRequest, request: Request, response: Response, db: Ses
             alert_type="GOVERNANCE_AUDIT",
             message=(
                 f"[TERMS_ACCEPTED] user_id={user_id} role={req.role} "
-                f"policy_version=2026-12-demo"
+                f"policy_version={POLICY_VERSION}"
             ),
-            timestamp=utc_now_naive(),
+            timestamp=now,
         )
     )
     db.commit()
@@ -263,6 +270,7 @@ def register(req: RegisterRequest, request: Request, response: Response, db: Ses
         exp=float(tokens["access_exp"]),
         family_id=tokens["family_id"],
         plane=plane,
+        age=new_user.age,
     )
     ctx = build_bff_session_context(auth_user, plane)
     return BffLoginResponse(
@@ -273,6 +281,7 @@ def register(req: RegisterRequest, request: Request, response: Response, db: Ses
             username=new_user.username,
             email=new_user.email,
             role=req.role,
+            age=new_user.age,
             created_at=new_user.created_at,
         ),
         csrf_token=tokens["csrf_token"],
@@ -322,6 +331,7 @@ def get_me(
             username=current_user.username,
             email=current_user.email,
             role=current_user.role,
+            age=current_user.age,
             created_at=current_user.created_at,
         ),
         csrf_token=csrf_token,
@@ -381,6 +391,7 @@ def refresh_session(
             username=auth_user.username,
             email=auth_user.email,
             role=auth_user.role,
+            age=auth_user.age,
             created_at=auth_user.created_at,
         ),
         csrf_token=tokens["csrf_token"],

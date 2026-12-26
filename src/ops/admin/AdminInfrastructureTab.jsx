@@ -19,10 +19,22 @@ const FROZEN_TABLES = [
 export default function AdminInfrastructureTab({
   dbHealth,
   rangesHealth,
+  ragStatus = null,
+  ragSyncing = false,
+  onSyncRagIndex,
   lastSyncedAt,
   refreshing,
   onForceProbe,
 }) {
+  const ragBadge = !ragStatus
+    ? { variant: 'neutral', label: 'CHECKING' }
+    : ragStatus.status === 'ok'
+      ? { variant: 'green', label: 'INDEX READY' }
+      : ragStatus.status === 'partial'
+        ? { variant: 'amber', label: 'PARTIAL INDEX' }
+        : ragStatus.status === 'bm25_only'
+          ? { variant: 'cobalt', label: 'BM25 ONLY' }
+          : { variant: 'red', label: String(ragStatus.status || 'DEGRADED').toUpperCase() };
   const dbOk = dbHealth?.status === 'ok' && dbHealth?.database === 'connected';
   const resolvedApi =
     API_BASE || (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : ':8443');
@@ -150,6 +162,52 @@ export default function AdminInfrastructureTab({
           );
         })}
       </div>
+
+      {/* RAG Tutor Knowledge Index Card */}
+      <section className="bg-[#FAF8F3] border border-[#111317]/15 rounded-lg p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4 text-[#047857]" weight="bold" />
+              <h2 className="text-base font-bold text-[#111317]">RAG Tutor Knowledge Index</h2>
+              <Badge variant={ragBadge.variant}>{ragBadge.label}</Badge>
+            </div>
+            <p className="text-[13px] text-[#4B5260]">
+              Hybrid BM25 + Gemini vector index powering the learner Socratic AI Tutor.
+            </p>
+          </div>
+          {typeof onSyncRagIndex === 'function' && (
+            <Button variant="secondary" size="sm" onClick={onSyncRagIndex} loading={ragSyncing}>
+              <ArrowsClockwise className="w-4 h-4" />
+              <span>Sync RAG Index</span>
+            </Button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="p-3 rounded-md bg-[#F3EFE6] border border-[#111317]/15">
+            <div className="text-xs font-mono uppercase text-[#4B5260]">Indexed Coverage</div>
+            <div className="font-mono text-sm font-bold text-[#111317] tabular-nums mt-0.5">
+              {ragStatus ? `${ragStatus.indexed_chunks} / ${ragStatus.total_chunks} chunks` : 'Pending...'}
+            </div>
+          </div>
+          <div className="p-3 rounded-md bg-[#F3EFE6] border border-[#111317]/15">
+            <div className="text-xs font-mono uppercase text-[#4B5260]">Embedding Model</div>
+            <div className="font-mono text-sm font-bold text-[#111317] mt-0.5 truncate">
+              {ragStatus ? `${ragStatus.embed_model} (${ragStatus.embed_dim}d)` : 'gemini-embedding-001'}
+            </div>
+          </div>
+          <div className="p-3 rounded-md bg-[#F3EFE6] border border-[#111317]/15">
+            <div className="text-xs font-mono uppercase text-[#4B5260]">Store Backend</div>
+            <div className="font-mono text-sm font-bold text-[#111317] mt-0.5">
+              {ragStatus ? ragStatus.backend : 'simple'}
+            </div>
+          </div>
+        </div>
+        {ragStatus?.last_error && (
+          <p className="text-xs font-mono text-[#92400E]">{ragStatus.last_error}</p>
+        )}
+      </section>
 
       {/* 8-Table Frozen Storage Ledger (spacious 2/4-col layout) */}
       <section className="bg-[#FAF8F3] border border-[#111317]/15 rounded-lg p-5 space-y-3">

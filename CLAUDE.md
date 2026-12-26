@@ -13,5 +13,5 @@ Refer to [AGENTS.md](AGENTS.md) for the active architecture snapshot, **Always-O
 
 ## Safety Rules
 - Never commit `.env`, secrets, or scratch artifacts.
-- Keep `backend/models.py` frozen at the 8 core tables unless explicitly approved.
+- Keep `backend/models.py` permanently re-frozen at the 8 core tables (v2 schema: `attacker`/`defender` include `age` `CHECK 13..120` + `accepted_terms_version`/`accepted_terms_at`; `attempts` includes `target_security_level`; FK/query indexes; `_utc_now_naive`) unless explicitly approved.
 - Never run `git add` / `git commit` / `git push` unless the user explicitly authorizes it for that session.

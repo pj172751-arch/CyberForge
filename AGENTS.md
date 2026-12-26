@@ -2,9 +2,9 @@
 
 ## 1. Architecture Snapshot
 - **Dual-Origin BFF (`gateway`):** Public Learner plane `:8080` (`dist/public` / Vite `:5173`) and Ops Governance plane `:8443` (`dist/ops` / Vite `:5174`), signed via `CYBERFORGE_PUBLIC_PLANE_SIG` / `CYBERFORGE_OPS_PLANE_SIG` and gated by `backend/policy.py` (RBAC + ABAC + ReBAC + plane).
-- **Control & Data Planes:** FastAPI (`:8000`, Strangler-Fig `main.py` + `middleware.py` + `routers/{auth,learner,ops}.py`) + PostgreSQL 16 (`app_db`, host `:5433` -> `:5432`, DB `cyberforge`, frozen 8 tables).
+- **Control & Data Planes:** FastAPI (`:8000`, Strangler-Fig `main.py` + `middleware.py` + `routers/{auth,learner,ops}.py`) + PostgreSQL 16 (`app_db`, host `:5433` -> `:5432`, DB `cyberforge`, permanently re-frozen 8 tables v2: `age` 13..120, `accepted_terms_*`, `target_security_level`, FK/query indexes).
 - **9 Docker Containers:** `app_db`, `dvwa_db`, `dvwa` (`vulnerables/web-dvwa` on `range_isolated`), `range_proxy` (`127.0.0.1:8081`), `modern_range` (Python REST/GraphQL on `modern_range_isolated`), `modern_range_proxy` (`127.0.0.1:8082`), `ai_range` (deterministic AI/RAG/MCP on `ai_range_isolated`), `ai_range_proxy` (`127.0.0.1:8083`), `gateway` (`:8080`/`:8443`).
-- **Extensible Curriculum & Targets:** `Paths -> Courses -> Modules` engine (`backend/curriculum/`) + `27` role-native courses (`A00..A13`, `D00..D12`) + `TargetAdapter` (`backend/targets/base.py`). **24 live verified range labs** (`14` Classic Web PHP on `:8081` + `5` Modern REST/GraphQL API on `:8082` + `5` AI/RAG/MCP/SOC on `:8083`), `4` Path 0 micro-labs, and 3-engine Blind Mystery Capstones — ready for `M2B` landing showcase and future courses.
+- **Extensible Curriculum & Targets:** `Paths -> Courses -> Modules` engine (`backend/curriculum/`) + `25` role-native courses (`A00..A12`, `D00..D11`) across `4` paths + `TargetAdapter` (`backend/targets/base.py`). **24 live verified range labs** (`14` Classic Web PHP on `:8081` + `5` Modern REST/GraphQL API on `:8082` + `5` AI/RAG/MCP/SOC on `:8083`), `4` Path 0 micro-labs, and the hardened **Hybrid RAG Socratic AI Tutor** (`gemini-embedding-001` `768`-dim default + BM25 RRF + `POST /api/mentor/ask` + Admin `GET /api/admin/rag/status` / `ADMIN_RAG_REINDEX`).
 
 ## 2. Mandatory Unified Spec-Driven Workflow (`GSD Core + Custom /swarm`, Always Self-Activating)
 Invoke every applicable stage & skill proactively **even when the user does not name them explicitly**:
@@ -31,7 +31,7 @@ Invoke every applicable stage & skill proactively **even when the user does not 
 1. **Route Auth & Policy Reflection:** `.\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v` (`test_route_auth_audit.py` + full suite).
 2. **Bundle & Storage Gate:** `npm run verify` (`ZERO_LEAKS_OK`, `<500KB` max chunk, Nginx `no-store` & storage token guard).
 3. **Edge Ops-Block Regex Parity:** `gateway.conf.template` vs `vite.config.js` verified by Gates 1 & 2.
-4. **8-Table Schema Freeze:** `git diff --name-only backend/models.py` is empty.
+4. **8-Table Schema Freeze (v2):** `test_frozen_8_table_schema_contract` locks exact table & column sets across all 8 tables (`admin`, `moderator`, `attacker`, `defender`, `challenges`, `attempts`, `defenses`, `alerts`); `git diff --name-only backend/models.py` stays empty after the approved M2B v3 re-freeze.
 5. **Static Import Plane Firewall:** `.oxlintrc.json` + `checkStaticPlaneImports()` block `src/ops/**` in public/shared code.
 6. **Compile, Hygiene & Security Review:** `py_compile` + `oxlint` (`0` warnings / `0` errors) + `detect.mjs` (`[]`) + `motion_check.mjs` (`node --experimental-websocket ... --audit`, `0` hard motion errors `✗`) + CodeRabbit security review (MCP Deep Scan / CLI when installed).
 7. **Live Container Isolation & E2E:** Dual-origin `:8080` / `:8443` Playwright E2E + `internal: true` zero-egress range check.

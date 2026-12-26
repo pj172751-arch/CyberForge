@@ -201,7 +201,12 @@ export default function LearnerSidebarShell({
 
   useEffect(() => () => window.clearTimeout(signOutTimerRef.current), []);
 
-  function handleSignOutClick() {
+  function handleImmediateSignOut() {
+    closeAccountMenu();
+    onSignOut?.();
+  }
+
+  function handleMobileSignOutClick() {
     if (!confirmSignOut) {
       setConfirmSignOut(true);
       window.clearTimeout(signOutTimerRef.current);
@@ -243,22 +248,44 @@ export default function LearnerSidebarShell({
   }, [keyboardShortcuts, paletteOpen, handleRailToggle, navItems, onTabChange]);
 
   const resolvedGroups = useMemo(() => {
-    if (Array.isArray(commandGroups) && commandGroups.length > 0) return commandGroups;
-    if (!navItems.length) return [];
+    const baseGroups =
+      Array.isArray(commandGroups) && commandGroups.length > 0
+        ? commandGroups
+        : navItems.length > 0
+          ? [
+              {
+                heading: 'Console Views',
+                items: navItems.map((item, idx) => ({
+                  id: `nav-${item.id}`,
+                  label: item.label,
+                  hint: `Switch to ${item.label}`,
+                  shortcut: idx < 9 ? String(idx + 1) : undefined,
+                  icon: item.icon,
+                  onSelect: () => onTabChange?.(item.id),
+                })),
+              },
+            ]
+          : [];
+    if (!onSignOut) return baseGroups;
     return [
+      ...baseGroups,
       {
-        heading: 'Console Views',
-        items: navItems.map((item, idx) => ({
-          id: `nav-${item.id}`,
-          label: item.label,
-          hint: `Switch to ${item.label}`,
-          shortcut: idx < 9 ? String(idx + 1) : undefined,
-          icon: item.icon,
-          onSelect: () => onTabChange?.(item.id),
-        })),
+        heading: 'Session',
+        items: [
+          {
+            id: 'session-sign-out',
+            label: 'Sign Out',
+            hint: 'End session and clear cookies',
+            icon: SignOut,
+            onSelect: () => {
+              setPaletteOpen(false);
+              onSignOut();
+            },
+          },
+        ],
       },
     ];
-  }, [commandGroups, navItems, onTabChange]);
+  }, [commandGroups, navItems, onTabChange, onSignOut]);
 
   const mobileNavItems = useMemo(() => {
     const hasProfile = navItems.some((item) => item.id === 'profile');
@@ -292,7 +319,7 @@ export default function LearnerSidebarShell({
 
   const secondaryItems = [
     ...(typeof onOpenHome === 'function'
-      ? [{ id: '__home_3d__', label: '3D Range', icon: Cube, onClick: onOpenHome, title: 'Open 3D Mission Hub' }]
+      ? [{ id: '__home_3d__', label: '3D Map', icon: Cube, onClick: onOpenHome, title: 'Open optional 3D Range Map' }]
       : []),
     ...extraLinks,
   ];
@@ -316,13 +343,25 @@ export default function LearnerSidebarShell({
               : 'px-2.5 pt-3 pb-2 flex items-center justify-between gap-1.5 min-w-0',
           ].join(' ')}
         >
-          <BrandMark
-            size={20}
-            surface="light"
-            showWordmark={!effectiveCollapsed}
-            roleBadge={!effectiveCollapsed ? theme.roleBadge : ''}
-            className="!gap-1.5 min-w-0"
-          />
+          <button
+            type="button"
+            onClick={() => onTabChange?.('learn')}
+            aria-label="CyberForge Dashboard"
+            title="Back to Dashboard"
+            className={[
+              'inline-flex items-center rounded-md min-w-0 text-left transition-opacity hover:opacity-80',
+              'focus-visible:outline-none focus-visible:ring-2',
+              theme.focusRingClass,
+            ].join(' ')}
+          >
+            <BrandMark
+              size={20}
+              surface="light"
+              showWordmark={!effectiveCollapsed}
+              roleBadge={!effectiveCollapsed ? theme.roleBadge : ''}
+              className="!gap-1.5 min-w-0"
+            />
+          </button>
           <button
             type="button"
             onClick={handleRailToggle}
@@ -556,16 +595,11 @@ export default function LearnerSidebarShell({
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={handleSignOutClick}
-                  className={[
-                    'w-full px-2.5 py-2 rounded-md text-left text-[13px] font-semibold flex items-center gap-2 transition-colors',
-                    confirmSignOut
-                      ? 'bg-[#D92D20] text-[#FAF8F3] hover:bg-[#B42318]'
-                      : 'text-[#B42318] hover:bg-[#D92D20]/10',
-                  ].join(' ')}
+                  onClick={handleImmediateSignOut}
+                  className="w-full px-2.5 py-2 rounded-md text-left text-[13px] font-semibold flex items-center gap-2 transition-colors text-[#B42318] hover:bg-[#D92D20]/10"
                 >
                   <SignOut className="w-4 h-4 shrink-0" weight="regular" />
-                  <span>{confirmSignOut ? 'Confirm?' : 'Sign Out'}</span>
+                  <span>Sign Out</span>
                 </button>
               )}
             </OriginAwareMenu>
@@ -575,8 +609,20 @@ export default function LearnerSidebarShell({
 
       {/* Mobile Compact Header (<lg) */}
       <header className="lg:hidden sticky top-0 h-[56px] shrink-0 bg-[#FAF8F3] border-b border-[#111317]/15 z-30 px-3 flex items-center justify-between gap-2">
-        <BrandMark size={18} surface="light" showWordmark roleBadge="" className="!gap-1.5 min-w-0 sm:hidden" />
-        <BrandMark size={18} surface="light" showWordmark roleBadge={theme.roleBadge} className="!gap-1.5 min-w-0 hidden sm:inline-flex" />
+        <button
+          type="button"
+          onClick={() => onTabChange?.('learn')}
+          aria-label="CyberForge Dashboard"
+          title="Back to Dashboard"
+          className={[
+            'inline-flex items-center rounded-md min-w-0 text-left transition-opacity hover:opacity-80',
+            'focus-visible:outline-none focus-visible:ring-2',
+            theme.focusRingClass,
+          ].join(' ')}
+        >
+          <BrandMark size={18} surface="light" showWordmark roleBadge="" className="!gap-1.5 min-w-0 sm:hidden" />
+          <BrandMark size={18} surface="light" showWordmark roleBadge={theme.roleBadge} className="!gap-1.5 min-w-0 hidden sm:inline-flex" />
+        </button>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -597,7 +643,7 @@ export default function LearnerSidebarShell({
           {onSignOut && (
             <button
               type="button"
-              onClick={handleSignOutClick}
+              onClick={handleMobileSignOutClick}
               aria-label={confirmSignOut ? 'Confirm sign out' : 'Sign out'}
               className={[
                 'h-9 px-2.5 rounded-md border flex items-center gap-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2',

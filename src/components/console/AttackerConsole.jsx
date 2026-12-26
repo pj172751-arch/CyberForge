@@ -5,6 +5,7 @@ import {
   ArrowsClockwise,
   ArrowSquareOut,
   BookOpen,
+  BookOpenText,
   CheckCircle,
   ClockCounterClockwise,
   Code,
@@ -88,10 +89,16 @@ const SocraticMentorDrawer = lazy(() => import('../../public/learning/SocraticMe
 import StudioDarkroomPane from '../../public/learning/StudioDarkroomPane';
 import {
   buildRequestAnatomy,
+  computePostSolveNext,
   findNextTrackChallenge,
+  inferCourseIdForChallenge,
   normalizeProgressiveHints,
 } from '../../public/learning/learningUtils';
-import { useCourseDetail, useFocusSidebarOpen } from '../../public/learning/useCourseData';
+import {
+  useCourseCatalog,
+  useCourseDetail,
+  useFocusSidebarOpen,
+} from '../../public/learning/useCourseData';
 
 const DIFFICULTY_POINTS = { easy: 50, medium: 100, hard: 250 };
 const TARGET_STATUS_FILTERS = [
@@ -159,7 +166,7 @@ export default function AttackerConsole({
   );
   const activeTab = routeInfo.tab;
   const urlChallengeId = routeInfo.challengeId;
-  const activeCourseId = useMemo(() => getLabCourseQuery(location.search), [location.search]);
+  const urlCourseId = useMemo(() => getLabCourseQuery(location.search), [location.search]);
   const initialUrlChallengeIdRef = useRef(urlChallengeId);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -322,6 +329,17 @@ export default function AttackerConsole({
     }, 250);
     return () => window.clearTimeout(timer);
   }, [user, selectedChallengeId, payloadText, httpMethod, sourceState, rememberDrafts]);
+
+  const { courses: focusCatalog } = useCourseCatalog(activeTab === 'studio');
+  const activeCourseId = useMemo(
+    () =>
+      urlCourseId ||
+      inferCourseIdForChallenge(
+        focusCatalog,
+        challenges.find((ch) => ch.challenge_id === selectedChallengeId) || null
+      ),
+    [urlCourseId, focusCatalog, challenges, selectedChallengeId]
+  );
 
   const { course: focusCourseDetail, loading: focusCourseLoading } = useCourseDetail(
     activeTab === 'studio' ? activeCourseId : null
@@ -832,6 +850,50 @@ export default function AttackerConsole({
     setMentorOpen(true);
   }
 
+  function handleOpenPostSolveDebrief() {
+    setLeftSubTab('debrief');
+    setMentorAutoPrompt(
+      `Explain why the root-cause fix stops this vulnerability and how it transfers across PHP, FastAPI, and Express.`
+    );
+    setMentorAutoNonce((n) => n + 1);
+    setMentorOpen(true);
+  }
+
+  const postSolveCourseNext = useMemo(
+    () =>
+      computePostSolveNext({
+        courses: focusCatalog,
+        courseId: activeCourseId,
+        challengeId: selectedChallengeId,
+        isLabDone: (cid) => Boolean(attemptSummaryByChallenge.get(cid)?.solved),
+        fallbackLabel: 'Next Target',
+      }),
+    [focusCatalog, activeCourseId, selectedChallengeId, attemptSummaryByChallenge]
+  );
+
+  function handlePostSolveNext() {
+    if (postSolveCourseNext.kind === 'next_lab' && postSolveCourseNext.lab) {
+      const matched = challenges.find((c) => c.challenge_id === postSolveCourseNext.lab.challenge_id);
+      if (matched) {
+        selectChallenge(matched, { focusEditor: false, courseId: postSolveCourseNext.courseId });
+      } else {
+        navigate(
+          `/studio/${postSolveCourseNext.lab.challenge_id}${buildAttackerLabSearch('low', postSolveCourseNext.courseId)}`
+        );
+      }
+      return;
+    }
+    if (postSolveCourseNext.kind === 'mini_exam' && postSolveCourseNext.courseId) {
+      navigate(coursePath(postSolveCourseNext.courseId, 'exam'));
+      return;
+    }
+    if (postSolveCourseNext.kind === 'next_course' && postSolveCourseNext.courseId) {
+      navigate(coursePath(postSolveCourseNext.courseId));
+      return;
+    }
+    handleSelectNextUnsolved();
+  }
+
   async function handleProbePayload() {
     if (!selectedChallenge || !attackerId || probing || submitting) return;
     if (!payloadText.trim()) {
@@ -1017,7 +1079,7 @@ export default function AttackerConsole({
         ? [
             {
               id: 'action-overview',
-              label: 'Open 3D Range Hub',
+              label: 'Open 3D Map',
               hint: 'Launch visual 3D curriculum hub',
               icon: Cube,
               onSelect: onOpenOverview,
@@ -1491,32 +1553,63 @@ export default function AttackerConsole({
                             </Badge>
 
                             {displayedResult.status === 'success' && nextEscalationStage ? (
-                              <Button
-                                type="button"
-                                variant="attacker"
-                                size="sm"
-                                onClick={() => {
-                                  handleTierChange(nextEscalationStage);
-                                  setFocusEditorNonce((n) => n + 1);
-                                }}
-                              >
-                                <span>
-                                  Escalate to{' '}
-                                  {nextEscalationStage.charAt(0).toUpperCase() +
-                                    nextEscalationStage.slice(1)}
-                                </span>
-                                <ArrowRight className="w-4 h-4" weight="bold" />
-                              </Button>
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="attacker"
+                                  size="sm"
+                                  onClick={() => {
+                                    handleTierChange(nextEscalationStage);
+                                    setFocusEditorNonce((n) => n + 1);
+                                  }}
+                                >
+                                  <span>
+                                    Escalate to{' '}
+                                    {nextEscalationStage.charAt(0).toUpperCase() +
+                                      nextEscalationStage.slice(1)}
+                                  </span>
+                                  <ArrowRight className="w-4 h-4" weight="bold" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={handlePostSolveNext}
+                                >
+                                  <span>{postSolveCourseNext.label}</span>
+                                  <ArrowRight className="w-3.5 h-3.5" weight="bold" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={handleOpenPostSolveDebrief}
+                                >
+                                  <BookOpenText className="w-3.5 h-3.5" weight="bold" />
+                                  <span>Cross-Stack Fix &amp; AI Debrief</span>
+                                </Button>
+                              </>
                             ) : displayedResult.status === 'success' ? (
-                              <Button
-                                type="button"
-                                variant="attacker"
-                                size="sm"
-                                onClick={handleSelectNextUnsolved}
-                              >
-                                <span>Next Target</span>
-                                <ArrowRight className="w-4 h-4" weight="bold" />
-                              </Button>
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="attacker"
+                                  size="sm"
+                                  onClick={handlePostSolveNext}
+                                >
+                                  <span>{postSolveCourseNext.label}</span>
+                                  <ArrowRight className="w-4 h-4" weight="bold" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={handleOpenPostSolveDebrief}
+                                >
+                                  <BookOpenText className="w-3.5 h-3.5" weight="bold" />
+                                  <span>Cross-Stack Fix &amp; AI Debrief</span>
+                                </Button>
+                              </>
                             ) : (
                               <>
                                 <Button
@@ -2388,7 +2481,6 @@ export default function AttackerConsole({
               user={user}
               view={activeTab}
               courseId={routeInfo.courseId}
-              onOpen3DRange={onOpenOverview}
               codeFontSize={userPrefs?.codeFontSize}
               codeLineWrap={Boolean(userPrefs?.codeLineWrap)}
             />

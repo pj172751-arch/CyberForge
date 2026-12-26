@@ -38,11 +38,6 @@ import {
   StatTile,
 } from '../../components/ui/primitives';
 
-const LANDING_OPTIONS = [
-  { id: 'dashboard', label: 'Role Dashboard (/dashboard)' },
-  { id: 'home', label: '3D Range Hub (/home)' },
-];
-
 const FONT_SIZE_OPTIONS = [
   { id: '13', label: '13px' },
   { id: '14', label: '14px' },
@@ -462,25 +457,6 @@ function HubWorkspaceSettingsPanel({ user }) {
       <div className="divide-y divide-[#111317]/10">
         {/* Segmented Controls */}
         <div className="p-5 grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="space-y-2.5">
-            <div>
-              <div className="text-[15px] font-semibold text-[#111317]">
-                Default Post-Login Landing
-              </div>
-              <p className="text-[14px] text-[#4B5260] mt-0.5 text-pretty">
-                Choose whether signing in opens your Role Dashboard or the 3D Range Hub.
-              </p>
-            </div>
-            <TabPillGlide
-              items={LANDING_OPTIONS}
-              activeId={prefs.defaultLanding}
-              onChange={(nextId) => updatePreference({ defaultLanding: nextId })}
-              ariaLabel="Default Post-Login Landing"
-              size="sm"
-              tone={accentTone}
-            />
-          </div>
-
           <div className="space-y-2.5">
             <div>
               <div className="text-[15px] font-semibold text-[#111317]">

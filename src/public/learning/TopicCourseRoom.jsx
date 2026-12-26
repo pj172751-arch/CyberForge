@@ -543,6 +543,7 @@ function TopicCourseRoomInner({
   user,
   courseDetail,
   onBackToCourses,
+  onOpenDashboard,
   onLaunchLab,
   onSubmitExam,
   onOpenNextCourse,
@@ -947,9 +948,11 @@ function TopicCourseRoomInner({
                 onGoNextCourse={
                   nextCourseId && typeof onOpenNextCourse === 'function'
                     ? () => onOpenNextCourse(nextCourseId)
-                    : undefined
+                    : typeof onOpenDashboard === 'function'
+                      ? onOpenDashboard
+                      : undefined
                 }
-                nextCourseTitle={nextCourseTitle}
+                nextCourseTitle={nextCourseId ? nextCourseTitle : 'Back to Dashboard'}
                 role={role}
               />
             </Suspense>
@@ -978,6 +981,7 @@ export default function TopicCourseRoom({
   error = '',
   onRetry,
   onBackToCourses,
+  onOpenDashboard,
   onLaunchLab,
   onSubmitExam,
   onOpenNextCourse,
@@ -1059,6 +1063,7 @@ export default function TopicCourseRoom({
             user={user}
             courseDetail={courseDetail}
             onBackToCourses={onBackToCourses}
+            onOpenDashboard={onOpenDashboard}
             onLaunchLab={onLaunchLab}
             onSubmitExam={onSubmitExam}
             onOpenNextCourse={onOpenNextCourse}

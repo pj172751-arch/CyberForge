@@ -19,6 +19,8 @@ export function isPublicMarketingPath(pathname) {
 }
 
 const COURSE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+const ATTACKER_COURSE_RE = /^a\d+/i;
+const DEFENDER_COURSE_RE = /^d\d+/i;
 
 const SHARED_PUBLIC_TABS = {
   learn: '/dashboard',
@@ -181,6 +183,9 @@ export function classifyPublicPath(pathname, role) {
   if (role === 'attacker') {
     const res = attackerTabFromPath(path);
     if (res.valid) {
+      if (res.tab === 'course_room' && res.courseId && DEFENDER_COURSE_RE.test(res.courseId)) {
+        return { status: 'forbidden', tab: 'courses', challengeId: null, courseId: res.courseId };
+      }
       return { status: 'ok', tab: res.tab, challengeId: res.challengeId, courseId: res.courseId };
     }
     const defenderCheck = defenderTabFromPath(path);
@@ -193,6 +198,9 @@ export function classifyPublicPath(pathname, role) {
   if (role === 'defender') {
     const res = defenderTabFromPath(path);
     if (res.valid) {
+      if (res.tab === 'course_room' && res.courseId && ATTACKER_COURSE_RE.test(res.courseId)) {
+        return { status: 'forbidden', tab: 'courses', challengeId: null, courseId: res.courseId };
+      }
       return { status: 'ok', tab: res.tab, challengeId: res.challengeId, courseId: res.courseId };
     }
     const attackerCheck = attackerTabFromPath(path);
@@ -242,6 +250,29 @@ export function sanitizePublicNextPath(next, role) {
   return cleanSearch ? `${cleanPath}?${cleanSearch}` : cleanPath;
 }
 
+export function resolvePostAuthPublicNext(next, role) {
+  const direct = sanitizePublicNextPath(next, role);
+  if (direct) return { path: direct, bridged: false };
+
+  const anyValid = sanitizePublicNextPath(next);
+  if (!anyValid || !role) return { path: null, bridged: false };
+
+  const parsed = new URL(anyValid, 'https://cyberforge.local');
+  const bridge = resolveCrossRoleBridgePath(parsed.pathname, role);
+  if (bridge?.path) {
+    parsed.searchParams.delete('next');
+    const qs = parsed.searchParams.toString();
+    return { path: qs ? `${bridge.path}?${qs}` : bridge.path, bridged: true };
+  }
+
+  const courseId = getCourseIdFromPath(parsed.pathname);
+  if (courseId) {
+    return { path: '/courses', bridged: false };
+  }
+
+  return { path: null, bridged: false };
+}
+
 export function resolveCrossRoleBridgePath(pathname, role) {
   const path = normalizePath(pathname);
   if (role === 'defender') {
@@ -288,15 +319,32 @@ export function resolveCrossRoleBridgePath(pathname, role) {
 const DESTINATION_LABELS = {
   '/dashboard': 'Learning Dashboard',
   '/courses': 'Course Catalog',
-  '/home': '3D Mission Hub',
-  '/courses/a00_foundations': 'Course A00 · Foundations (Red)',
-  '/courses/a01_sqli': 'Course A01 · SQL Injection (Red)',
-  '/courses/a09_jwt_auth': 'Course A09 · JWT Auth Traps (Red)',
-  '/courses/a11_ai_chat_docs': 'Course A11 · AI & RAG Security (Red)',
-  '/courses/d00_threat_triage': 'Course D00 · Threat Triage (Blue)',
-  '/courses/d01_soc_injection': 'Course D01 · Injection Defense (Blue)',
-  '/courses/d08_jwt_pinning': 'Course D08 · JWT Pinning (Blue)',
-  '/courses/d10_ai_chat_docs': 'Course D10 · AI & RAG Defense (Blue)',
+  '/home': '3D Range Map',
+  '/courses/a00_foundations': 'Course A00 · Offensive Recon & Taint Foundations (Red)',
+  '/courses/a01_sqli': 'Course A01 · SQL Injection: Quoted, Numeric & Blind (Red)',
+  '/courses/a02_exec': 'Course A02 · OS Command Injection & Separator Bypasses (Red)',
+  '/courses/a03_auth_tokens': 'Course A03 · Auth Brute Force & Weak Session Entropy (Red)',
+  '/courses/a04_xss': 'Course A04 · XSS: Reflected, Stored & DOM Sinks (Red)',
+  '/courses/a05_csp_js': 'Course A05 · CSP Bypasses & Client-Side JS Trust (Red)',
+  '/courses/a06_csrf_captcha': 'Course A06 · CSRF Forgery & Multi-Step CAPTCHA Skips (Red)',
+  '/courses/a07_files_upload': 'Course A07 · File Inclusion (LFI) & Upload Bypass (Red)',
+  '/courses/a08_rest_bola_mass': 'Course A08 · Modern REST: BOLA/IDOR & Mass Assignment (Red)',
+  '/courses/a09_jwt_auth': 'Course A09 · JWT Verification Traps: Unsigned Tokens & kid (Red)',
+  '/courses/a10_graphql': 'Course A10 · GraphQL: Introspection, Edge IDOR & Batching (Red)',
+  '/courses/a11_ai_chat_docs': 'Course A11 · Breaking AI Chatbots & Document Search (Red)',
+  '/courses/a12_ai_agents_plugins': 'Course A12 · Exploiting AI Assistants, Plugins & Security Bots (Red)',
+  '/courses/d00_threat_triage': 'Course D00 · SOC Threat Triage & Trust Boundaries (Blue)',
+  '/courses/d01_soc_injection': 'Course D01 · SOC Injection Defense: SQL & Shell Sinks (Blue)',
+  '/courses/d02_session_entropy': 'Course D02 · Account Lockout & CSPRNG Session Hardening (Blue)',
+  '/courses/d03_xss_encoding': 'Course D03 · Contextual Output Encoding & DOM Safety (Blue)',
+  '/courses/d04_csp_integrity': 'Course D04 · CSP Nonce Hygiene & Server-Side Trust (Blue)',
+  '/courses/d05_csrf_workflow': 'Course D05 · Anti-CSRF Tokens & Server State Machines (Blue)',
+  '/courses/d06_upload_paths': 'Course D06 · Allowlisted Includes & Upload Re-Encoding (Blue)',
+  '/courses/d07_api_rebac_dto': 'Course D07 · Modern API: ReBAC Ownership & Strict DTOs (Blue)',
+  '/courses/d08_jwt_pinning': 'Course D08 · JWT Algorithm Pinning & Strict Key Lookup (Blue)',
+  '/courses/d09_graphql_ast': 'Course D09 · GraphQL AST Depth, Alias & Edge Hardening (Blue)',
+  '/courses/d10_ai_chat_docs': 'Course D10 · Locking Down AI Chatbots & Document Search (Blue)',
+  '/courses/d11_ai_agents_plugins': 'Course D11 · Securing AI Plugins, Permissions & Security Bots (Blue)',
 };
 
 export function describePublicNextPath(nextPath) {

@@ -5,6 +5,7 @@ import {
   ArrowsClockwise,
   ArrowSquareOut,
   BookOpen,
+  BookOpenText,
   CheckCircle,
   ClockCounterClockwise,
   Compass,
@@ -80,11 +81,17 @@ const AccountHubView = lazy(() =>
 const SocraticMentorDrawer = lazy(() => import('../../public/learning/SocraticMentorDrawer'));
 import StudioDarkroomPane from '../../public/learning/StudioDarkroomPane';
 import {
+  computePostSolveNext,
   findNextTrackChallenge,
   getRemediationGuidance,
+  inferCourseIdForChallenge,
   SECURITY_LEVELS,
 } from '../../public/learning/learningUtils';
-import { useCourseDetail, useFocusSidebarOpen } from '../../public/learning/useCourseData';
+import {
+  useCourseCatalog,
+  useCourseDetail,
+  useFocusSidebarOpen,
+} from '../../public/learning/useCourseData';
 
 const LEVEL_BADGE_VARIANT = { low: 'red', medium: 'amber', high: 'cobalt', impossible: 'green' };
 const HARDENING_STATUS_FILTERS = [
@@ -142,7 +149,7 @@ export default function DefenderConsole({
   );
   const activeTab = routeInfo.tab;
   const urlChallengeId = routeInfo.challengeId;
-  const activeCourseId = useMemo(() => getLabCourseQuery(location.search), [location.search]);
+  const urlCourseId = useMemo(() => getLabCourseQuery(location.search), [location.search]);
   const initialUrlChallengeIdRef = useRef(urlChallengeId);
   const initialUrlTierRef = useRef(readInitialDefenderTier(location.search));
 
@@ -191,6 +198,17 @@ export default function DefenderConsole({
   const [sourceFetchNonce, setSourceFetchNonce] = useState(0);
   const [locatingLine, setLocatingLine] = useState(false);
   const [locateFeedback, setLocateFeedback] = useState(null);
+
+  const { courses: focusCatalog } = useCourseCatalog(activeTab === 'remediate');
+  const activeCourseId = useMemo(
+    () =>
+      urlCourseId ||
+      inferCourseIdForChallenge(
+        focusCatalog,
+        challenges.find((ch) => ch.challenge_id === selectedChallengeId) || null
+      ),
+    [urlCourseId, focusCatalog, challenges, selectedChallengeId]
+  );
 
   const { course: focusCourseDetail, loading: focusCourseLoading } = useCourseDetail(
     activeTab === 'remediate' ? activeCourseId : null
@@ -701,6 +719,50 @@ export default function DefenderConsole({
     setMentorOpen(true);
   }
 
+  function handleOpenPostSolveDebrief() {
+    setLeftSubTab('incidents');
+    setMentorAutoPrompt(
+      `Explain why the root-cause fix stops this vulnerability and how it transfers across PHP, FastAPI, and Express.`
+    );
+    setMentorAutoNonce((n) => n + 1);
+    setMentorOpen(true);
+  }
+
+  const postSolveCourseNext = useMemo(
+    () =>
+      computePostSolveNext({
+        courses: focusCatalog,
+        courseId: activeCourseId,
+        challengeId: selectedChallengeId,
+        isLabDone: (cid) => Boolean(defenseSummaryByChallenge.get(cid)?.verified),
+        fallbackLabel: 'Next Target',
+      }),
+    [focusCatalog, activeCourseId, selectedChallengeId, defenseSummaryByChallenge]
+  );
+
+  function handlePostSolveNext() {
+    if (postSolveCourseNext.kind === 'next_lab' && postSolveCourseNext.lab) {
+      const matched = challenges.find((c) => c.challenge_id === postSolveCourseNext.lab.challenge_id);
+      if (matched) {
+        selectChallenge(matched, { courseId: postSolveCourseNext.courseId });
+      } else {
+        navigate(
+          `/remediate/${postSolveCourseNext.lab.challenge_id}${buildDefenderLabSearch('low', postSolveCourseNext.courseId)}`
+        );
+      }
+      return;
+    }
+    if (postSolveCourseNext.kind === 'mini_exam' && postSolveCourseNext.courseId) {
+      navigate(coursePath(postSolveCourseNext.courseId, 'exam'));
+      return;
+    }
+    if (postSolveCourseNext.kind === 'next_course' && postSolveCourseNext.courseId) {
+      navigate(coursePath(postSolveCourseNext.courseId));
+      return;
+    }
+    handleSelectNextPending();
+  }
+
   function handleTierChange(nextLvl) {
     setSelectedLevel(nextLvl);
     setSourceTier(nextLvl);
@@ -836,7 +898,7 @@ export default function DefenderConsole({
         ? [
             {
               id: 'action-overview',
-              label: 'Open 3D Range Hub',
+              label: 'Open 3D Map',
               hint: 'Launch visual 3D curriculum hub',
               icon: Cube,
               onSelect: onOpenOverview,
@@ -1294,15 +1356,26 @@ export default function DefenderConsole({
                                 </Badge>
                               )}
                             {displayedResult.verified ? (
-                              <Button
-                                type="button"
-                                variant="defender"
-                                size="sm"
-                                onClick={handleSelectNextPending}
-                              >
-                                <span>Next Target</span>
-                                <ArrowRight className="w-4 h-4" weight="bold" />
-                              </Button>
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="defender"
+                                  size="sm"
+                                  onClick={handlePostSolveNext}
+                                >
+                                  <span>{postSolveCourseNext.label}</span>
+                                  <ArrowRight className="w-4 h-4" weight="bold" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={handleOpenPostSolveDebrief}
+                                >
+                                  <BookOpenText className="w-3.5 h-3.5" weight="bold" />
+                                  <span>Cross-Stack Fix &amp; AI Debrief</span>
+                                </Button>
+                              </>
                             ) : (
                               <Button
                                 type="button"
@@ -2427,7 +2500,6 @@ export default function DefenderConsole({
               user={user}
               view={activeTab}
               courseId={routeInfo.courseId}
-              onOpen3DRange={onOpenOverview}
               codeFontSize={userPrefs?.codeFontSize}
               codeLineWrap={Boolean(userPrefs?.codeLineWrap)}
             />

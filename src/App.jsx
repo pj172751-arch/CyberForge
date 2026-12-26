@@ -27,6 +27,7 @@ import {
   describePublicNextPath,
   getPublicDocumentTitle,
   isPublicMarketingPath,
+  resolvePostAuthPublicNext,
   sanitizePublicNextPath,
 } from './utils/publicRoutes';
 
@@ -423,11 +424,8 @@ export default function App() {
       setPassword('');
 
       const nextParam = new URLSearchParams(location.search).get('next');
-      const safeNext = sanitizePublicNextPath(nextParam, user.role);
-      const defaultTarget =
-        getUserPrefs(user).defaultLanding === 'home'
-          ? '/home'
-          : defaultRouteForPublicRole(user.role);
+      const { path: safeNext } = resolvePostAuthPublicNext(nextParam, user.role);
+      const defaultTarget = defaultRouteForPublicRole(user.role);
       navigate(safeNext || defaultTarget, { replace: true });
     } finally {
       setIsSubmitting(false);
@@ -718,11 +716,9 @@ export default function App() {
       const safeNext = suppressNextRedirect ? null : sanitizePublicNextPath(requestedTarget);
       const loginRedirect = suppressNextRedirect
         ? '/login'
-        : location.pathname === '/'
-          ? '/signup'
-          : safeNext
-            ? `/login?next=${encodeURIComponent(safeNext)}`
-            : '/login';
+        : safeNext
+          ? `/login?next=${encodeURIComponent(safeNext)}`
+          : '/login';
       routedContent = (
         <Routes>
           {publicSiteRoutes(null, '/dashboard')}
@@ -733,15 +729,13 @@ export default function App() {
       );
     } else {
       const nextParam = new URLSearchParams(location.search).get('next');
-      const safeAuthNext = sanitizePublicNextPath(nextParam, currentUser.role);
-      const defaultAuthLanding =
-        getUserPrefs(currentUser).defaultLanding === 'home'
-          ? '/home'
-          : defaultRouteForPublicRole(currentUser.role);
+      const { path: safeAuthNext } = resolvePostAuthPublicNext(nextParam, currentUser.role);
+      const defaultAuthLanding = defaultRouteForPublicRole(currentUser.role);
       const RoleConsole = currentUser.role === 'defender' ? DefenderConsole : AttackerConsole;
       routedContent = (
         <Routes>
           {publicSiteRoutes(currentUser, defaultAuthLanding)}
+          <Route path="/tracks" element={<Navigate to="/courses" replace />} />
           <Route
             path="/login"
             element={<Navigate to={safeAuthNext || defaultAuthLanding} replace />}

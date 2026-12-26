@@ -16,7 +16,6 @@ export default function CourseHub({
   user,
   view,
   courseId,
-  onOpen3DRange,
   codeFontSize,
   codeLineWrap,
 }) {
@@ -55,6 +54,7 @@ export default function CourseHub({
 
   const handleBackToCourses = useCallback(() => navigate('/courses'), [navigate]);
   const handleOpenNextCourse = useCallback((id) => navigate(coursePath(id)), [navigate]);
+  const handleOpenDashboard = useCallback(() => navigate('/dashboard'), [navigate]);
   const handleSubmitExam = useCallback(
     (cid, answers) => submitRoleCourseExam(cid, answers),
     []
@@ -70,6 +70,7 @@ export default function CourseHub({
           error={detail.error}
           onRetry={detail.reload}
           onBackToCourses={handleBackToCourses}
+          onOpenDashboard={handleOpenDashboard}
           onLaunchLab={handleLaunchLab}
           onSubmitExam={handleSubmitExam}
           onOpenNextCourse={handleOpenNextCourse}
@@ -117,8 +118,7 @@ export default function CourseHub({
         error={catalog.error}
         onRetry={catalog.reload}
         onSelectCourse={handleSelectCourse}
-        onLaunchLab={handleLaunchLab}
-        onOpen3DRange={onOpen3DRange}
+        onOpenCourses={handleBackToCourses}
       />
     </div>
   );

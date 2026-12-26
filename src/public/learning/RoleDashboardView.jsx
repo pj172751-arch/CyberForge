@@ -1,10 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   ArrowCounterClockwise,
   ArrowRight,
   CheckCircle,
   Clock,
-  Compass,
   Cube,
   Trophy,
   WarningCircle,
@@ -12,7 +11,6 @@ import {
 import { AlertBanner, Button } from '../../components/ui/primitives';
 import { ArchivalArtBackdrop, SkeletonHandoff } from '../../components/ui/microSpells';
 import { getLastCourse } from '../../shared/api/sessionSync';
-import CourseCatalogView from './CourseCatalogView';
 import {
   formatEngineLabel,
   getCourseCode,
@@ -25,6 +23,13 @@ import {
   LEVEL_LABELS,
   normalizeCourseLevel,
 } from './learningUtils';
+
+const PATH_SUMMARIES = [
+  { key: 'foundation', label: 'Path 0 · Foundations', match: (c) => c.status === 'foundation' || /^[ad]00/i.test(String(c.course_id || '')) },
+  { key: 'dvwa', label: 'Path 1 · Classic Web', match: (c) => String(c.target_engine || '').toLowerCase() === 'dvwa' },
+  { key: 'modern', label: 'Path 2 · Modern API', match: (c) => String(c.target_engine || '').toLowerCase() === 'modern' },
+  { key: 'ai', label: 'Path 3 · AI & Agents', match: (c) => String(c.target_engine || '').toLowerCase() === 'ai' },
+];
 
 function pickActiveCourse(courses, user, totalLabsCleared, completedCourses) {
   const safeCourses = Array.isArray(courses) ? courses : [];
@@ -57,15 +62,13 @@ export default function RoleDashboardView({
   summary,
   courses = [],
   onSelectCourse,
-  onLaunchLab,
-  onOpen3DRange,
+  onOpenCourses,
   loading = false,
   error = '',
   onRetry,
 }) {
   const role = String(user?.role || 'attacker').toLowerCase() === 'defender' ? 'defender' : 'attacker';
   const palette = getRolePalette(role);
-  const [levelFilter, setLevelFilter] = useState('all');
 
   const metrics = useMemo(() => {
     const safeCourses = Array.isArray(courses) ? courses : [];
@@ -138,6 +141,34 @@ export default function RoleDashboardView({
         ? 100
         : 0
     : 0;
+
+  const isFreshLearner = metrics.labsCleared === 0 && metrics.completedCourses === 0;
+
+  const firstLiveCourse = useMemo(() => {
+    const safeCourses = Array.isArray(courses) ? courses : [];
+    return (
+      safeCourses.find(
+        (c) =>
+          !isUpcomingCourse(c) &&
+          String(c?.target_engine || '').toLowerCase() === 'dvwa' &&
+          getCourseLabCounts(c).totalLabs > 0
+      ) || null
+    );
+  }, [courses]);
+
+  const pathCounts = useMemo(() => {
+    const safeCourses = Array.isArray(courses) ? courses : [];
+    return PATH_SUMMARIES.map((p) => {
+      const matched = safeCourses.filter(p.match);
+      const done = matched.filter((c) => isCourseCompleted(c)).length;
+      return {
+        ...p,
+        count: matched.length,
+        done,
+        firstCourse: matched[0] || null,
+      };
+    });
+  }, [courses]);
 
   const aiSpotlightCourse = useMemo(() => {
     const safeCourses = Array.isArray(courses) ? courses : [];
@@ -238,21 +269,6 @@ export default function RoleDashboardView({
                       </span>
                       <ArrowRight className="w-4 h-4" weight="bold" />
                     </Button>
-
-                    {typeof onOpen3DRange === 'function' && (
-                      <button
-                        type="button"
-                        onClick={onOpen3DRange}
-                        className={[
-                          'inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold text-[#4B5260] hover:text-[#111317] hover:bg-[#EAE4D7]/70 transition-colors',
-                          'focus-visible:outline-none focus-visible:ring-2',
-                          palette.ringClass,
-                        ].join(' ')}
-                      >
-                        <Compass className="w-4 h-4 shrink-0" weight="regular" />
-                        <span>3D Range</span>
-                      </button>
-                    )}
                   </div>
                 </div>
 
@@ -350,7 +366,55 @@ export default function RoleDashboardView({
           </div>
         </div>
 
-        {aiSpotlightCourse && (
+        {isFreshLearner && (
+          <div className="bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card rounded-lg p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-mono font-bold uppercase text-[#111317]">
+                First 10 Minutes · Quickstart Path
+              </div>
+              <span className="text-xs font-mono text-[#4B5260]">
+                Recommended sequence for new operators
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <button
+                type="button"
+                onClick={() => activeCourse && onSelectCourse?.(activeCourse)}
+                className="text-left p-3.5 rounded-md bg-[#F3EFE6] hover:bg-[#EAE4D7] border border-[#D8D2C5] transition-colors space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]"
+              >
+                <div className="text-xs font-mono font-bold text-[#111317]">1. Foundations</div>
+                <div className="text-sm font-semibold text-[#111317]">
+                  Start {activeCourse ? getCourseCode(activeCourse) : palette.isDefender ? 'D00' : 'A00'}
+                </div>
+                <p className="text-xs text-[#4B5260]">Learn source-to-sink basics in 5 minutes.</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => firstLiveCourse && onSelectCourse?.(firstLiveCourse)}
+                className="text-left p-3.5 rounded-md bg-[#F3EFE6] hover:bg-[#EAE4D7] border border-[#D8D2C5] transition-colors space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]"
+              >
+                <div className="text-xs font-mono font-bold text-[#111317]">2. First Live Lab</div>
+                <div className="text-sm font-semibold text-[#111317]">
+                  {firstLiveCourse ? `${getCourseCode(firstLiveCourse)} · Classic Web` : 'Classic Web Range'}
+                </div>
+                <p className="text-xs text-[#4B5260]">Probe real PHP handlers on isolated :8081.</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => activeCourse && onSelectCourse?.(activeCourse, { initialUnit: 'exam' })}
+                className="text-left p-3.5 rounded-md bg-[#F3EFE6] hover:bg-[#EAE4D7] border border-[#D8D2C5] transition-colors space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]"
+              >
+                <div className="text-xs font-mono font-bold text-[#111317]">3. Topic Mini-Exam</div>
+                <div className="text-sm font-semibold text-[#111317]">Verify Mastery</div>
+                <p className="text-xs text-[#4B5260]">Pass the 3-question check to unlock momentum.</p>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!isFreshLearner && aiSpotlightCourse && (
           <div className="relative bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card cf-ao-card-interactive cf-studio-wash rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-4 overflow-hidden">
             <img
               src="/assets/art/ai-course-vellum-plate.jpg"
@@ -398,16 +462,43 @@ export default function RoleDashboardView({
         )}
       </section>
 
-      {/* Zone 3: Topic Course Grid */}
-      <CourseCatalogView
-        courses={courses}
-        levelFilter={levelFilter}
-        onLevelFilterChange={setLevelFilter}
-        onSelectCourse={onSelectCourse}
-        onLaunchLab={onLaunchLab}
-        loading={loading}
-        role={role}
-      />
+      {/* Zone 3: Compact Curriculum Directory Strip (Full Catalog lives at /courses) */}
+      <section aria-label="Curriculum directory" className="bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card rounded-lg p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-[#111317]">Curriculum Directory</h2>
+            <p className="text-sm text-[#4B5260]">
+              Browse every course by track and difficulty in the dedicated Course Catalog.
+            </p>
+          </div>
+          {typeof onOpenCourses === 'function' && (
+            <Button variant="secondary" size="sm" onClick={onOpenCourses}>
+              <span>Browse All {metrics.totalCourses} Courses</span>
+              <ArrowRight className="w-3.5 h-3.5" weight="bold" />
+            </Button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {pathCounts.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => (p.firstCourse ? onSelectCourse?.(p.firstCourse) : onOpenCourses?.())}
+              className={[
+                'text-left rounded-md bg-[#F3EFE6] hover:bg-[#EAE4D7] border border-[#D8D2C5] px-4 py-3 transition-colors space-y-1',
+                'focus-visible:outline-none focus-visible:ring-2',
+                palette.ringClass,
+              ].join(' ')}
+            >
+              <div className="text-xs font-mono font-bold text-[#111317] truncate">{p.label}</div>
+              <div className="text-xs font-mono tabular-nums text-[#4B5260]">
+                {p.done}/{p.count} courses complete
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
         </div>
       </SkeletonHandoff>
     </div>

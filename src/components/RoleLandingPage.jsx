@@ -432,7 +432,7 @@ export default function RoleLandingPage({
       } else if (typeof onNavigateToTasks === 'function') {
         onNavigateToTasks();
       } else {
-        navigate('/tracks');
+        navigate('/courses');
       }
     },
     [onSelectChallenge, onNavigateToTasks, navigate, isAttacker]
@@ -444,7 +444,7 @@ export default function RoleLandingPage({
     } else if (nextMissionChallenge && typeof onSelectChallenge === 'function') {
       onSelectChallenge(nextMissionChallenge);
     } else {
-      navigate('/tracks');
+      navigate('/courses');
     }
   }, [nextMissionChallenge, onSelectChallenge, onNavigateToTasks, navigate]);
 

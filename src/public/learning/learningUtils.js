@@ -259,3 +259,79 @@ export function findNextTrackChallenge({
   }
   return challenges.find((ch) => !isDone(ch.challenge_id)) || null;
 }
+
+/** Find the topic course owning a challenge when `?course=` is absent from a lab URL. */
+export function inferCourseIdForChallenge(courses, challenge) {
+  if (!Array.isArray(courses) || !challenge) return null;
+  const targetId = challenge.challenge_id !== undefined && challenge.challenge_id !== null
+    ? String(challenge.challenge_id)
+    : null;
+  const refSegs = new Set(
+    String(challenge.dvwa_page_ref || '').toLowerCase().split(/[/?]+/).filter(Boolean)
+  );
+  for (const c of courses) {
+    const labs = Array.isArray(c?.linked_labs) ? c.linked_labs : [];
+    if (targetId && labs.some((l) => String(l.challenge_id) === targetId)) {
+      return c.course_id || c.track_id || null;
+    }
+    if (labs.some((l) => l.module_key && refSegs.has(String(l.module_key).toLowerCase()))) {
+      return c.course_id || c.track_id || null;
+    }
+  }
+  return null;
+}
+
+/** Deterministic closed-loop post-solve descriptor: Next Lab in Course -> Mini-Exam -> Next Course -> Fallback. */
+export function computePostSolveNext({
+  courses,
+  courseId,
+  challengeId,
+  isLabDone,
+  fallbackLabel = 'Next Target',
+}) {
+  const safeCourses = Array.isArray(courses) ? courses : [];
+  const idx = courseId
+    ? safeCourses.findIndex((c) => (c.course_id || c.track_id) === courseId)
+    : -1;
+  const course = idx >= 0 ? safeCourses[idx] : null;
+  if (!course) {
+    return { kind: 'fallback', label: fallbackLabel, courseId: null, lab: null };
+  }
+  const code = getCourseCode(course);
+  const labs = Array.isArray(course.linked_labs) ? course.linked_labs : [];
+  const curId = challengeId !== undefined && challengeId !== null ? String(challengeId) : null;
+  const nextLab = labs.find((l) => {
+    const lid = String(l.challenge_id);
+    if (curId && lid === curId) return false;
+    return !l.completed && !l.solved && !l.verified && !(isLabDone && isLabDone(l.challenge_id));
+  });
+  if (nextLab) {
+    const shortTitle = nextLab.title || `Lab #${nextLab.challenge_id}`;
+    return {
+      kind: 'next_lab',
+      label: `Next in ${code}: ${shortTitle}`,
+      courseId,
+      lab: nextLab,
+    };
+  }
+  if (!isCourseExamPassed(course)) {
+    return {
+      kind: 'mini_exam',
+      label: `Take ${code} Mini-Exam`,
+      courseId,
+      lab: null,
+    };
+  }
+  const nextCourse = safeCourses
+    .slice(idx + 1)
+    .find((c) => !isUpcomingCourse(c));
+  if (nextCourse) {
+    return {
+      kind: 'next_course',
+      label: `Next Course: ${getCourseCode(nextCourse)}`,
+      courseId: nextCourse.course_id || nextCourse.track_id,
+      lab: null,
+    };
+  }
+  return { kind: 'fallback', label: fallbackLabel, courseId: null, lab: null };
+}

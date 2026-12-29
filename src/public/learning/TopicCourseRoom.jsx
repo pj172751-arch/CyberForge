@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import {
   ArrowCounterClockwise,
   ArrowLeft,
@@ -8,9 +9,9 @@ import {
   CaretDown,
   CaretUp,
   CheckCircle,
-  Clock,
   Code,
   Cube,
+  Flask,
   List,
   SealCheck,
   WarningCircle,
@@ -24,6 +25,8 @@ import {
   setLastCourse,
   writeCourseUnitProgress,
 } from '../../shared/api/sessionSync';
+import FoundationSandboxUnit from './FoundationSandboxUnit';
+import LessonConceptView from './LessonConceptView';
 const CourseMiniExam = lazy(() => import('./CourseMiniExam'));
 const SocraticMentorDrawer = lazy(() => import('./SocraticMentorDrawer'));
 import {
@@ -39,21 +42,6 @@ import {
   normalizeCourseLevel,
 } from './learningUtils';
 
-const STAGE_META = {
-  source: {
-    label: 'Source',
-    badgeClass: 'bg-[#EAE4D7] text-[#111317] border-[#111317]/20',
-  },
-  guard: {
-    label: 'Guard',
-    badgeClass: 'bg-[#B45309]/10 text-[#92400E] border-[#B45309]/30',
-  },
-  sink: {
-    label: 'Sink',
-    badgeClass: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/30',
-  },
-};
-
 function buildSyllabusUnits(courseDetail) {
   if (!courseDetail) return [];
   const units = [];
@@ -66,7 +54,28 @@ function buildSyllabusUnits(courseDetail) {
     (s) => s?.kind !== 'concept' && s?.kind !== 'code_walkthrough'
   );
 
-  for (const sec of [...concepts, ...walkthroughs, ...otherSections]) {
+  for (const sec of concepts) {
+    units.push({
+      id: sec.id,
+      kind: 'concept',
+      title: sec.title || 'Concept',
+      section: sec,
+    });
+  }
+
+  const foundationLabs = Array.isArray(courseDetail.foundation_labs)
+    ? courseDetail.foundation_labs
+    : [];
+  for (const flab of foundationLabs) {
+    units.push({
+      id: `sandbox:${flab.id}`,
+      kind: 'sandbox',
+      title: flab.title || flab.id,
+      lab: flab,
+    });
+  }
+
+  for (const sec of [...walkthroughs, ...otherSections]) {
     const kind = sec.kind === 'code_walkthrough' ? 'walkthrough' : 'concept';
     units.push({
       id: sec.id,
@@ -100,167 +109,21 @@ function buildSyllabusUnits(courseDetail) {
 }
 
 function getUnitIcon(kind) {
+  if (kind === 'sandbox') return Flask;
   if (kind === 'walkthrough') return Code;
   if (kind === 'lab') return Cube;
   if (kind === 'exam') return SealCheck;
   return BookOpen;
 }
 
-function CodeSnippetWell({ title, language, code, codeFontSize = 13, codeLineWrap = false }) {
-  if (!code) return null;
-  return (
-    <div className="cf-darkroom rounded-lg bg-[#0E1014] text-[#ECEFF4] border border-[#111317] overflow-hidden">
-      <div className="px-4 py-2.5 border-b border-white/[0.1] bg-[#14171D] flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-[#ECEFF4]">
-          <Code className="w-4 h-4 text-[#9CA3AF]" weight="bold" />
-          <span>{title || 'Reference Source'}</span>
-        </span>
-        {language && (
-          <span className="text-xs font-mono uppercase text-[#9CA3AF]">{language}</span>
-        )}
-      </div>
-      <pre
-        className={[
-          'p-4 font-mono leading-relaxed text-[#E5E9F0] m-0',
-          codeLineWrap ? 'whitespace-pre-wrap break-words overflow-x-hidden' : 'overflow-x-auto',
-        ].join(' ')}
-        style={{ fontSize: `${codeFontSize}px` }}
-      >
-        <code>{code}</code>
-      </pre>
-    </div>
-  );
-}
-
-function ConceptPane({
-  section,
-  palette,
-  onCompleteAndNext,
-  hasNext,
-  codeFontSize = 13,
-  codeLineWrap = false,
-}) {
-  const taintNodes = Array.isArray(section?.taint_nodes) ? section.taint_nodes : [];
-  const takeaways = Array.isArray(section?.takeaways) ? section.takeaways : [];
-
-  return (
-    <article className="bg-[#FAF8F3] border border-[#D8D2C5] rounded-lg p-6 space-y-6">
-      <header className="space-y-2 pb-4 border-b border-[#D8D2C5]">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-mono uppercase text-[#4B5260]">
-          <span className="inline-flex items-center gap-1.5 font-bold text-[#111317]">
-            <BookOpen className={['w-4 h-4', palette.accentText].join(' ')} weight="bold" />
-            <span>Concept Brief</span>
-          </span>
-          {section?.estimated_mins ? (
-            <span className="inline-flex items-center gap-1 tabular-nums">
-              <Clock className="w-3.5 h-3.5" weight="regular" />
-              {section.estimated_mins} mins
-            </span>
-          ) : null}
-        </div>
-        <h2 className="text-xl font-bold text-[#111317] text-balance">{section?.title}</h2>
-      </header>
-
-      {taintNodes.length > 0 && (
-        <div className="space-y-2.5" aria-label="Source to sink taint flow">
-          <div className="text-xs font-mono font-bold uppercase text-[#4B5260]">
-            90s Flow: Source -&gt; Guard -&gt; Sink
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {taintNodes.map((node, idx) => {
-              const stageKey = String(node?.stage || 'source').toLowerCase();
-              const meta = STAGE_META[stageKey] || STAGE_META.source;
-              const sinkBadgeClass =
-                stageKey === 'sink' && palette.isDefender
-                  ? 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/30'
-                  : meta.badgeClass;
-
-              return (
-                <div
-                  key={`${stageKey}-${idx}`}
-                  className="bg-[#F3EFE6] border border-[#D8D2C5] rounded-md p-3.5 space-y-2 flex flex-col justify-between"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={[
-                          'px-2 py-0.5 rounded border text-xs font-mono font-bold uppercase',
-                          sinkBadgeClass,
-                        ].join(' ')}
-                      >
-                        {meta.label}
-                      </span>
-                      {idx < taintNodes.length - 1 && (
-                        <ArrowRight
-                          className="w-3.5 h-3.5 text-[#4B5260] hidden md:block"
-                          weight="bold"
-                        />
-                      )}
-                    </div>
-                    <div className="text-[14px] font-bold text-[#111317]">{node.label}</div>
-                    <p className="text-[13px] text-[#4B5260] leading-relaxed text-pretty">
-                      {node.detail}
-                    </p>
-                  </div>
-                  {node.code_hint && (
-                    <code className="block px-2 py-1.5 rounded bg-[#0E1014] text-[#ECEFF4] font-mono text-xs overflow-x-auto whitespace-pre">
-                      {node.code_hint}
-                    </code>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {section?.summary && (
-        <p className="text-[15px] text-[#1C1F26] leading-relaxed text-pretty">{section.summary}</p>
-      )}
-
-      {takeaways.length > 0 && (
-        <div className="space-y-2 bg-[#F3EFE6]/80 border border-[#D8D2C5] rounded-md p-4">
-          <h3 className="text-xs font-mono font-bold uppercase text-[#4B5260]">Key Takeaways</h3>
-          <ul className="space-y-2">
-            {takeaways.map((point, idx) => (
-              <li
-                key={idx}
-                className="flex items-start gap-2.5 text-[14px] text-[#1C1F26] leading-relaxed"
-              >
-                <CheckCircle className="w-4 h-4 text-[#047857] shrink-0 mt-1" weight="bold" />
-                <span className="text-pretty">{point}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <CodeSnippetWell
-        title="Pattern Reference"
-        language={section?.language}
-        code={section?.code_snippet}
-        codeFontSize={codeFontSize}
-        codeLineWrap={codeLineWrap}
-      />
-
-      {hasNext && (
-        <div className="pt-4 border-t border-[#D8D2C5] flex justify-end">
-          <Button variant={palette.buttonVariant} size="md" onClick={onCompleteAndNext}>
-            <span>Mark Complete &amp; Next</span>
-            <ArrowRight className="w-4 h-4" weight="bold" />
-          </Button>
-        </div>
-      )}
-    </article>
-  );
-}
-
 function WalkthroughPane({
   section,
   palette,
+  courseTitle = '',
   isCompleted,
   onMarkComplete,
   onContinue,
+  onExplainSimpler,
   nextLabel,
   codeFontSize = 13,
   codeLineWrap = false,
@@ -420,14 +283,33 @@ function WalkthroughPane({
         </ul>
       )}
 
-      {onContinue && (
-        <div className="pt-4 border-t border-[#D8D2C5] flex justify-end">
+      <footer className="pt-4 border-t border-[#D8D2C5] flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() =>
+            onExplainSimpler?.(
+              `I am working through the code walkthrough "${section?.title || 'this lesson'}" in ${
+                courseTitle || 'my course'
+              }. Explain in plain English what to look for line by line without giving away the answer directly.`
+            )
+          }
+          className={[
+            'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#111317]/20 bg-[#F3EFE6] hover:bg-[#EAE4D7] text-xs font-semibold text-[#111317] transition-colors cursor-pointer',
+            'focus-visible:outline-none focus-visible:ring-2',
+            palette.ringClass,
+          ].join(' ')}
+        >
+          <BookOpenText className="w-4 h-4 shrink-0" weight="bold" />
+          <span>Confused? Explain this simpler (AI Tutor)</span>
+        </button>
+
+        {onContinue && (
           <Button variant={palette.buttonVariant} size="md" onClick={onContinue}>
             <span>{nextLabel}</span>
             <ArrowRight className="w-4 h-4" weight="bold" />
           </Button>
-        </div>
-      )}
+        )}
+      </footer>
     </article>
   );
 }
@@ -558,13 +440,15 @@ function TopicCourseRoomInner({
       : 'attacker';
   const palette = getRolePalette(role);
   const units = useMemo(() => buildSyllabusUnits(courseDetail), [courseDetail]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlUnitId = searchParams.get('unit');
 
   const [completedUnitIds, setCompletedUnitIds] = useState(() => {
     const saved = readCourseUnitProgress(user, courseId);
     return saved.completedUnits;
   });
 
-  const [activeUnitId, setActiveUnitId] = useState(() => {
+  const [initialFallbackUnitId] = useState(() => {
     if (initialUnitId && units.some((u) => u.id === initialUnitId)) {
       return initialUnitId;
     }
@@ -574,8 +458,19 @@ function TopicCourseRoomInner({
     return (firstIncomplete || units[0])?.id || null;
   });
 
+  const activeUnitId =
+    urlUnitId && units.some((u) => u.id === urlUnitId) ? urlUnitId : initialFallbackUnitId;
+
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const [mentorOpen, setMentorOpen] = useState(false);
+  const [mentorAutoPrompt, setMentorAutoPrompt] = useState(null);
+  const [mentorAutoNonce, setMentorAutoNonce] = useState(0);
+
+  function handleExplainSimpler(prompt) {
+    setMentorAutoPrompt(prompt);
+    setMentorAutoNonce((n) => n + 1);
+    setMentorOpen(true);
+  }
 
   const completedSet = useMemo(() => {
     const set = new Set(completedUnitIds);
@@ -606,8 +501,13 @@ function TopicCourseRoomInner({
   }
 
   function selectUnit(unitId) {
-    setActiveUnitId(unitId);
+    if (!units.some((u) => u.id === unitId)) return;
     setMobileRailOpen(false);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('unit', unitId);
+      return next;
+    });
     if (!isUpcomingCourse(courseDetail)) {
       setLastCourse(user, courseId);
     }
@@ -664,9 +564,9 @@ function TopicCourseRoomInner({
             <span className={['px-2 py-0.5 rounded border text-xs font-mono font-bold', palette.accentPill].join(' ')}>
               {getCourseCode(courseDetail)}
             </span>
-            <span className="text-base font-bold text-[#111317] text-balance truncate">
+            <h1 className="text-base font-bold text-[#111317] text-balance truncate">
               {courseDetail.title}
-            </span>
+            </h1>
             {industryTag && (
               <span className="px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-xs font-mono text-[#1C1F26]">
                 {industryTag}
@@ -679,49 +579,49 @@ function TopicCourseRoomInner({
         </div>
 
         {units.length > 0 && (
-          <div
-            role="tablist"
-            aria-label="Course unit progress"
-            className="relative z-10 grid gap-1.5 pt-1"
-            style={{ gridTemplateColumns: `repeat(${units.length}, minmax(0, 1fr))` }}
-          >
-            {units.map((unit, idx) => {
-              const isActive = activeUnit?.id === unit.id;
-              const isDone = completedSet.has(unit.id);
-              return (
-                <button
-                  key={unit.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => selectUnit(unit.id)}
-                  title={`${idx + 1}. ${unit.title}`}
-                  className={[
-                    'group min-w-0 flex flex-col gap-1 text-left focus-visible:outline-none focus-visible:ring-2 rounded-sm active:scale-[0.98]',
-                    palette.ringClass,
-                  ].join(' ')}
-                >
-                  <span
+          <div className="relative z-10 overflow-x-auto pb-1 -mx-1 px-1">
+            <nav
+              aria-label="Course unit progress"
+              className="flex gap-2 min-w-max lg:min-w-0 lg:grid lg:gap-1.5 pt-1"
+              style={{ gridTemplateColumns: `repeat(${units.length}, minmax(0, 1fr))` }}
+            >
+              {units.map((unit, idx) => {
+                const isActive = activeUnit?.id === unit.id;
+                const isDone = completedSet.has(unit.id);
+                return (
+                  <button
+                    key={unit.id}
+                    type="button"
+                    aria-current={isActive ? 'step' : undefined}
+                    onClick={() => selectUnit(unit.id)}
+                    title={`${idx + 1}. ${unit.title}`}
                     className={[
-                      'block h-2.5 w-full rounded-[2px] border',
-                      isActive
-                        ? 'bg-[#111317] border-[#111317]'
-                        : isDone
-                          ? 'bg-[#047857] border-[#047857]'
-                          : 'bg-[#EAE4D7] border-[#111317]/20 group-hover:border-[#111317]/45',
-                    ].join(' ')}
-                  />
-                  <span
-                    className={[
-                      'text-xs font-mono truncate leading-tight',
-                      isActive ? 'font-bold text-[#111317]' : 'text-[#4B5260] group-hover:text-[#111317]',
+                      'group w-[112px] lg:w-auto lg:min-w-0 shrink-0 flex flex-col gap-1 text-left focus-visible:outline-none focus-visible:ring-2 rounded-sm active:scale-[0.98]',
+                      palette.ringClass,
                     ].join(' ')}
                   >
-                    {String(idx + 1).padStart(2, '0')} {unit.title}
-                  </span>
-                </button>
-              );
-            })}
+                    <span
+                      className={[
+                        'block h-2.5 w-full rounded-[2px] border',
+                        isActive
+                          ? 'bg-[#111317] border-[#111317]'
+                          : isDone
+                            ? 'bg-[#047857] border-[#047857]'
+                            : 'bg-[#EAE4D7] border-[#111317]/20 group-hover:border-[#111317]/45',
+                      ].join(' ')}
+                    />
+                    <span
+                      className={[
+                        'text-xs font-mono truncate leading-tight',
+                        isActive ? 'font-bold text-[#111317]' : 'text-[#4B5260] group-hover:text-[#111317]',
+                      ].join(' ')}
+                    >
+                      {String(idx + 1).padStart(2, '0')} {unit.title}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
           </div>
         )}
       </header>
@@ -794,9 +694,9 @@ function TopicCourseRoomInner({
                   {LEVEL_LABELS[normalizeCourseLevel(courseDetail)]}
                 </span>
               </div>
-              <h1 className="text-base font-bold text-[#111317] leading-snug text-balance">
+              <h2 className="text-base font-bold text-[#111317] leading-snug text-balance">
                 {courseDetail.title}
-              </h1>
+              </h2>
             </div>
 
             <div className="space-y-1">
@@ -872,7 +772,7 @@ function TopicCourseRoomInner({
         </aside>
 
         {/* Right Calm Reading Pane */}
-        <main className="flex-1 min-w-0 w-full max-w-[68ch]">
+        <div className="flex-1 min-w-0 w-full max-w-[68ch]">
           {upcoming && (
             <div className="relative mb-4 rounded-lg border border-[#111317]/25 overflow-hidden bg-[#0E1014]">
               <ArchivalArtBackdrop
@@ -883,10 +783,10 @@ function TopicCourseRoomInner({
               />
               <div className="pointer-events-none absolute inset-0 p-4 flex flex-col justify-between bg-gradient-to-r from-[#0E1014]/85 via-[#0E1014]/55 to-transparent">
                 <span className="inline-flex self-start items-center px-2 py-0.5 rounded bg-[#0E1014]/90 border border-[#ECEFF4]/20 text-xs font-mono font-bold tracking-wider text-[#ECEFF4]">
-                  PLANNED ENGINE 3 · :8083
+                  COMING SOON · AI &amp; AGENT LAB
                 </span>
                 <p className="text-[13px] font-medium text-[#E5E9F0] max-w-[52ch] text-pretty">
-                  Preview syllabus &amp; architecture notes. Live targets unlock in Engine 3 (:8083).
+                  Preview the syllabus and core ideas. Interactive targets unlock soon.
                 </p>
               </div>
             </div>
@@ -904,22 +804,48 @@ function TopicCourseRoomInner({
               }
             />
           ) : activeUnit.kind === 'concept' ? (
-            <ConceptPane
+            <LessonConceptView
+              key={activeUnit.id}
               section={activeUnit.section}
               palette={palette}
+              courseTitle={courseDetail?.title || ''}
               onCompleteAndNext={handleConceptNext}
+              onExplainSimpler={handleExplainSimpler}
               hasNext={Boolean(nextUnit)}
               codeFontSize={codeFontSize}
               codeLineWrap={codeLineWrap}
+            />
+          ) : activeUnit.kind === 'sandbox' ? (
+            <FoundationSandboxUnit
+              key={activeUnit.id}
+              lab={activeUnit.lab}
+              palette={palette}
+              courseTitle={courseDetail?.title || ''}
+              isCompleted={completedSet.has(activeUnit.id)}
+              onMarkComplete={() => markUnitCompleted(activeUnit.id)}
+              onContinue={nextUnit ? () => selectUnit(nextUnit.id) : null}
+              onExplainSimpler={handleExplainSimpler}
+              nextLabel={
+                nextUnit?.kind === 'sandbox'
+                  ? 'Next Sandbox'
+                  : nextUnit?.kind === 'walkthrough'
+                    ? 'Continue to Code Walkthrough'
+                    : nextUnit?.kind === 'exam'
+                      ? 'Continue to Mini-Exam'
+                      : 'Continue'
+              }
+              codeFontSize={codeFontSize}
             />
           ) : activeUnit.kind === 'walkthrough' ? (
             <WalkthroughPane
               key={activeUnit.id}
               section={activeUnit.section}
               palette={palette}
+              courseTitle={courseDetail?.title || ''}
               isCompleted={completedSet.has(activeUnit.id)}
               onMarkComplete={() => markUnitCompleted(activeUnit.id)}
               onContinue={nextUnit ? handleWalkthroughContinue : null}
+              onExplainSimpler={handleExplainSimpler}
               nextLabel={
                 nextUnit?.kind === 'lab'
                   ? 'Continue to Live Lab'
@@ -957,16 +883,22 @@ function TopicCourseRoomInner({
               />
             </Suspense>
           )}
-        </main>
+        </div>
       </div>
       {mentorOpen && (
         <Suspense fallback={null}>
           <SocraticMentorDrawer
             open={mentorOpen}
-            onClose={() => setMentorOpen(false)}
+            onClose={() => {
+              setMentorOpen(false);
+              setMentorAutoPrompt(null);
+              setMentorAutoNonce(0);
+            }}
             role={role}
             courseId={courseId}
             courseTitle={courseDetail?.title || ''}
+            autoPrompt={mentorAutoPrompt}
+            autoPromptNonce={mentorAutoNonce}
           />
         </Suspense>
       )}
@@ -1051,7 +983,7 @@ export default function TopicCourseRoom({
   }
 
   const courseKey = courseDetail
-    ? `${courseDetail.course_id || courseDetail.track_id}:${initialUnitId || 'default'}`
+    ? String(courseDetail.course_id || courseDetail.track_id)
     : 'loading';
 
   return (

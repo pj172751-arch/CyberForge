@@ -379,17 +379,34 @@ def _chunk_foundations_and_courses() -> List[RagChunk]:
     for course in catalog.courses:
         for sec in course.lesson_sections:
             takeaways = "\n".join(f"- {t}" for t in sec.takeaways)
+            plain_parts: List[str] = []
+            if sec.plain_english_analogy:
+                plain_parts.append(f"Plain-English analogy: {sec.plain_english_analogy}")
+            if sec.story_compare:
+                norm_txt = " -> ".join(sec.story_compare.normal_steps)
+                con_txt = " -> ".join(sec.story_compare.contrast_steps)
+                plain_parts.append(f"{sec.story_compare.normal_title}: {norm_txt}")
+                plain_parts.append(f"{sec.story_compare.contrast_title}: {con_txt}")
+            if sec.key_terms:
+                terms_txt = "; ".join(f"{kt.term}: {kt.plain_english}" for kt in sec.key_terms)
+                plain_parts.append(f"Key terms: {terms_txt}")
+            if sec.real_world_example:
+                plain_parts.append(f"Real-world impact: {sec.real_world_example}")
+            if sec.code_translation:
+                plain_parts.append("Code in plain English: " + " | ".join(sec.code_translation))
+            plain_block = "\n".join(plain_parts)
             if sec.kind == "concept":
                 taint = "\n".join(
                     f"- {n.stage.upper()}: {n.label} · {n.detail}" for n in sec.taint_nodes
                 )
-                body = f"{course.code} {course.title} · {sec.title}\n{sec.summary}\n{taint}\n{takeaways}".strip()
+                body = (
+                    f"{course.code} {course.title} · {sec.title}\n{sec.summary}\n{taint}\n{takeaways}"
+                ).strip()
                 stype = "course_concept"
             else:
                 body = (
                     f"{course.code} {course.title} · {sec.title} ({sec.language})\n"
-                    f"{sec.summary}\nKey line: L{sec.highlight_line} · {sec.highlight_reason}\n"
-                    f"{takeaways}"
+                    f"{sec.summary}\nKey line: L{sec.highlight_line} · {sec.highlight_reason}\n{takeaways}"
                 ).strip()
                 stype = "course_walkthrough"
             primary_mod = course.modules[0] if len(course.modules) == 1 else None
@@ -406,6 +423,20 @@ def _chunk_foundations_and_courses() -> List[RagChunk]:
                     text=body,
                 )
             )
+            if plain_block:
+                chunks.append(
+                    _make_chunk(
+                        chunk_id=f"course:{course.course_id}:{sec.id}:plain",
+                        source_type=stype,
+                        citation_label=f"courses/{course.code} · {sec.title} (Plain English)",
+                        title=f"{course.code} · {sec.title} (Plain English)",
+                        module_key=primary_mod,
+                        course_id=course.course_id,
+                        role_scope=course.role_scope,
+                        access_gate="public",
+                        text=f"{course.code} {course.title} · {sec.title}\n{plain_block}",
+                    )
+                )
     return chunks
 
 

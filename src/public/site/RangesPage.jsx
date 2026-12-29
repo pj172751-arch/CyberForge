@@ -51,7 +51,7 @@ export default function RangesPage({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-3">
                       <span className="cf-mono text-[12px] font-semibold bg-[#B7F2E0] text-[#002E25] px-2 py-0.5">
-                        ENGINE {eng.index}
+                        LAB SUITE {eng.index}
                       </span>
                       <span className="cf-mono text-[12px] text-[#B7F2E0]">{eng.labs}</span>
                     </div>
@@ -64,7 +64,7 @@ export default function RangesPage({
                   </div>
                   <div className="inline-flex items-center gap-2.5 cf-mono text-[12px] text-[#B7F2E0] border-t border-[#B7F2E0]/20 pt-4">
                     <Lock className="w-4 h-4 shrink-0" weight="bold" />
-                    <span>Bridge: {eng.network} (internal: true)</span>
+                    <span>Network: {eng.network} · Zero Egress</span>
                   </div>
                 </div>
 
@@ -172,7 +172,7 @@ export default function RangesPage({
             </div>
             <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
               {[
-                { label: 'Network Containment', value: 'internal: true', detail: '3 disjoint Docker bridges' },
+                { label: 'Network Containment', value: 'Zero Egress', detail: '3 isolated practice networks' },
                 { label: 'AI Determinism', value: '< 15 ms replay', detail: '0 external LLM API keys' },
                 { label: 'Cohort Auditing', value: 'PostgreSQL 16', detail: 'Tracks Weak-Fix Trap rates' },
               ].map((spec) => (

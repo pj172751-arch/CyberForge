@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router';
 import {
   ArrowRight,
   ArrowsClockwise,
-  ArrowSquareOut,
   BookOpen,
   BookOpenText,
   CheckCircle,
@@ -39,7 +38,6 @@ import {
   submitAttempt,
 } from '../../public/api/learnerApi';
 import {
-  formatDvwaUrl,
   formatTargetMeta,
   formatUtcTimestamp,
   getDifficultyVariant,
@@ -721,7 +719,7 @@ export default function AttackerConsole({
 
   useEffect(() => {
     if (isInvalidChallengeRoute) {
-      document.title = 'Target Not Found — CyberForge';
+      document.title = 'Target Not Found | CyberForge';
       return;
     }
     const visibleTitle = selectedChallenge?.title || '';
@@ -1017,7 +1015,7 @@ export default function AttackerConsole({
       setSubmitError(err.message || 'Payload evaluation failed.');
       pushToast(
         isBusy ? 'info' : 'error',
-        isBusy ? 'Range Busy — Retry Shortly' : 'Evaluation failed',
+        isBusy ? 'Lab Busy: Retry Shortly' : 'Evaluation failed',
         err.message || 'Could not submit payload.'
       );
     } finally {
@@ -1150,7 +1148,6 @@ export default function AttackerConsole({
     const activePoints = selectedChallenge
       ? getPointsForDifficulty(selectedChallenge.difficulty)
       : 0;
-    const activeUrl = selectedChallenge ? formatDvwaUrl(selectedChallenge.dvwa_page_ref) : '';
     const displayedResult =
       lastResult && selectedChallenge && lastResult.challenge_id === selectedChallenge.challenge_id
         ? lastResult
@@ -1309,24 +1306,9 @@ export default function AttackerConsole({
 
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
                     <CopyChip
-                      value={
-                        targetMeta.isModern || targetMeta.isAi
-                          ? selectedChallenge.dvwa_page_ref
-                          : activeUrl
-                      }
+                      value={selectedChallenge.dvwa_page_ref}
                       label={selectedChallenge.dvwa_page_ref}
                     />
-                    {targetMeta.showDvwaLinks && (
-                      <a
-                        href={activeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded bg-[#EAE4D7]/80 hover:bg-[#EAE4D7] border border-[#111317]/20 text-xs font-semibold text-[#111317] transition-colors"
-                      >
-                        <span>DVWA</span>
-                        <ArrowSquareOut className="w-3.5 h-3.5 text-[#D92D20]" weight="bold" />
-                      </a>
-                    )}
                   </div>
                 </div>
 
@@ -1544,11 +1526,11 @@ export default function AttackerConsole({
                               }
                             >
                               {displayedResult.verification_mode === 'dvwa_live'
-                                ? `Live DVWA · HTTP ${displayedResult.dvwa_http_status ?? 200}`
+                                ? `Web Lab · HTTP ${displayedResult.dvwa_http_status ?? 200}`
                                 : displayedResult.verification_mode === 'modern_live'
-                                  ? `Live Modern · HTTP ${displayedResult.dvwa_http_status ?? 200}`
+                                  ? `API Lab · HTTP ${displayedResult.dvwa_http_status ?? 200}`
                                   : displayedResult.verification_mode === 'ai_live'
-                                    ? `Live AI · HTTP ${displayedResult.dvwa_http_status ?? 200}`
+                                    ? `AI Lab · HTTP ${displayedResult.dvwa_http_status ?? 200}`
                                     : displayedResult.verification_mode}
                             </Badge>
 
@@ -1690,8 +1672,8 @@ export default function AttackerConsole({
                           Target Ready: {selectedChallenge.title}
                         </div>
                         <p className="text-[13.5px] text-[#4B5260] leading-relaxed">
-                          <strong className="text-[#111317]">Step 1: Locate Sink</strong> — Click the tainted {targetMeta.languageLabel} line in <span className="font-mono text-[#111317]">{targetMeta.tierFilename('low')}</span> on the right.{' '}
-                          <strong className="text-[#111317]">Step 2: Non-Scoring Probe (unlocks Tier 2 Hint)</strong> — Send a Probe above, then execute your exploit.
+                          <strong className="text-[#111317]">Step 1: Locate Sink:</strong> Click the tainted {targetMeta.languageLabel} line in <span className="font-mono text-[#111317]">{targetMeta.tierFilename('low')}</span> on the right.{' '}
+                          <strong className="text-[#111317]">Step 2: Non-Scoring Probe (unlocks Tier 2 Hint):</strong> Send a Probe above, then execute your exploit.
                         </p>
                       </div>
                     ) : null}
@@ -2330,7 +2312,7 @@ export default function AttackerConsole({
           }
           subtitle={
             inspectedTarget
-              ? formatDvwaUrl(inspectedTarget.dvwa_page_ref)
+              ? inspectedTarget.dvwa_page_ref
               : undefined
           }
           badge={

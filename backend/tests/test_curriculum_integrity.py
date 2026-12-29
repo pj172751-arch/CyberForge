@@ -1,5 +1,7 @@
 import datetime
 import json
+import pathlib
+import re
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -565,14 +567,53 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
 
         for course in catalog.courses:
             detail = get_role_course_detail(course.course_id, course.role_scope)
-            detail_blob = json.dumps(detail)
+            detail_blob = json.dumps(detail, ensure_ascii=False)
             for secret in forbidden_secrets:
                 self.assertNotIn(secret, detail_blob)
-            self.assertNotIn("correct_id", detail_blob)
+            # Graded sections and mini-exams must NEVER leak correct_id/explanation
+            sections_blob = json.dumps(detail.get("lesson_sections", []))
+            exam_blob = json.dumps(detail.get("mini_exam"))
+            self.assertNotIn("correct_id", sections_blob)
+            self.assertNotIn("correct_id", exam_blob)
             if detail["mini_exam"] is not None:
                 for q in detail["mini_exam"]["questions"]:
                     self.assertNotIn("correct_id", q)
                     self.assertNotIn("explanation", q)
+            # Only ungraded Path 0 practice sandboxes (L0.*) may hydrate into foundation_labs
+            for flab in detail.get("foundation_labs", []):
+                self.assertRegex(flab["id"], r"^L0\.[1-4]$")
+
+            # Wave 1 Beginner-First enrichment invariants across all 25 courses
+            concept_sections = [s for s in detail.get("lesson_sections", []) if s.get("kind") == "concept"]
+            self.assertGreaterEqual(len(concept_sections), 1, f"{course.course_id} missing concept section")
+            if course.course_id in ("a00_foundations", "d00_threat_triage"):
+                self.assertGreaterEqual(len(concept_sections), 2, f"{course.course_id} should have 2 Day-0 concepts")
+                self.assertEqual(len(detail.get("foundation_labs", [])), 4, f"{course.course_id} should hydrate 4 sandboxes")
+            for csec in concept_sections:
+                self.assertTrue((csec.get("plain_english_analogy") or "").strip(), f"{course.course_id}/{csec['id']} missing analogy")
+                sc = csec.get("story_compare")
+                self.assertIsInstance(sc, dict, f"{course.course_id}/{csec['id']} missing story_compare")
+                self.assertEqual(len(sc.get("normal_steps", [])), 3)
+                self.assertEqual(len(sc.get("contrast_steps", [])), 3)
+                self.assertGreaterEqual(len(csec.get("key_terms", [])), 3, f"{course.course_id}/{csec['id']} needs >=3 key_terms")
+                self.assertTrue((csec.get("real_world_example") or "").strip(), f"{course.course_id}/{csec['id']} missing real_world_example")
+            # Zero internal system exposure (including bare ports) or em-dashes in learner-visible course content
+            self.assertNotRegex(detail_blob, r"\b808[123]\b", f"{course.course_id} leaked internal port")
+            # Mask only internal schema enum/key identifiers before checking for 'dvwa'
+            scrubbed_blob = re.sub(r'"(target_engine|dvwa_page_ref)":\s*"[^"]*"', "", detail_blob)
+            self.assertNotRegex(scrubbed_blob, r"(?i)\bdvwa\b", f"{course.course_id} leaked DVWA")
+            self.assertNotIn("\u2014", detail_blob)
+        # Check non-course learner-facing curriculum JSON files for em-dashes and bare ports/DVWA
+        curr_dir = pathlib.Path(__file__).resolve().parent.parent / "curriculum"
+        for json_file in sorted(curr_dir.glob("*.json")):
+            parsed_txt = json.dumps(
+                json.loads(json_file.read_text(encoding="utf-8")),
+                ensure_ascii=False,
+            )
+            self.assertNotIn("\u2014", parsed_txt, f"Em-dash left in {json_file.name}")
+            scrubbed = re.sub(r'"(target_engine|dvwa_page_ref)":\s*"[^"]*"', "", parsed_txt)
+            self.assertNotRegex(scrubbed, r"\b808[123]\b", f"Internal port leaked in {json_file.name}")
+            self.assertNotRegex(scrubbed, r"(?i)\bdvwa(?!session)\b", f"DVWA leaked in {json_file.name}")
 
     def test_role_courses_cross_role_isolation_and_server_grading(self):
         with self.assertRaises(PermissionError):

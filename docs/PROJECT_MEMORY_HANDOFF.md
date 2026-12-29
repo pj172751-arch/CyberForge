@@ -1,9 +1,9 @@
 # CyberForge — Master Project Memory & Continuity Handoff (`M3C-V2 Active · 24 Labs / 25 Courses / 4 Paths`)
 
 > **Purpose of This File:** Complete, self-contained engineering memory so the founder and future sessions can resume immediately with zero lost architectural context, zero lost product ideas, exact verification telemetry, and detailed blueprints through **Milestone 4**.  
-> **Updated:** `2026-12-26` | **Active Milestone:** **`M3C-V2`** (Cut Blind Mystery Mode & `OnboardingDojoModal.jsx`, hardened Hybrid RAG AI Tutor defaulting to `gemini-embedding-001`, 1-click failed-diagnostic coaching, Beat 3 AI Tutor Showcase, 4-point Compass, Admin RAG Index card) · **`M2B-v3`** (permanently re-frozen 8-table schema v2) · **`OPS-V2` + `OPS-V2.1`** (`c615fb8`) · **`M3B`** (`e8b16ea`)  
-> **Completed Milestones:** **`M1` (`b8a410b`)** · **`M2A` (`693b9bb`)** · **`M3A` (`e9ac709`)** · **`Side Quest` (`076e4a5`)** · **`DOCS-SYNC` (`33e04a2`)** · **`REV-1..5` + `UX-1..5` (`9d86b77`)** · **`M3B` (`e8b16ea`)** · **`OPS-V2` + `OPS-V2.1` (`c615fb8`)** · **`M2B`** (`local checkpoint`)  
-> **Next Active Candidate:** Post-`M2B` ahead-of-schedule work (founder selecting between `ssrf_meta`/`ssti_jinja`, Studio Flow + `FORGE-01`, or Socratic Mentor Lite before Dec 30 freeze)
+> **Updated:** `2026-12-30` | **Active Milestone:** **`FLOW-V2 · Wave 1`** (`DONE`, pushed to `origin/main` — Beginner-First 25-course curriculum, `LessonConceptView` + `FoundationSandboxUnit`, `378/378` RAG index w/ companion `:plain` chunks, zero internal-system exposure on `:8080`, Pass 2 second-opinion + CodeRabbit CLI `0`-finding re-review, 4/4 `/swarm` `#506`–`#509`) · **`FLOW-V1` (`874e439`)** · **`M3C-V2` (`8e08538`)** · **`M2B-v3`** (permanently re-frozen 8-table schema v2) · **`OPS-V2` + `OPS-V2.1`** (`c615fb8`) · **`M3B`** (`e8b16ea`)  
+> **Completed Milestones:** **`M1` (`b8a410b`)** · **`M2A` (`693b9bb`)** · **`M3A` (`e9ac709`)** · **`Side Quest` (`076e4a5`)** · **`DOCS-SYNC` (`33e04a2`)** · **`REV-1..5` + `UX-1..5` (`9d86b77`)** · **`M3B` (`e8b16ea`)** · **`OPS-V2` + `OPS-V2.1` (`c615fb8`)** · **`M2B`** (`209f968`) · **`M3C-V2` + `M2B-v3` (`8e08538`)** · **`FLOW-V1` (`874e439`)** · **`FLOW-V2 · W1`** (`pushed`)  
+> **Next Active Candidate:** Brainstorm & plan **`FLOW-V2 · Wave 2`** (await founder approval before editing Wave 2 code)
 
 ---
 

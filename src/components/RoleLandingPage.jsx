@@ -379,7 +379,7 @@ export default function RoleLandingPage({
         moduleKey,
         isAi,
         isModern,
-        engineLabel: isAi ? 'AI Range' : isModern ? 'Modern API' : 'DVWA',
+        engineLabel: isAi ? 'AI & Agent Lab' : isModern ? 'API Security Lab' : 'Web Security Lab',
         trackTag: shortTrackTag(track, fallbackMeta?.trackOrder),
         summary,
         cleared,
@@ -804,8 +804,8 @@ export default function RoleLandingPage({
 
             <p className="content__description !text-[15px] !text-zinc-200 !normal-case !tracking-normal" ref={descRef}>
               {isAttacker
-                ? `${enrichedChallenges.length || 24} live labs across Web, Modern API, and AI/MCP tracks — inspect real PHP & Python handlers and escalate through Low, Medium, and High filter tiers.`
-                : `${enrichedChallenges.length || 24} live labs across Web, Modern API, and AI/MCP tracks — inspect real PHP & Python handlers, select the root-cause fix, and block live exploit replays.`}
+                ? `${enrichedChallenges.length || 24} live labs across Web, API, and AI/MCP tracks. Inspect real PHP & Python handlers and escalate through Low, Medium, and High filter tiers.`
+                : `${enrichedChallenges.length || 24} live labs across Web, API, and AI/MCP tracks. Inspect real PHP & Python handlers, select the root-cause fix, and block live exploit replays.`}
             </p>
 
             <div className="pointer-events-auto flex items-center justify-center gap-3 flex-wrap">
@@ -841,9 +841,9 @@ export default function RoleLandingPage({
               >
                 {[
                   { id: 'all', label: `All (${enrichedChallenges.length})` },
-                  { id: 'dvwa', label: `Classic Web (${dvwaCount})` },
-                  { id: 'modern', label: `Modern API (${modernCount})` },
-                  { id: 'ai', label: `AI Range (${aiCount})` },
+                  { id: 'dvwa', label: `Web Security (${dvwaCount})` },
+                  { id: 'modern', label: `API Security (${modernCount})` },
+                  { id: 'ai', label: `AI & Agents (${aiCount})` },
                 ].map((opt) => {
                   const active = engineFilter === opt.id;
                   return (

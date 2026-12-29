@@ -103,7 +103,7 @@ function CourseCard({ course, role, onSelectCourse, onLaunchLab }) {
             />
             <div className="pointer-events-none absolute inset-0 mb-3 p-3 flex flex-col justify-between">
               <span className="inline-flex self-start items-center px-2 py-0.5 rounded bg-[#0E1014]/85 border border-[#ECEFF4]/20 text-xs font-mono font-bold tracking-wider text-[#ECEFF4]">
-                PLANNED ENGINE 3 · :8083
+                COMING SOON · AI &amp; AGENT LAB
               </span>
               <span className="text-xs font-mono text-[#E5E9F0]">
                 AI &amp; MCP Security Track

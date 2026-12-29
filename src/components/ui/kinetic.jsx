@@ -56,7 +56,7 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
   const [payload, setPayload] = useState({
     role: 'attacker',
     title: 'CyberForge',
-    subtitle: 'Live DVWA Range',
+    subtitle: 'Live Web Lab',
     trackLabel: 'OPERATIONAL MATRIX',
   });
 
@@ -89,7 +89,7 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
     const {
       role = 'attacker',
       title = 'CyberForge Studio',
-      subtitle = 'Live DVWA Target',
+      subtitle = 'Live Lab Target',
       trackLabel = 'OWASP WORKBENCH',
       onMidpoint,
     } = options;
@@ -106,7 +106,7 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
     setPayload({
       role: role === 'defender' ? 'defender' : 'attacker',
       title: String(title || 'CyberForge Studio'),
-      subtitle: String(subtitle || 'Live DVWA Target'),
+      subtitle: String(subtitle || 'Live Lab Target'),
       trackLabel: String(trackLabel || 'OWASP WORKBENCH'),
     });
     setRunId((prev) => prev + 1);
@@ -227,7 +227,7 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
         { text: 'PARAMETERIZED QUERIES STRICT ALLOWLIST QUARANTINE', italic: false, accent: true },
         { text: 'Session Entropy · Input Canonicalization · Replay Verification', italic: true, accent: false },
         { text: 'INTRUSION PREVENTION HEURISTIC AUDIT INTEGRITY LOCK', italic: false, accent: false },
-        { text: `${cleanTrack} · DVWA Target 8081 · ${cleanTitle}`, italic: true, accent: true },
+        { text: `${cleanTrack} · Isolated Lab Target · ${cleanTitle}`, italic: true, accent: true },
         { text: 'ESCAPE BOUNDARY SANITIZE SINK VERIFY IMPOSSIBLE TIER', italic: false, accent: true },
         { text: 'Inspect Handler Diff · Grade Patch Logic · Block Live Replay', italic: true, accent: false },
         { text: 'SENTINEL SHIELD PERIMETER SECURED DEFENSE ACTIVE', italic: false, accent: false },
@@ -242,7 +242,7 @@ export const KineticTypeCurtain = forwardRef(function KineticTypeCurtain({ onAct
       { text: 'PRIVILEGE ESCALATION COMMAND CONTROL EXFILTRATION CIPHER', italic: false, accent: true },
       { text: 'Session Hijack · Reflected DOM · Token Forge · Path Traversal', italic: true, accent: false },
       { text: 'VULNERABILITY AUDIT BRUTE FORCE BYPASS PERSISTENCE', italic: false, accent: false },
-      { text: `${cleanTrack} · DVWA Target 8081 · ${cleanTitle}`, italic: true, accent: true },
+      { text: `${cleanTrack} · Isolated Lab Target · ${cleanTitle}`, italic: true, accent: true },
       { text: 'SQL SYNTAX BREAKOUT PARAMETER POLLUTION PAYLOAD PROBE', italic: false, accent: true },
       { text: 'Inspect HTTP Wire · Escalate Filter Tier · Capture Live Proof', italic: true, accent: false },
       { text: 'TERMINAL ZERO SYSTEM OVERRIDE ATTACK PROTOCOL', italic: false, accent: false },

@@ -198,7 +198,7 @@ function buildRetroCards(mode) {
       render: () => (
         <CardFrame w={270} h={120} theme={PLUM} solid>
           <text x="22" y="38" fontFamily={FONT_MONO} fontSize="12" fontWeight="600" fill={PLUM.accent}>
-            AI RANGE · :8083
+            AI &amp; AGENT LAB
           </text>
           <text x="22" y="70" fontFamily={FONT_DISPLAY} fontSize="24" fill={PLUM.fill}>
             Prompt &amp; RAG
@@ -236,7 +236,7 @@ function buildRetroCards(mode) {
       render: () => (
         <CardFrame w={244} h={98} theme={PLUM}>
           <text x="20" y="38" fontFamily={FONT_MONO} fontSize="12" fontWeight="700" fill={PLUM.ink}>
-            MODERN API · :8082
+            API SECURITY LAB
           </text>
           <text x="20" y="69" fontFamily={FONT_UI} fontSize="20" fontWeight="700" fill={PLUM.ink}>
             JWT &amp; GraphQL
@@ -338,7 +338,7 @@ function buildRetroCards(mode) {
       render: () => (
         <CardFrame w={248} h={100} theme={PINE}>
           <text x="20" y="38" fontFamily={FONT_MONO} fontSize="12" fontWeight="700" fill={PINE.ink}>
-            ISOLATED PHP · :8081
+            WEB SECURITY LAB
           </text>
           <text x="20" y="69" fontFamily={FONT_UI} fontSize="20" fontWeight="700" fill={PINE.ink}>
             14 Classic Labs

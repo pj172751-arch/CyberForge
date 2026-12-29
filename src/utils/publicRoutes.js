@@ -320,31 +320,31 @@ const DESTINATION_LABELS = {
   '/dashboard': 'Learning Dashboard',
   '/courses': 'Course Catalog',
   '/home': '3D Range Map',
-  '/courses/a00_foundations': 'Course A00 · Offensive Recon & Taint Foundations (Red)',
-  '/courses/a01_sqli': 'Course A01 · SQL Injection: Quoted, Numeric & Blind (Red)',
-  '/courses/a02_exec': 'Course A02 · OS Command Injection & Separator Bypasses (Red)',
-  '/courses/a03_auth_tokens': 'Course A03 · Auth Brute Force & Weak Session Entropy (Red)',
-  '/courses/a04_xss': 'Course A04 · XSS: Reflected, Stored & DOM Sinks (Red)',
-  '/courses/a05_csp_js': 'Course A05 · CSP Bypasses & Client-Side JS Trust (Red)',
-  '/courses/a06_csrf_captcha': 'Course A06 · CSRF Forgery & Multi-Step CAPTCHA Skips (Red)',
-  '/courses/a07_files_upload': 'Course A07 · File Inclusion (LFI) & Upload Bypass (Red)',
-  '/courses/a08_rest_bola_mass': 'Course A08 · Modern REST: BOLA/IDOR & Mass Assignment (Red)',
-  '/courses/a09_jwt_auth': 'Course A09 · JWT Verification Traps: Unsigned Tokens & kid (Red)',
-  '/courses/a10_graphql': 'Course A10 · GraphQL: Introspection, Edge IDOR & Batching (Red)',
-  '/courses/a11_ai_chat_docs': 'Course A11 · Breaking AI Chatbots & Document Search (Red)',
-  '/courses/a12_ai_agents_plugins': 'Course A12 · Exploiting AI Assistants, Plugins & Security Bots (Red)',
-  '/courses/d00_threat_triage': 'Course D00 · SOC Threat Triage & Trust Boundaries (Blue)',
-  '/courses/d01_soc_injection': 'Course D01 · SOC Injection Defense: SQL & Shell Sinks (Blue)',
-  '/courses/d02_session_entropy': 'Course D02 · Account Lockout & CSPRNG Session Hardening (Blue)',
-  '/courses/d03_xss_encoding': 'Course D03 · Contextual Output Encoding & DOM Safety (Blue)',
-  '/courses/d04_csp_integrity': 'Course D04 · CSP Nonce Hygiene & Server-Side Trust (Blue)',
-  '/courses/d05_csrf_workflow': 'Course D05 · Anti-CSRF Tokens & Server State Machines (Blue)',
-  '/courses/d06_upload_paths': 'Course D06 · Allowlisted Includes & Upload Re-Encoding (Blue)',
-  '/courses/d07_api_rebac_dto': 'Course D07 · Modern API: ReBAC Ownership & Strict DTOs (Blue)',
-  '/courses/d08_jwt_pinning': 'Course D08 · JWT Algorithm Pinning & Strict Key Lookup (Blue)',
-  '/courses/d09_graphql_ast': 'Course D09 · GraphQL AST Depth, Alias & Edge Hardening (Blue)',
-  '/courses/d10_ai_chat_docs': 'Course D10 · Locking Down AI Chatbots & Document Search (Blue)',
-  '/courses/d11_ai_agents_plugins': 'Course D11 · Securing AI Plugins, Permissions & Security Bots (Blue)',
+  '/courses/a00_foundations': 'Course A00 · Cybersecurity 101: How Websites Work & How Attackers Think',
+  '/courses/a01_sqli': 'Course A01 · SQL Injection: Tricking a Database With Unchecked Input',
+  '/courses/a02_exec': 'Course A02 · Command Injection: Sneaking Extra Commands Into a Server',
+  '/courses/a03_auth_tokens': 'Course A03 · Weak Logins & Predictable Session Cookies',
+  '/courses/a04_xss': 'Course A04 · Cross-Site Scripting (XSS): Running Sneaky Code in a Browser',
+  '/courses/a05_csp_js': 'Course A05 · Bypassing Content Security Policy & Client-Side Checks',
+  '/courses/a06_csrf_captcha': 'Course A06 · Tricking Logged-In Users (CSRF) & Skipping Multi-Step Checks',
+  '/courses/a07_files_upload': 'Course A07 · File Inclusion & Unsafe File Uploads',
+  '/courses/a08_rest_bola_mass': 'Course A08 · Broken API Permissions & Sneaky Extra Fields',
+  '/courses/a09_jwt_auth': 'Course A09 · JWT Token Traps: Fake Badges & Algorithm Tricks',
+  '/courses/a10_graphql': 'Course A10 · GraphQL API Flaws: Hidden Schemas & Batching Tricks',
+  '/courses/a11_ai_chat_docs': 'Course A11 · Breaking AI Chatbots & Document Search (Prompt Injection & RAG)',
+  '/courses/a12_ai_agents_plugins': 'Course A12 · Exploiting AI Agents, Plugins & Security Bots',
+  '/courses/d00_threat_triage': 'Course D00 · Cybersecurity 101: How Websites Work & How Defenders Protect Them',
+  '/courses/d01_soc_injection': 'Course D01 · Stopping SQL & Command Injection at the Root',
+  '/courses/d02_session_entropy': 'Course D02 · Hardening Logins & Generating Unpredictable Sessions',
+  '/courses/d03_xss_encoding': 'Course D03 · Blocking XSS With Smart Output Encoding',
+  '/courses/d04_csp_integrity': 'Course D04 · Locking Down Script Policies (CSP) & Server-Side Trust',
+  '/courses/d05_csrf_workflow': 'Course D05 · Defending Forms (CSRF) & Multi-Step Server Flows',
+  '/courses/d06_upload_paths': 'Course D06 · Safe File Serving & Locked-Down Uploads',
+  '/courses/d07_api_rebac_dto': 'Course D07 · API Defense: Ownership Checks & Strict Input Schemas',
+  '/courses/d08_jwt_pinning': 'Course D08 · Securing JWT Badges: Algorithm Pinning & Key Safety',
+  '/courses/d09_graphql_ast': 'Course D09 · Hardening GraphQL: Depth Caps, Alias Limits & Auth',
+  '/courses/d10_ai_chat_docs': 'Course D10 · Locking Down AI Chatbots & Document Search',
+  '/courses/d11_ai_agents_plugins': 'Course D11 · Securing AI Plugins, Tool Limits & Security Bots',
 };
 
 export function describePublicNextPath(nextPath) {
@@ -359,43 +359,43 @@ export function describePublicNextPath(nextPath) {
 
 export function getPublicDocumentTitle(pathname, role, challengeTitle = '') {
   const path = normalizePath(pathname);
-  if (path === '/') return 'CyberForge — White-Box Cybersecurity Range';
-  if (path === '/ranges') return 'Live Ranges — CyberForge';
-  if (path === '/curriculum') return 'Curriculum (25 Courses) — CyberForge';
-  if (path === '/terms') return 'Terms of Service — CyberForge';
-  if (path === '/privacy') return 'Privacy Policy — CyberForge';
-  if (path === '/acceptable-use') return 'Acceptable Use Policy — CyberForge';
-  if (path === '/login') return 'Sign In — CyberForge';
-  if (path === '/signup') return 'Create Account — CyberForge';
-  if (path === '/home') return 'Mission Hub — CyberForge';
+  if (path === '/') return 'CyberForge | White-Box Cybersecurity Range';
+  if (path === '/ranges') return 'Live Ranges | CyberForge';
+  if (path === '/curriculum') return 'Curriculum (25 Courses) | CyberForge';
+  if (path === '/terms') return 'Terms of Service | CyberForge';
+  if (path === '/privacy') return 'Privacy Policy | CyberForge';
+  if (path === '/acceptable-use') return 'Acceptable Use Policy | CyberForge';
+  if (path === '/login') return 'Sign In | CyberForge';
+  if (path === '/signup') return 'Create Account | CyberForge';
+  if (path === '/home') return 'Mission Hub | CyberForge';
 
   const info = classifyPublicPath(path, role);
-  if (info.status === 'forbidden') return 'Clearance Required — CyberForge';
-  if (info.status === 'not_found') return 'Route Not Found — CyberForge';
+  if (info.status === 'forbidden') return 'Clearance Required | CyberForge';
+  if (info.status === 'not_found') return 'Route Not Found | CyberForge';
 
   switch (info.tab) {
     case 'learn':
-      return 'Learning Dashboard — CyberForge';
+      return 'Learning Dashboard | CyberForge';
     case 'courses':
-      return 'Course Catalog — CyberForge';
+      return 'Course Catalog | CyberForge';
     case 'course_room':
-      return 'Course Room — CyberForge';
+      return 'Course Room | CyberForge';
     case 'studio':
-      return challengeTitle ? `${challengeTitle} · Studio — CyberForge` : 'Lab Studio — CyberForge';
+      return challengeTitle ? `${challengeTitle} · Studio | CyberForge` : 'Lab Studio | CyberForge';
     case 'remediate':
       return challengeTitle
-        ? `${challengeTitle} · Remediate — CyberForge`
-        : 'Defense Studio — CyberForge';
+        ? `${challengeTitle} · Remediate | CyberForge`
+        : 'Defense Studio | CyberForge';
     case 'attempts':
-      return 'Attempt History — CyberForge';
+      return 'Attempt History | CyberForge';
     case 'defenses':
-      return 'Defense Ledger — CyberForge';
+      return 'Defense Ledger | CyberForge';
     case 'alerts':
-      return 'Security Alerts — CyberForge';
+      return 'Security Alerts | CyberForge';
     case 'profile':
-      return 'Operator Profile — CyberForge';
+      return 'Operator Profile | CyberForge';
     case 'settings':
-      return 'Console Settings — CyberForge';
+      return 'Console Settings | CyberForge';
     default:
       return 'CyberForge // Security Console';
   }

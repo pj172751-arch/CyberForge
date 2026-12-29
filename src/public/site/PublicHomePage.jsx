@@ -297,7 +297,7 @@ export default function PublicHomePage({
 
               <ul className="space-y-3 pt-1">
                 {[
-                  'Three isolated networks (:8081 PHP, :8082 API, :8083 AI)',
+                  'Three isolated practice networks (Web, API, and AI)',
                   'Deterministic AI replay under 15ms with zero API bills',
                   'Tracks weak fixes and Red-to-Blue progress in Postgres',
                 ].map((line) => (

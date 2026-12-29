@@ -23,21 +23,29 @@ export function isUpcomingCourse(course) {
   return course?.status === 'upcoming' || course?.status === 'upcoming_m3b';
 }
 
+export const LEARNER_ENGINE_META = {
+  client: 'Interactive Sandbox',
+  dvwa: 'Web Security Lab',
+  modern: 'API Security Lab',
+  ai: 'AI & Agent Lab',
+  planned: 'Coming Soon',
+};
+
 export function formatEngineLabel(course) {
   const engine = String(course?.target_engine || '').trim().toLowerCase();
   if (isUpcomingCourse(course)) {
-    return 'Planned :8083';
+    return LEARNER_ENGINE_META.planned;
   }
-  if (engine === 'ai' || engine.includes('8083') || engine.includes('m3b')) {
-    return 'AI Range :8083';
+  if (engine === 'ai') {
+    return LEARNER_ENGINE_META.ai;
   }
   if (course?.status === 'foundation' || engine === 'client' || engine === 'foundations') {
-    return 'Foundations';
+    return LEARNER_ENGINE_META.client;
   }
-  if (engine.includes('modern') || engine.includes('8082')) {
-    return 'Modern API :8082';
+  if (engine === 'modern') {
+    return LEARNER_ENGINE_META.modern;
   }
-  return 'Classic Web :8081';
+  return LEARNER_ENGINE_META.dvwa;
 }
 
 export function getCourseIndustryTag(course) {

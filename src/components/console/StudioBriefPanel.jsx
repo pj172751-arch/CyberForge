@@ -158,7 +158,7 @@ export default function StudioBriefPanel({
             >
               {predictCorrect
                 ? predictCheck.explanation
-                : `Not quite — inspect the taint flow or ${targetMeta.tierFilename('medium')} diff and try another reason.`}
+                : `Not quite. Inspect the taint flow or ${targetMeta.tierFilename('medium')} diff and try another reason.`}
             </div>
           )}
         </div>

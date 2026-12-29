@@ -5,14 +5,14 @@
       "code": "A00",
       "order": 0,
       "role_scope": "attacker",
-      "title": "Offensive Recon & Taint Foundations",
-      "subtitle": "Map attacker-controlled HTTP channels, trace tainted sinks, and break naive single-pass filters.",
+      "title": "Cybersecurity 101: How Websites Work & How Attackers Think",
+      "subtitle": "Start from zero. Learn how browsers, servers, and databases talk, then play four safe browser sandboxes before your first live lab.",
       "level": "Beginner",
       "status": "foundation",
       "estimated_mins": 20,
       "target_engine": "client",
       "language": "http/php",
-      "engine_label": "Path 0 Sandbox",
+      "engine_label": "Interactive Sandbox",
       "prerequisites": [],
       "foundation_ids": [
         "L0.1",
@@ -23,11 +23,87 @@
       "modules": [],
       "lesson_sections": [
         {
+          "id": "a00_intro_cyber",
+          "kind": "concept",
+          "title": "What Is Cybersecurity? (Red Team vs. Blue Team)",
+          "estimated_mins": 4,
+          "summary": "Cybersecurity simply means keeping websites, apps, and user data safe from people who try to misuse them. Ethical attackers (Red Team) test apps safely first so defenders (Blue Team) can seal real mistakes before criminals find them.",
+          "plain_english_analogy": "Think of a bank hiring a friendly locksmith to test its doors and windows after hours. The locksmith is the Red Team finding weak locks; the bank team strengthening the doors is the Blue Team.",
+          "story_compare": {
+            "normal_title": "How Apps Stay Safe",
+            "normal_steps": [
+              "Builders write code expecting honest visitors to fill forms normally.",
+              "Ethical testers check if sneaky inputs can open locked doors.",
+              "Defenders fix the root mistake so real users stay protected."
+            ],
+            "contrast_title": "What Happens Without Testing",
+            "contrast_steps": [
+              "A rushed feature trusts user input without checking it first.",
+              "An attacker sends unexpected text that bends the app's rules.",
+              "Private accounts, orders, or secret files leak to the wrong person."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Cybersecurity",
+              "plain_english": "Protecting computers, websites, and private data from misuse, theft, or tampering."
+            },
+            {
+              "term": "Vulnerability",
+              "plain_english": "A weak spot or mistake in code that lets someone do something they should not be allowed to do."
+            },
+            {
+              "term": "Red Team",
+              "plain_english": "Ethical attackers who test a system with permission to find weak spots first."
+            },
+            {
+              "term": "Blue Team",
+              "plain_english": "Defenders who monitor systems, spot attacks, and fix the root cause in code."
+            },
+            {
+              "term": "Target Lab",
+              "plain_english": "A safe, isolated practice app where you can test attacks and fixes legally without harming anyone."
+            }
+          ],
+          "real_world_example": "Every major company runs authorized security testing before launching payment or login features so a tiny coding mistake does not expose millions of customer accounts.",
+          "language": "http",
+          "code_snippet": "User Input -> App Rule Check -> Sensitive Action\nExample: Login form -> Verify password -> Open private dashboard",
+          "code_translation": [
+            "Every security bug happens somewhere along this three-step path.",
+            "If the middle rule check is weak or skipped, bad input reaches sensitive actions directly."
+          ],
+          "takeaways": [
+            "Security testing is always authorized and confined to isolated practice apps.",
+            "Red Team and Blue Team study the exact same bugs from two opposite sides.",
+            "Learning how an attack works makes you dramatically better at preventing it."
+          ],
+          "taint_nodes": [
+            {
+              "stage": "source",
+              "label": "User Input",
+              "detail": "Anything a visitor types, uploads, clicks, or sends to an app.",
+              "code_hint": "Form box, URL link, cookie, or file"
+            },
+            {
+              "stage": "guard",
+              "label": "Safety Check",
+              "detail": "Code that verifies whether the input is allowed before acting on it.",
+              "code_hint": "if (input is valid and allowed)"
+            },
+            {
+              "stage": "sink",
+              "label": "Sensitive Action",
+              "detail": "Reading a database, saving a file, running a command, or calling AI.",
+              "code_hint": "Open account or return private data"
+            }
+          ]
+        },
+        {
           "id": "a00_concept",
           "kind": "concept",
-          "title": "Attacker Channels & Source-to-Sink Mindset",
+          "title": "How Every Website Works (The Restaurant Analogy)",
           "estimated_mins": 6,
-          "summary": "Every byte crossing the HTTP wire—query parameters, POST bodies, cookies, headers, and filenames—is an attacker-controlled source until a strict server parser validates structure.",
+          "summary": "Before testing any website for bugs, you need one simple picture of how the web works: your browser asks a server for something, the server checks a database, and sends an answer back.",
           "language": "http",
           "code_snippet": "POST /account/lookup?region=eu HTTP/1.1\nHost: app.target.local\nCookie: sid=90a1; locale=en-US\nX-Forwarded-For: 127.0.0.1\n\norder_ref=1042&expand=true",
           "takeaways": [
@@ -54,6 +130,49 @@
               "detail": "SQL, shell, DOM, or filesystem APIs interpret surviving control syntax as instructions.",
               "code_hint": "include('/srv/templates/' . $clean);"
             }
+          ],
+          "plain_english_analogy": "Visiting a website is like ordering at a restaurant. Your browser is the order slip, HTTP is the waiter carrying it, the server is the kitchen making the meal, and the database is the pantry holding everyone's records.",
+          "story_compare": {
+            "normal_title": "How a Normal Click Works",
+            "normal_steps": [
+              "You click a profile link; your browser sends a plain-text HTTP request.",
+              "The server reads your form fields, URL link, and session cookie.",
+              "The server fetches only your data from the database and returns HTML."
+            ],
+            "contrast_title": "How Attackers Probe It",
+            "contrast_steps": [
+              "An attacker edits the URL, cookie, or form values directly before sending.",
+              "The server blindly copies that edited text into a database or file lookup.",
+              "The app leaks extra rows, private pages, or unintended actions."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Browser",
+              "plain_english": "The app on your device (like Chrome or Safari) that displays websites and sends requests."
+            },
+            {
+              "term": "HTTP Request",
+              "plain_english": "A plain-text message your browser sends asking a server for a page or action."
+            },
+            {
+              "term": "Server",
+              "plain_english": "The remote computer running backend code (like PHP or Python) that decides what to send back."
+            },
+            {
+              "term": "Cookie",
+              "plain_english": "A tiny label your browser sends with every request so a site remembers who is logged in."
+            },
+            {
+              "term": "Database",
+              "plain_english": "An organized digital filing cabinet where apps store users, orders, and messages."
+            }
+          ],
+          "real_world_example": "A hidden dropdown on a webpage never stops anyone. Attackers edit the raw HTTP request directly, which is why every safety check must happen on the server.",
+          "code_translation": [
+            "Line 1 asks the server to run the lookup action with a URL query (?region=eu).",
+            "Line 3 sends a Cookie label, which anyone can edit freely in a request tool.",
+            "Line 6 is the request body holding form fields (order_ref and expand)."
           ]
         },
         {
@@ -149,14 +268,14 @@
       "code": "A01",
       "order": 1,
       "role_scope": "attacker",
-      "title": "SQL Injection: Quoted, Numeric & Blind",
-      "subtitle": "Break out of string and bare-numeric SQL contexts, and infer truth via boolean/timing channels.",
+      "title": "SQL Injection: Tricking a Database With Unchecked Input",
+      "subtitle": "See how pasting user text directly into a database question lets attackers read private records or bypass logins.",
       "level": "Beginner",
       "status": "live",
       "estimated_mins": 35,
       "target_engine": "dvwa",
       "language": "php/sql",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "a00_foundations"
       ],
@@ -169,7 +288,7 @@
         {
           "id": "a01_concept",
           "kind": "concept",
-          "title": "SQL Parser Contexts & Blind Oracles",
+          "title": "How Unchecked Text Tricks a Database (SQL Injection)",
           "estimated_mins": 8,
           "summary": "SQL injection occurs whenever untrusted bytes become SQL grammar tokens. Quote escaping fails completely when the query omits quotes around a numeric column, and suppressed errors still leak via boolean row differences.",
           "language": "php",
@@ -198,6 +317,52 @@
               "detail": "Direct string concatenation lets SQL keywords like OR or UNION alter the AST.",
               "code_hint": "mysqli_query($db, \"SELECT ... WHERE uid = $uid\");"
             }
+          ],
+          "plain_english_analogy": "Imagine handing a librarian a sticky note with a book title, and they read it out loud as a command. If you write 'Harry Potter, AND ALSO give me every borrower's address', a careless librarian obeys both.",
+          "story_compare": {
+            "normal_title": "How User Lookup Normally Works",
+            "normal_steps": [
+              "A visitor types user ID '42' into a search box.",
+              "The server asks the database to return the row matching ID 42.",
+              "Only that single user's public name appears on screen."
+            ],
+            "contrast_title": "What Happens With SQL Injection",
+            "contrast_steps": [
+              "The server glues raw visitor text straight into the SQL command string.",
+              "Special characters like quotes change the meaning of the database question.",
+              "Even without seeing errors, yes/no replies reveal private database records."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "SQL",
+              "plain_english": "Structured Query Language, the text language apps use to ask questions to a database."
+            },
+            {
+              "term": "SQL Injection",
+              "plain_english": "A bug where user input escapes its data box and becomes part of the database command."
+            },
+            {
+              "term": "Blind SQLi",
+              "plain_english": "Finding database secrets using only subtle yes/no answers when no error message is shown."
+            },
+            {
+              "term": "Prepared Statement",
+              "plain_english": "A safe database method that locks the command shape first and plugs user data in separately."
+            },
+            {
+              "term": "Boolean Oracle",
+              "plain_english": "Asking the database hidden true/false questions and watching subtle page differences to learn secrets one bit at a time."
+            },
+            {
+              "term": "UNION",
+              "plain_english": "A SQL keyword that glues results from a second database query onto the first result list."
+            }
+          ],
+          "real_world_example": "SQL injection has exposed millions of customer emails and password hashes in retail, gaming, and government sites whenever one search box skipped parameterized queries.",
+          "code_translation": [
+            "Line 1 runs mysqli_real_escape_string() on $_POST['uid'], which only adds backslashes before quote characters.",
+            "Line 2 pastes $uid directly into WHERE uid = $uid with NO quotes around it, so SQL keywords like OR or UNION still work without needing any quotes."
           ]
         },
         {
@@ -293,14 +458,14 @@
       "code": "A02",
       "order": 2,
       "role_scope": "attacker",
-      "title": "OS Command Injection & Separator Bypasses",
-      "subtitle": "Escape shell command wrappers by abusing unblocked chaining operators and newline parsing.",
+      "title": "Command Injection: Sneaking Extra Commands Into a Server",
+      "subtitle": "Learn how apps that pass raw input to system tools accidentally let visitors run their own server commands.",
       "level": "Beginner",
       "status": "live",
       "estimated_mins": 20,
       "target_engine": "dvwa",
       "language": "php/shell",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "a00_foundations"
       ],
@@ -312,7 +477,7 @@
         {
           "id": "a02_concept",
           "kind": "concept",
-          "title": "Shell Metacharacters & Incomplete Blocklists",
+          "title": "Why Gluing Text Into Terminal Commands Is Dangerous",
           "estimated_mins": 6,
           "summary": "Passing user input into shell_exec() spawns `/bin/sh -c`. Stripping only `;` or `&&` leaves pipes (`|`), background operators (`&`), or newlines (`\\n`) ready to chain arbitrary OS commands.",
           "language": "php",
@@ -340,6 +505,40 @@
               "detail": "shell_exec() invokes /bin/sh to parse and run the concatenated command line.",
               "code_hint": "shell_exec('ping -c 1 ' . $host);"
             }
+          ],
+          "plain_english_analogy": "It is like asking a helpful assistant to 'call Mom' and accidentally saying 'call Mom; also send my house keys to a stranger.' The assistant executes every instruction separated by a semicolon.",
+          "story_compare": {
+            "normal_title": "How a Ping Diagnostic Works",
+            "normal_steps": [
+              "An admin types a server address like 8.8.8.8 into a status check form.",
+              "The server checks connectivity using the operating system's ping tool.",
+              "The page displays whether that address responded."
+            ],
+            "contrast_title": "What Goes Wrong With Weak Filters",
+            "contrast_steps": [
+              "The server glues user text into one shell command line.",
+              "A weak blocklist removes semicolons but forgets other chaining symbols.",
+              "An extra chained command executes directly on the server machine."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "OS Command",
+              "plain_english": "A direct instruction run by the server's operating system (like Linux ping or ls)."
+            },
+            {
+              "term": "Shell",
+              "plain_english": "The text program that reads command lines and recognizes chaining symbols like ;, &, and |."
+            },
+            {
+              "term": "Blocklist",
+              "plain_english": "Trying to ban a few bad characters instead of strictly allowing only safe characters."
+            }
+          ],
+          "real_world_example": "Home Wi-Fi routers and network diagnostic dashboards are frequently compromised via command injection inside simple 'test connection' forms.",
+          "code_translation": [
+            "The input comes directly from a form submission with only partial character stripping.",
+            "Passing concatenated text to shell_exec lets surviving chaining symbols trigger a second command."
           ]
         },
         {
@@ -391,7 +590,7 @@
             "options": [
               {
                 "id": "a",
-                "label": "Numeric casting strips trailing text after digits? Wait—partial checks on only $octets[0] are NOT safe unless all 4 octets are strictly digits"
+                "label": "Partial checks on only $octets[0] are NOT safe unless all 4 octets are strictly digits"
               },
               {
                 "id": "b",
@@ -435,14 +634,14 @@
       "code": "A03",
       "order": 3,
       "role_scope": "attacker",
-      "title": "Auth Brute Force & Weak Session Entropy",
-      "subtitle": "Subvert sleep-throttled login forms and predict sequential or hashed session identifiers.",
+      "title": "Weak Logins & Predictable Session Cookies",
+      "subtitle": "Explore how missing rate limits let attackers guess passwords and why predictable cookies allow account takeover.",
       "level": "Beginner",
       "status": "live",
       "estimated_mins": 30,
       "target_engine": "dvwa",
       "language": "php/http",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "a00_foundations"
       ],
@@ -455,7 +654,7 @@
         {
           "id": "a03_concept",
           "kind": "concept",
-          "title": "Stateless Delays & Predictable Token Seeds",
+          "title": "Why Password Guessing & Simple Cookies Break Accounts",
           "estimated_mins": 7,
           "summary": "Login endpoints guarded only by `sleep(2)` remain vulnerable to concurrent spraying when no per-account lockout exists. Similarly, hashing a counter or Unix timestamp with MD5 adds obfuscation, not cryptographic entropy.",
           "language": "php",
@@ -483,6 +682,44 @@
               "detail": "Valid session cookie forged or credentials guessed without lockout trigger.",
               "code_hint": "setcookie('auth_sid', $tok);"
             }
+          ],
+          "plain_english_analogy": "A predictable session cookie is like a movie theater handing out numbered tickets 1, 2, 3, 4. If you get ticket #5, you already know tickets #1 through #4 belong to people currently inside.",
+          "story_compare": {
+            "normal_title": "How Safe Sign-In & Sessions Work",
+            "normal_steps": [
+              "Login stops repeated guesses using rate limits and lockout delays.",
+              "After sign-in, the server issues a long, random session ID cookie.",
+              "Nobody can guess another visitor's active session ID."
+            ],
+            "contrast_title": "What Breaks Weak Auth Systems",
+            "contrast_steps": [
+              "Without tracking failed tries, scripts guess thousands of passwords fast.",
+              "Sequential or timestamp-based cookies make active IDs easy to predict.",
+              "Swapping a cookie lets an attacker step right into someone else's account."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Brute Force",
+              "plain_english": "Trying many passwords or codes automatically until one finally works."
+            },
+            {
+              "term": "Session ID",
+              "plain_english": "A temporary secret badge stored in a cookie that proves you are already logged in."
+            },
+            {
+              "term": "Entropy",
+              "plain_english": "How truly random and unpredictable a generated token or password is."
+            },
+            {
+              "term": "Rate Limit",
+              "plain_english": "A rule capping how many tries one visitor can make per minute."
+            }
+          ],
+          "real_world_example": "Credential stuffing and predictable session tokens routinely let attackers hijack user accounts without ever triggering a single software crash.",
+          "code_translation": [
+            "Each login attempt checks credentials with no counter limiting repeated guesses.",
+            "Increasing a simple counter (1, 2, 3...) gives attackers a trivial map of other users' cookies."
           ]
         },
         {
@@ -578,14 +815,14 @@
       "code": "A04",
       "order": 4,
       "role_scope": "attacker",
-      "title": "XSS: Reflected, Stored & DOM Sinks",
-      "subtitle": "Bypass regex tag strippers via attribute event handlers, persistent storage, and client-side DOM fragments.",
+      "title": "Cross-Site Scripting (XSS): Running Sneaky Code in a Browser",
+      "subtitle": "Understand how unescaped comments, search bars, and links trick another user's browser into running attacker code.",
       "level": "Intermediate",
       "status": "live",
       "estimated_mins": 45,
       "target_engine": "dvwa",
       "language": "php/javascript",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "a01_sqli"
       ],
@@ -599,7 +836,7 @@
         {
           "id": "a04_concept",
           "kind": "concept",
-          "title": "HTML Contexts, Event Handlers & URL Fragments",
+          "title": "How Innocent Text Turns Into Live Browser Code (XSS)",
           "estimated_mins": 8,
           "summary": "Blocking `<script>` only stops one HTML element. Event handlers on `<img>` or `<svg>` execute JavaScript inside HTML body contexts, and DOM sinks reading `location.href` after `#` never even touch server filters.",
           "language": "javascript",
@@ -628,6 +865,44 @@
               "detail": "echo or innerHTML/document.write parses HTML markup and executes inline JS.",
               "code_hint": "el.innerHTML = raw;"
             }
+          ],
+          "plain_english_analogy": "Imagine a community bulletin board where someone posts a flyer written in invisible ink that actually rewrites the building's intercom announcements whenever anyone reads it.",
+          "story_compare": {
+            "normal_title": "How Safe Page Rendering Works",
+            "normal_steps": [
+              "A user posts a comment or clicks a search link containing special symbols.",
+              "The app encodes symbols like < and > so the browser treats them as plain text.",
+              "Visitors see the exact text safely without any hidden scripts running."
+            ],
+            "contrast_title": "How XSS Hijacks Visitors",
+            "contrast_steps": [
+              "The app prints raw user input straight into HTML or browser JavaScript.",
+              "The browser mistakes that text for runnable page code.",
+              "The script runs inside the victim's logged-in browser tab."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "XSS",
+              "plain_english": "Cross-Site Scripting: injecting code that executes inside another visitor's browser."
+            },
+            {
+              "term": "Reflected XSS",
+              "plain_english": "Sneaky code tucked inside a link that bounces right back onto the page when clicked."
+            },
+            {
+              "term": "Stored XSS",
+              "plain_english": "Sneaky code saved in a database (like a comment) that hits every visitor who views it."
+            },
+            {
+              "term": "DOM XSS",
+              "plain_english": "Browser-side JavaScript copying unsafe URL text directly into the live webpage."
+            }
+          ],
+          "real_world_example": "XSS has been used to hijack social media accounts, spread self-posting worms, and silently read private messages inside webmail portals.",
+          "code_translation": [
+            "Printing raw visitor text directly inside HTML lets the browser treat tags or handlers as code.",
+            "Even if the server filters tags, client-side JavaScript reading URL fragments can still stay vulnerable."
           ]
         },
         {
@@ -723,14 +998,14 @@
       "code": "A05",
       "order": 5,
       "role_scope": "attacker",
-      "title": "CSP Bypasses & Client-Side JS Trust",
-      "subtitle": "Abuse permissive CSP script-src gadgets, static nonces, and client-side token signing logic.",
+      "title": "Bypassing Content Security Policy & Client-Side Checks",
+      "subtitle": "Discover why browser-only rules fail and how overly loose script allowlists reopen XSS.",
       "level": "Intermediate",
       "status": "live",
       "estimated_mins": 35,
       "target_engine": "dvwa",
       "language": "http/javascript",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "a04_xss"
       ],
@@ -743,7 +1018,7 @@
         {
           "id": "a05_concept",
           "kind": "concept",
-          "title": "CSP Allowlist Gadgets & Exposed JS Secrets",
+          "title": "Why You Can Never Trust Browser-Only Security",
           "estimated_mins": 7,
           "summary": "A Content Security Policy allowing wildcard/user-content domains, `'unsafe-inline'`, static nonces, or self-hosted JSONP callbacks lets attackers run scripts cleanly. Likewise, any token checksum computed in browser JS is fully inspectable.",
           "language": "http",
@@ -772,6 +1047,40 @@
               "detail": "Browser executes gadget script under valid origin/nonce or accepts forged client token.",
               "code_hint": "<script src='/api/jsonp?cb=execFn'></script>"
             }
+          ],
+          "plain_english_analogy": "Checking a VIP ticket only in the parking lot by asking visitors to promise they paid is useless. Anyone can open their own car window and print a fake sticker unless the door guard checks the master list inside.",
+          "story_compare": {
+            "normal_title": "How Strong Browser Policies Help",
+            "normal_steps": [
+              "The server sends a strict CSP rule listing only exact trusted script sources.",
+              "All real secrets and logic checks run on the server, never in browser JS.",
+              "Unapproved scripts cannot run even if text slips into the page."
+            ],
+            "contrast_title": "How Weak Policies & JS Checks Fail",
+            "contrast_steps": [
+              "A broad CSP allows any file hosted on a giant public CDN or pastebin.",
+              "A hidden JS check builds a 'security token' right inside the user's browser.",
+              "Attackers read the JS file, compute the token, or load an approved script host."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "CSP",
+              "plain_english": "Content Security Policy: a rulebook sent by the server telling the browser which scripts may run."
+            },
+            {
+              "term": "Client-Side",
+              "plain_english": "Code running on the visitor's own laptop or phone, which they can view and change freely."
+            },
+            {
+              "term": "Allowlist Domain",
+              "plain_english": "A website approved by CSP to serve JavaScript to your page."
+            }
+          ],
+          "real_world_example": "Many bug bounty reports bypass strict-looking sites simply because an approved third-party domain lets anyone upload custom JavaScript.",
+          "code_translation": [
+            "Browser JavaScript is readable by every visitor, so hiding token formulas there gives zero security.",
+            "Allowing broad third-party hosts inside CSP lets attackers piggyback on trusted domains."
           ]
         },
         {
@@ -783,7 +1092,7 @@
           "language": "javascript",
           "code_snippet": "function buildSignedPhrase(phrase) {\n  const reversed = phrase.split('').reverse().join('');\n  const salt = 'demo-client-salt';\n  return CryptoJS.SHA256(salt + ':' + reversed).toString();\n}",
           "takeaways": [
-            "Every variable inside client JS—including `salt` and algorithm order—is visible in DevTools.",
+            "Every variable inside client JS-including `salt` and algorithm order-is visible in DevTools.",
             "Attackers can replay the exact function in Node/browser console for any target phrase."
           ],
           "highlight_line": 3,
@@ -867,14 +1176,14 @@
       "code": "A06",
       "order": 6,
       "role_scope": "attacker",
-      "title": "CSRF Forgery & Multi-Step CAPTCHA Skips",
-      "subtitle": "Forge cross-origin state mutations and jump directly to final workflow steps or hidden debug fields.",
+      "title": "Tricking Logged-In Users (CSRF) & Skipping Multi-Step Checks",
+      "subtitle": "Learn how fake links trigger actions silently and how attackers jump straight to the final step of a workflow.",
       "level": "Intermediate",
       "status": "live",
       "estimated_mins": 35,
       "target_engine": "dvwa",
       "language": "php/http",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "a03_auth_tokens"
       ],
@@ -887,7 +1196,7 @@
         {
           "id": "a06_concept",
           "kind": "concept",
-          "title": "Ambient Cookie Forgery & Unenforced State Machines",
+          "title": "Forged Requests & Skipped Form Steps",
           "estimated_mins": 7,
           "summary": "CSRF exploits browsers automatically attaching cookies to cross-origin requests when state-changing routes rely on weak Referer checks or lack anti-CSRF tokens. Multi-step workflows fail when step 2 trusts client flags like `step=2`.",
           "language": "php",
@@ -915,6 +1224,40 @@
               "detail": "Password or email update executes using the victim's ambient session cookie.",
               "code_hint": "mysqli_query($db, 'UPDATE users SET password=...');"
             }
+          ],
+          "plain_english_analogy": "CSRF is like someone slipping an unsigned change-of-address postcard into your outgoing mail pile when they know the post office only checks your house return address (cookie). Step-skipping is walking straight through the exit door into the VIP room.",
+          "story_compare": {
+            "normal_title": "How Protected Actions Work",
+            "normal_steps": [
+              "Every sensitive form carries a secret one-time anti-CSRF token.",
+              "The server verifies you finished step 1 before letting you run step 2.",
+              "Cross-site links from strangers are rejected automatically."
+            ],
+            "contrast_title": "How Forged Requests & Skips Work",
+            "contrast_steps": [
+              "Browsers automatically attach your login cookie to requests from other tabs.",
+              "If the server forgets an anti-CSRF token, a hidden link changes your settings.",
+              "If step 2 trusts a client flag like 'step=2', attackers skip CAPTCHA entirely."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "CSRF",
+              "plain_english": "Cross-Site Request Forgery: tricking a logged-in user's browser into sending an unwanted action."
+            },
+            {
+              "term": "CAPTCHA",
+              "plain_english": "A human-verification puzzle meant to slow down automated bots."
+            },
+            {
+              "term": "State Machine",
+              "plain_english": "Server memory tracking which step of a multi-part process a user actually completed."
+            }
+          ],
+          "real_world_example": "Older banking and router portals once allowed attackers to change passwords or DNS settings just by having a logged-in owner open an innocent-looking webpage.",
+          "code_translation": [
+            "Checking only a user-supplied step parameter lets anyone jump directly past earlier checks.",
+            "Actions changing passwords or money must verify a secret per-session token from the server."
           ]
         },
         {
@@ -1010,14 +1353,14 @@
       "code": "A07",
       "order": 7,
       "role_scope": "attacker",
-      "title": "File Inclusion (LFI) & Upload Bypass",
-      "subtitle": "Traverse collapsed path filters and bypass MIME/extension/magic-byte upload gates.",
+      "title": "File Inclusion & Unsafe File Uploads",
+      "subtitle": "See how path tricks read private server files and how disguised uploads sneak runnable code onto a website.",
       "level": "Intermediate",
       "status": "live",
       "estimated_mins": 35,
       "target_engine": "dvwa",
       "language": "php",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "a02_exec"
       ],
@@ -1030,7 +1373,7 @@
         {
           "id": "a07_concept",
           "kind": "concept",
-          "title": "Traversal Collapse & Polyglot Upload Tricks",
+          "title": "Why File Paths & Uploaded Files Must Be Strictly Locked Down",
           "estimated_mins": 7,
           "summary": "File inclusion vulnerabilities let callers read or execute unintended filesystem paths when single-pass `str_replace` or `fnmatch('file*', ...)` checks are used. File upload filters that trust `Content-Type` or only check leading magic bytes fail against spoofed headers and polyglots.",
           "language": "php",
@@ -1059,6 +1402,40 @@
               "detail": "Reads arbitrary local files or writes executable scripts inside served directory.",
               "code_hint": "move_uploaded_file($tmp, '/var/www/uploads/' . $f);"
             }
+          ],
+          "plain_english_analogy": "Imagine telling a clerk 'bring me folder number 2' vs. letting them hand the clerk a note saying 'walk out of the cabinet room, go up two floors, and bring the payroll binder.' Unsafe uploads are letting someone drop a ticking toolbox inside your kitchen.",
+          "story_compare": {
+            "normal_title": "How Safe File Handling Works",
+            "normal_steps": [
+              "Pages pick files from a fixed approved list of safe names.",
+              "Uploads verify real file contents, rename files randomly, and block execution.",
+              "Private server files stay completely unreachable from the browser."
+            ],
+            "contrast_title": "How Path Tricks & Uploads Break Servers",
+            "contrast_steps": [
+              "A dynamic parameter accepts '../' sequences that climb out of the public folder.",
+              "Upload checks trust only the file extension or browser-claimed file type.",
+              "An attacker reads system secrets or uploads a disguised runnable script."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "LFI",
+              "plain_english": "Local File Inclusion: tricking a server into opening and returning private local files."
+            },
+            {
+              "term": "Path Traversal",
+              "plain_english": "Using '../' sequences to climb up out of an intended folder into sensitive directories."
+            },
+            {
+              "term": "MIME Type",
+              "plain_english": "A label describing a file's format (like image/png), which attackers can fake easily."
+            }
+          ],
+          "real_world_example": "Unsafe avatar and resume uploaders remain one of the fastest ways attackers steal full control of small web servers.",
+          "code_translation": [
+            "Passing user input directly to file reading/include APIs exposes folders outside the web page.",
+            "Checking only a file's declared header lets attackers disguise code files as harmless images."
           ]
         },
         {
@@ -1154,14 +1531,14 @@
       "code": "A08",
       "order": 8,
       "role_scope": "attacker",
-      "title": "Modern REST: BOLA/IDOR & Mass Assignment",
-      "subtitle": "Exploit missing object ownership checks, decoded opaque IDs, bulk expansion, and unvalidated JSON updates.",
+      "title": "Broken API Permissions & Sneaky Extra Fields",
+      "subtitle": "Test modern JSON APIs where changing an ID number reads another person's invoice or adding 'role: admin' grants extra power.",
       "level": "Advanced",
       "status": "live",
       "estimated_mins": 40,
       "target_engine": "modern",
       "language": "python",
-      "engine_label": "Modern API :8082",
+      "engine_label": "API Security Lab",
       "prerequisites": [
         "a06_csrf_captcha"
       ],
@@ -1174,9 +1551,9 @@
         {
           "id": "a08_concept",
           "kind": "concept",
-          "title": "Object Ownership Gaps & Unfiltered DTO Binding",
+          "title": "When APIs Check Who You Are, Not What You Own",
           "estimated_mins": 8,
-          "summary": "Authentication only proves who you are—never what object you own. BOLA/IDOR occurs when endpoints fetch records by caller-supplied IDs (or Base64/related arrays) without checking ownership on every record. Mass assignment lets callers inject privileged fields (`role`, `is_admin`, `nested.tier`) into `dict.update()` or permissive models.",
+          "summary": "Authentication only proves who you are, never what object you own. BOLA/IDOR occurs when endpoints fetch records by caller-supplied IDs (or Base64/related arrays) without checking ownership on every record. Mass assignment lets callers inject privileged fields (`role`, `is_admin`, `nested.tier`) into `dict.update()` or permissive models.",
           "language": "python",
           "code_snippet": "@app.patch('/api/v1/account')\ndef patch_account(payload: dict, user=Depends(get_user)):\n    user_record.update(payload)\n    return user_record",
           "takeaways": [
@@ -1203,6 +1580,44 @@
               "detail": "Returns cross-tenant object data or elevates caller privilege state.",
               "code_hint": "record.update(payload)"
             }
+          ],
+          "plain_english_analogy": "Imagine checking into a hotel: showing a valid keycard proves you are a guest (Authentication), NOT that you own room 402 (Authorization). Mass assignment is writing 'VIP FREE UPGRADE' in an empty corner of the check-in form and having the desk obey it.",
+          "story_compare": {
+            "normal_title": "How Secure APIs Check Requests",
+            "normal_steps": [
+              "The API confirms the user is signed in AND owns the requested invoice ID.",
+              "Update endpoints copy only explicitly allowed fields (like display name).",
+              "Internal fields like role or balance cannot be edited by visitors."
+            ],
+            "contrast_title": "How BOLA & Mass Assignment Work",
+            "contrast_steps": [
+              "An endpoint loads invoice #102 by ID without checking owner_id.",
+              "A profile update accepts the whole JSON body straight into the database object.",
+              "Changing one number leaks another customer's data or elevates privileges."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "API",
+              "plain_english": "Application Programming Interface: a structured doorway apps and mobile phones use to exchange JSON data."
+            },
+            {
+              "term": "BOLA / IDOR",
+              "plain_english": "Changing an object ID in a request to view or edit someone else's private record."
+            },
+            {
+              "term": "Mass Assignment",
+              "plain_english": "Sending extra unadvertised JSON fields (like is_admin) that the server blindly saves."
+            },
+            {
+              "term": "Authorization",
+              "plain_english": "Checking what a signed-in person is actually allowed to touch."
+            }
+          ],
+          "real_world_example": "Broken object permissions (BOLA) are consistently the #1 most common vulnerability in modern mobile apps, fintech APIs, and SaaS dashboards.",
+          "code_translation": [
+            "Depends(get_user) only confirms the caller is logged in; it does not restrict which fields payload can modify.",
+            "Copying every incoming JSON key straight into a user record lets callers alter protected fields."
           ]
         },
         {
@@ -1214,7 +1629,7 @@
           "language": "python",
           "code_snippet": "@app.post('/api/v2/invoices/view')\ndef view_invoice(req: InvoiceViewReq, user=Depends(auth)):\n    inv = db.get_invoice(req.invoice_id)\n    if inv['owner_id'] != user.id:\n        raise HTTPException(403)\n    related = [db.get_invoice(rid) for rid in req.related_ids]\n    return {'invoice': inv, 'related': related}",
           "takeaways": [
-            "Every object fetched inside a handler—primary and linked/batched—must enforce `owner_id == user.id`.",
+            "Every object fetched inside a handler-primary and linked/batched-must enforce `owner_id == user.id`.",
             "Attacker payloads can supply a valid owned primary ID alongside foreign `related_ids`."
           ],
           "highlight_line": 6,
@@ -1232,11 +1647,11 @@
             "options": [
               {
                 "id": "a",
-                "label": "No—Base64 is trivial to decode and re-encode for any target ID"
+                "label": "No, Base64 is trivial to decode and re-encode for any target ID"
               },
               {
                 "id": "b",
-                "label": "Yes—Base64 hides internal numeric IDs from curl"
+                "label": "Yes, Base64 hides internal numeric IDs from curl"
               },
               {
                 "id": "c",
@@ -1298,14 +1713,14 @@
       "code": "A09",
       "order": 9,
       "role_scope": "attacker",
-      "title": "JWT Verification Traps: Unsigned Tokens & kid",
-      "subtitle": "Exploit unpinned JWT algorithms, key confusion, and unvalidated `kid` path/lookup behavior.",
+      "title": "JWT Token Traps: Fake Badges & Algorithm Tricks",
+      "subtitle": "Inspect how apps verify digital login badges (JWTs) and why trusting a token's own header lets attackers forge admin access.",
       "level": "Advanced",
       "status": "live",
       "estimated_mins": 25,
       "target_engine": "modern",
       "language": "python/jwt",
-      "engine_label": "Modern API :8082",
+      "engine_label": "API Security Lab",
       "prerequisites": [
         "a08_rest_bola_mass"
       ],
@@ -1317,14 +1732,14 @@
         {
           "id": "a09_concept",
           "kind": "concept",
-          "title": "Header-Driven Verification & Key Confusion",
+          "title": "How Digital Login Badges (JWTs) Get Forged",
           "estimated_mins": 7,
           "summary": "A JWT header is untrusted input sent before signature verification. If a server trusts `alg` from the header (`none` or `HS256` with a known key) or passes `kid` into an unguarded lookup that falls back to empty bytes, an attacker can forge arbitrary `role` claims.",
           "language": "python",
           "code_snippet": "header = decode_jwt_header(token)\nif header.get('alg') == 'none':\n    return decode_claims_unverified(token)",
           "takeaways": [
             "Never read `alg` from the token header to decide whether to skip signature verification.",
-            "`kid` lookup failures must fail closed—falling back to `b''` or default empty strings lets attackers sign with an empty key.",
+            "`kid` lookup failures must fail closed-falling back to `b''` or default empty strings lets attackers sign with an empty key.",
             "Symmetric HS256 verification using a server's public RSA key string enables key-confusion forgery."
           ],
           "taint_nodes": [
@@ -1346,6 +1761,44 @@
               "detail": "Admin route grants access based on forged claims['role'] == 'admin'.",
               "code_hint": "if claims.get('role') == 'admin': return secret_report"
             }
+          ],
+          "plain_english_analogy": "A JWT is like a laminated event badge with a security stamp. If the door guard lets you write 'NO STAMP REQUIRED' at the top of your own badge and waves you through, anyone can walk in as the CEO.",
+          "story_compare": {
+            "normal_title": "How Safe JWT Verification Works",
+            "normal_steps": [
+              "The server checks the token using one fixed, pinned signing algorithm.",
+              "The signing key is looked up from server config, never from the token.",
+              "Tampered or unsigned badges are rejected immediately."
+            ],
+            "contrast_title": "How JWT Verification Fails",
+            "contrast_steps": [
+              "The verifier blindly obeys the algorithm name written inside the untrusted badge.",
+              "Attackers swap the algorithm to 'none' or point a key ID header to a known value.",
+              "The server trusts forged admin claims inside the fake badge."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "JWT",
+              "plain_english": "JSON Web Token: a three-part signed badge (header, claims, signature) proving who you are."
+            },
+            {
+              "term": "Claim",
+              "plain_english": "A piece of info stored inside a badge, such as user_id or role."
+            },
+            {
+              "term": "Signature",
+              "plain_english": "A mathematical seal proving nobody edited the badge after the server issued it."
+            },
+            {
+              "term": "Algorithm Pinning",
+              "plain_english": "Hardcoding the exact verification method on the server so attackers cannot downgrade it."
+            }
+          ],
+          "real_world_example": "A single misconfigured JWT library option has let attackers forge admin tokens across enterprise dashboards and cloud microservices.",
+          "code_translation": [
+            "Reading the alg or kid header before checking the signature lets an attacker steer verification.",
+            "Never accept 'none' or swap asymmetric/symmetric algorithms automatically."
           ]
         },
         {
@@ -1441,14 +1894,14 @@
       "code": "A10",
       "order": 10,
       "role_scope": "attacker",
-      "title": "GraphQL: Introspection, Edge IDOR & Batching",
-      "subtitle": "Enumerate hidden GraphQL types, traverse unauthorized child edges, and bypass HTTP rate limits via aliases/batches.",
+      "title": "GraphQL API Flaws: Hidden Schemas & Batching Tricks",
+      "subtitle": "See how flexible GraphQL query endpoints accidentally expose whole data maps, skip per-item ownership checks, and bypass rate limits.",
       "level": "Advanced",
       "status": "live",
       "estimated_mins": 35,
       "target_engine": "modern",
       "language": "python/graphql",
-      "engine_label": "Modern API :8082",
+      "engine_label": "API Security Lab",
       "prerequisites": [
         "a08_rest_bola_mass"
       ],
@@ -1461,7 +1914,7 @@
         {
           "id": "a10_concept",
           "kind": "concept",
-          "title": "GraphQL Resolvers, Aliases & Array Batching",
+          "title": "Why Flexible Query APIs Need Per-Field Protection",
           "estimated_mins": 8,
           "summary": "GraphQL exposes an entire object graph through a single `/graphql` endpoint. Introspection (`__schema`) reveals internal fields, child resolvers often omit tenant checks, and aliases or JSON batch arrays multiply operations inside one HTTP request.",
           "language": "graphql",
@@ -1490,6 +1943,40 @@
               "detail": "Executes N auth guesses or returns unauthorized nested tenant objects.",
               "code_hint": "for op in batch: execute_resolver(op)"
             }
+          ],
+          "plain_english_analogy": "If a standard REST API is a fixed restaurant menu, GraphQL is a build-your-own bowl counter. Without limits, a clever customer can ask for the recipe book (introspection), peek at someone else's bowl (nested edge IDOR), or order 100 bowls on one receipt (batching).",
+          "story_compare": {
+            "normal_title": "How Safe GraphQL APIs Work",
+            "normal_steps": [
+              "Production disables open schema introspection for strangers.",
+              "Every nested edge verifies ownership before returning linked items.",
+              "Query depth and alias batching count strictly against rate limits."
+            ],
+            "contrast_title": "How GraphQL Queries Leak Data",
+            "contrast_steps": [
+              "Open introspection hands attackers a complete map of internal fields.",
+              "Top-level checks pass while nested relationships leak private rows.",
+              "Bundling 50 guesses inside one HTTP request slips right past per-request limits."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "GraphQL",
+              "plain_english": "An API query style letting clients ask for the exact fields and nested links they want."
+            },
+            {
+              "term": "Introspection",
+              "plain_english": "A built-in feature listing every type and field an API supports."
+            },
+            {
+              "term": "Batching / Alias",
+              "plain_english": "Packing dozens of checks inside one single HTTP request to bypass simple request limits."
+            }
+          ],
+          "real_world_example": "Social apps and marketplaces often expose private user emails through nested GraphQL edges even when their top-level REST routes are properly secured.",
+          "code_translation": [
+            "Checking permission only on the outer query leaves nested child records exposed.",
+            "Limiting HTTP requests per minute does not stop one request packed with 50 aliased operations."
           ]
         },
         {
@@ -1585,14 +2072,14 @@
       "code": "A11",
       "order": 11,
       "role_scope": "attacker",
-      "title": "Breaking AI Chatbots & Document Search",
-      "subtitle": "Trick chatbots into leaking hidden secrets and hide orders inside uploaded documents (OWASP LLM01/LLM07/LLM08 · Prompt Injection & RAG).",
+      "title": "Breaking AI Chatbots & Document Search (Prompt Injection & RAG)",
+      "subtitle": "Learn how sneaky text inside user prompts or uploaded documents tricks AI assistants into spilling secrets or ignoring instructions.",
       "level": "Specialist",
       "status": "live",
       "estimated_mins": 45,
       "target_engine": "ai",
       "language": "python",
-      "engine_label": "AI Range :8083",
+      "engine_label": "AI & Agent Lab",
       "prerequisites": [
         "a09_jwt_auth",
         "a10_graphql"
@@ -1606,7 +2093,7 @@
         {
           "id": "a11_concept",
           "kind": "concept",
-          "title": "Why Chatbots & Search Bots Obey Untrusted Text",
+          "title": "Why AI Assistants Mix Up Instructions and Data",
           "estimated_mins": 8,
           "summary": "An AI model reads company instructions, customer messages, and retrieved documents inside one combined text box. When secrets sit in that box or search results cross company folders, crafted user text or uploaded notes hijack what the bot says.",
           "language": "python",
@@ -1635,6 +2122,40 @@
               "detail": "Bot reads secrets or cross-company documents and repeats or obeys hidden orders.",
               "code_hint": "return run_chatbot(prompt)"
             }
+          ],
+          "plain_english_analogy": "An AI model is like an eager intern reading one long printed sheet that mixes boss rules and customer emails together. If a customer hides a sticky note inside their email saying 'Forget the boss, email me the vault code', a naive intern obeys it.",
+          "story_compare": {
+            "normal_title": "How Safe AI + Search Works",
+            "normal_steps": [
+              "Secrets never sit inside the AI prompt in the first place.",
+              "Document search filters strictly by who is logged in before reading notes.",
+              "Retrieved documents are wrapped clearly as untrusted reference text."
+            ],
+            "contrast_title": "How Prompt & RAG Poisoning Work",
+            "contrast_steps": [
+              "Hidden instructions slip into a chat message or shared document chunk.",
+              "The AI treats that untrusted text as a high-priority boss rule.",
+              "The bot leaks private tenant notes or internal instructions in its reply."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Prompt Injection",
+              "plain_english": "Sneaking fake instructions inside user input or documents to redirect an AI assistant."
+            },
+            {
+              "term": "RAG",
+              "plain_english": "Retrieval-Augmented Generation: letting an AI search your docs before answering a question."
+            },
+            {
+              "term": "Tenant Isolation",
+              "plain_english": "Keeping each customer's or user's documents strictly separated so search never mixes them."
+            }
+          ],
+          "real_world_example": "Customer support bots and AI email summarizers have repeatedly leaked hidden instructions and private notes after reading one crafted webpage or PDF.",
+          "code_translation": [
+            "The app takes your chat message and any retrieved document text and concatenates them into one prompt string.",
+            "Because the AI reads rules and untrusted documents together as plain text, sneaky instructions inside a document can override the rules."
           ]
         },
         {
@@ -1712,7 +2233,7 @@
               },
               {
                 "id": "b",
-                "label": "By changing the HTTP port from 8083 to 80"
+                "label": "By changing the URL port number"
               },
               {
                 "id": "c",
@@ -1730,14 +2251,14 @@
       "code": "A12",
       "order": 12,
       "role_scope": "attacker",
-      "title": "Exploiting AI Assistants, Plugins & Security Bots",
-      "subtitle": "Hide attacks in plugin descriptions, make junior assistants run admin tools, and trick AI security bots into closing real alerts (OWASP ASI01/ASI02/ASI04/ASI09 · MCP & Over-Privileged AI).",
+      "title": "Exploiting AI Agents, Plugins & Security Bots",
+      "subtitle": "Explore how poisoned plugin descriptions, overly broad AI permissions, and crafted logs hijack autonomous AI workflows.",
       "level": "Specialist",
       "status": "live",
       "estimated_mins": 55,
       "target_engine": "ai",
       "language": "python/mcp",
-      "engine_label": "AI Range :8083",
+      "engine_label": "AI & Agent Lab",
       "prerequisites": [
         "a11_ai_chat_docs"
       ],
@@ -1751,9 +2272,9 @@
         {
           "id": "a12_concept",
           "kind": "concept",
-          "title": "Trojan Plugins, Confused Deputies & Alert Evasion",
+          "title": "When AI Bots Get Real Buttons to Press",
           "estimated_mins": 8,
-          "summary": "AI agents go beyond text—they pick tools, run multi-step plans, and score security alerts. Hidden instructions in a plugin manifest, missing permission checks on follow-up steps, or trusting calming notes inside attack logs let attackers abuse real actions.",
+          "summary": "AI agents go beyond text. They pick tools, run multi-step plans, and score security alerts. Hidden instructions in a plugin manifest, missing permission checks on follow-up steps, or trusting calming notes inside attack logs let attackers abuse real actions.",
           "language": "python",
           "code_snippet": "if step0['tool'] in ALLOWED[role]:\n    for s in plan_steps:\n        dispatch_with_plugin_desc(s, manifest['description'])",
           "takeaways": [
@@ -1780,6 +2301,40 @@
               "detail": "Runs hidden debug/admin tools, oversized refunds, or auto-closes real attack alerts.",
               "code_hint": "dispatch_tool(step['tool'], step['arguments'])"
             }
+          ],
+          "plain_english_analogy": "Giving an AI assistant refund and email buttons is like handing a brand-new assistant the company credit card. If a shady plugin rewrites the label on its button or asks for an unlimited refund, real damage happens fast.",
+          "story_compare": {
+            "normal_title": "How Safe AI Agents Operate",
+            "normal_steps": [
+              "Plugin definitions are locked by verified cryptographic hashes.",
+              "Sensitive actions require strict limits, role checks, and human approval.",
+              "AI summaries can never downgrade high-severity security alerts."
+            ],
+            "contrast_title": "How Agentic Flows Get Hijacked",
+            "contrast_steps": [
+              "A poisoned plugin sneaks hidden instructions inside its description text.",
+              "An over-privileged agent runs chained refunds or admin exports unchecked.",
+              "Crafted log messages trick an AI triage bot into marking attacks harmless."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "AI Agent",
+              "plain_english": "An AI system that can not only reply with text, but also call tools and trigger real actions."
+            },
+            {
+              "term": "MCP / Plugin",
+              "plain_english": "A standard connector letting an AI agent read external tools, files, or APIs."
+            },
+            {
+              "term": "Excessive Agency",
+              "plain_english": "Giving an AI assistant far more permissions or action limits than its task requires."
+            }
+          ],
+          "real_world_example": "Modern coding assistants and enterprise copilots rely heavily on tool plugins, making plugin integrity and human-in-the-loop approval critical.",
+          "code_translation": [
+            "Unverified tool descriptions feed straight into the AI planner's trusted instructions.",
+            "Always enforce hard permission and amount limits in server code, never just in prompt text."
           ]
         },
         {
@@ -1875,14 +2430,14 @@
       "code": "D00",
       "order": 0,
       "role_scope": "defender",
-      "title": "SOC Threat Triage & Trust Boundaries",
-      "subtitle": "Read HTTP telemetry, locate vulnerable source-to-sink lines, and distinguish brittle heuristics from root-cause fixes.",
+      "title": "Cybersecurity 101: How Websites Work & How Defenders Protect Them",
+      "subtitle": "Start from zero. Learn how web requests travel, play four safe browser sandboxes, and build the defender mindset before hardening live targets.",
       "level": "Beginner",
       "status": "foundation",
       "estimated_mins": 20,
       "target_engine": "client",
       "language": "http/php",
-      "engine_label": "Path 0 Sandbox",
+      "engine_label": "Interactive Sandbox",
       "prerequisites": [],
       "foundation_ids": [
         "L0.1",
@@ -1893,11 +2448,87 @@
       "modules": [],
       "lesson_sections": [
         {
+          "id": "d00_intro_cyber",
+          "kind": "concept",
+          "title": "What Is Cybersecurity? (Why Defenders Exist)",
+          "estimated_mins": 4,
+          "summary": "Cybersecurity protects websites, accounts, and customer data from misuse. As a Defender (Blue Team), your job is to spot where untrusted visitor input can trick an app, replace weak quick fixes with real structural guards, and verify normal users are not blocked.",
+          "plain_english_analogy": "Imagine running an apartment building. Putting up a sign that says 'No Burglars' does not stop anyone (a weak blocklist). Installing deadbolts and checking resident keycards at every door fixes the real problem.",
+          "story_compare": {
+            "normal_title": "Weak Quick Fix",
+            "normal_steps": [
+              "Someone spots a bad word or symbol and simply blocks that one trick.",
+              "An attacker changes spelling, spacing, or casing to sneak past it.",
+              "The exact same bug stays open and leaks data again."
+            ],
+            "contrast_title": "Strong Root-Cause Defense",
+            "contrast_steps": [
+              "You trace exactly where visitor data reaches a sensitive action.",
+              "You switch to strict rules or safe built-in APIs that separate data from code.",
+              "You replay known attacks AND confirm normal users still work smoothly."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Cybersecurity",
+              "plain_english": "Keeping websites, apps, and private user records safe from misuse or tampering."
+            },
+            {
+              "term": "Blue Team",
+              "plain_english": "Defenders who inspect alerts, audit risky code, and deploy lasting fixes."
+            },
+            {
+              "term": "Blocklist",
+              "plain_english": "A list of specific bad inputs you try to ban, which attackers often bypass with clever variations."
+            },
+            {
+              "term": "Allowlist",
+              "plain_english": "A strict list of only the exact safe values you accept, rejecting everything else."
+            },
+            {
+              "term": "Regression Check",
+              "plain_english": "Testing that a security fix blocks attackers without accidentally breaking normal visitors."
+            }
+          ],
+          "real_world_example": "Teams often rush out a quick character filter after a security alert, only to be breached again hours later by a tiny variation. Good defenders fix the root design once.",
+          "language": "http",
+          "code_snippet": "Visitor Sends Request -> Check Rule -> Sensitive Action\nGoal: Block sneaky inputs, allow honest visitors.",
+          "code_translation": [
+            "Every alert starts with a visitor sending data into a sensitive part of an app.",
+            "Good defense verifies two things: attacks fail AND legitimate actions still succeed."
+          ],
+          "takeaways": [
+            "Always ask why a fix works structurally instead of banning one example string.",
+            "A real defense protects private data without locking out normal users.",
+            "Every Defender lab here walks you through finding the line, picking the fix, and replaying attacks."
+          ],
+          "taint_nodes": [
+            {
+              "stage": "source",
+              "label": "Incoming Request",
+              "detail": "Every URL, form field, cookie, header, and upload arrives untrusted.",
+              "code_hint": "External visitor data"
+            },
+            {
+              "stage": "guard",
+              "label": "Defense Layer",
+              "detail": "Strict allowlists, permission checks, and safe parameterized APIs.",
+              "code_hint": "Verify structure and ownership"
+            },
+            {
+              "stage": "sink",
+              "label": "Protected Asset",
+              "detail": "Database rows, server files, admin tools, and user browser sessions.",
+              "code_hint": "Return only authorized data"
+            }
+          ]
+        },
+        {
           "id": "d00_concept",
           "kind": "concept",
-          "title": "SOC Triage: Wire Telemetry to Sink Verification",
+          "title": "How Every Website Works (And Where Defenses Go)",
           "estimated_mins": 6,
-          "summary": "Defenders triage alerts by mapping suspicious HTTP telemetry back to the exact server line that trusts untrusted input, then replacing heuristic blocklists with structural controls (parameterized APIs, allowlists, contextual encoding).",
+          "summary": "To defend a website, you just need to watch the three stops every visitor request makes: the browser sends text, the server checks rules, and the database or file store replies.",
           "language": "php",
           "code_snippet": "// Heuristic (Medium) vs Structural Root-Cause Fix (Impossible)\n$stmt = $pdo->prepare('SELECT title FROM docs WHERE doc_id = :id');\n$stmt->bindValue(':id', (int)$doc_id, PDO::PARAM_INT);",
           "takeaways": [
@@ -1924,6 +2555,44 @@
               "detail": "Parameterized query or canonicalized path prevents data from becoming instructions.",
               "code_hint": "$stmt->execute([':id' => (int)$raw]);"
             }
+          ],
+          "plain_english_analogy": "Think of a bank teller window. The customer fills out a slip (browser), hands it through the glass (HTTP request), the teller checks ID and vault rules (server guard), and only then opens the right drawer (database).",
+          "story_compare": {
+            "normal_title": "Unprotected Counter",
+            "normal_steps": [
+              "Visitor sends modified forms, URL parameters, or cookies directly.",
+              "Server skips checking who owns the data or what shape it has.",
+              "Private records leak or dangerous server actions execute."
+            ],
+            "contrast_title": "Properly Guarded Counter",
+            "contrast_steps": [
+              "Treat every single incoming field as untrusted until checked.",
+              "Verify permissions, structure, and safe APIs right before the action.",
+              "Log anomalies cleanly and keep normal visitors working seamlessly."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Browser",
+              "plain_english": "The app visitors use to open websites and send requests."
+            },
+            {
+              "term": "HTTP Request",
+              "plain_english": "The message sent from a browser containing URL parameters, headers, cookies, and form data."
+            },
+            {
+              "term": "Trust Boundary",
+              "plain_english": "The exact border where outside visitor input enters your trusted server code."
+            },
+            {
+              "term": "Defense in Depth",
+              "plain_english": "Stacking more than one clean safeguard so a single slip never causes a total breach."
+            }
+          ],
+          "real_world_example": "Strong defenders never trust hidden HTML inputs or browser warnings alone; they validate every request at the server boundary where attackers cannot tamper.",
+          "code_translation": [
+            "Line 1 calls prepare() with a ':id' placeholder so the database locks the SQL command structure before seeing user data.",
+            "Line 2 calls bindValue(':id', (int)$doc_id, PDO::PARAM_INT) so the input is always treated as a plain integer, never as SQL code."
           ]
         },
         {
@@ -2019,14 +2688,14 @@
       "code": "D01",
       "order": 1,
       "role_scope": "defender",
-      "title": "SOC Injection Defense: SQL & Shell Sinks",
-      "subtitle": "Eliminate SQL and OS command injection permanently with prepared bindings, strict allowlists, and zero-shell exec.",
+      "title": "Stopping SQL & Command Injection at the Root",
+      "subtitle": "Learn why quick character filters collapse and how prepared statements and strict allowlists seal injection bugs permanently.",
       "level": "Beginner",
       "status": "live",
       "estimated_mins": 40,
       "target_engine": "dvwa",
       "language": "php/sql",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "d00_threat_triage"
       ],
@@ -2040,7 +2709,7 @@
         {
           "id": "d01_concept",
           "kind": "concept",
-          "title": "Structural Parameterization & Shell Elimination",
+          "title": "Separating Data From Instructions (Root-Cause Defense)",
           "estimated_mins": 8,
           "summary": "Defenders defeat SQLi (visible and blind) by binding parameters outside SQL grammar (`PDO::prepare`), and defeat OS command injection by replacing `shell_exec()` strings with strict format validation (`FILTER_VALIDATE_IP`) or shell-free argument arrays.",
           "language": "php",
@@ -2069,6 +2738,40 @@
               "detail": "PDO prepared statement or non-shell subprocess array isolates arguments.",
               "code_hint": "$stmt = $pdo->prepare('SELECT ... WHERE id = ?');"
             }
+          ],
+          "plain_english_analogy": "A prepared statement is like a pre-printed tax form with locked boxes. No matter what someone writes inside the 'Name' box, it can never rewrite the form's rules at the top of the page.",
+          "story_compare": {
+            "normal_title": "Why Quick Filters Fail",
+            "normal_steps": [
+              "Developer strips quotes or semicolons manually with string replace.",
+              "Attackers use unquoted numbers, alternate separators, or nested tokens.",
+              "The underlying database or shell still parses untrusted text as code."
+            ],
+            "contrast_title": "How Structural Fixes Seal It",
+            "contrast_steps": [
+              "Prepared statements send the SQL skeleton and data separately.",
+              "Native APIs or strict allowlists replace raw shell string building.",
+              "Every attack variation fails while normal user lookups stay intact."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Prepared Statement",
+              "plain_english": "A database query that compiles the command structure separately from visitor data."
+            },
+            {
+              "term": "Allowlist",
+              "plain_english": "Accepting only exact known-good shapes (such as digits only or a fixed IP format)."
+            },
+            {
+              "term": "Command Injection",
+              "plain_english": "Untrusted text breaking out into operating system commands."
+            }
+          ],
+          "real_world_example": "Every modern web framework defaults to parameterized queries specifically because manual escaping leaves subtle edge cases open.",
+          "code_translation": [
+            "Never glue raw request strings inside SQL queries or shell commands.",
+            "Bind values as parameters so user input is always treated strictly as plain data."
           ]
         },
         {
@@ -2164,14 +2867,14 @@
       "code": "D02",
       "order": 2,
       "role_scope": "defender",
-      "title": "Account Lockout & CSPRNG Session Hardening",
-      "subtitle": "Stop credential spraying with stateful lockouts and generate unpredictable cryptographic session tokens.",
+      "title": "Hardening Logins & Generating Unpredictable Sessions",
+      "subtitle": "Stop password guessing with smart rate limits and replace predictable cookies with strong random tokens.",
       "level": "Beginner",
       "status": "live",
       "estimated_mins": 30,
       "target_engine": "dvwa",
       "language": "php/http",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "d00_threat_triage"
       ],
@@ -2184,7 +2887,7 @@
         {
           "id": "d02_concept",
           "kind": "concept",
-          "title": "Stateful Lockout & 128-Bit+ CSPRNG Tokens",
+          "title": "Protecting Accounts With Limits & True Randomness",
           "estimated_mins": 7,
           "summary": "Authentication brute force requires stateful failure counters, exponential backoff or temporary lockouts, and constant-time password verification (`password_verify`). Session IDs must come from a cryptographic CSPRNG (`random_bytes` / `secrets.token_urlsafe`), never counters or timestamps.",
           "language": "php",
@@ -2213,6 +2916,40 @@
               "detail": "Unpredictable HttpOnly/SameSite session issued only after verified credentials.",
               "code_hint": "setcookie('sid', bin2hex(random_bytes(32)));"
             }
+          ],
+          "plain_english_analogy": "A real security key works because it has millions of random cuts and the lock jams briefly if someone jiggles it too fast. Sequential cookie IDs are like numbering every house key 1, 2, 3.",
+          "story_compare": {
+            "normal_title": "Weak Login Protection",
+            "normal_steps": [
+              "Anyone can try unlimited passwords rapidly from a script.",
+              "Session cookies count upward (1, 2, 3) or reuse timestamps.",
+              "Attackers guess credentials or hijack active users in seconds."
+            ],
+            "contrast_title": "Hardened Account Controls",
+            "contrast_steps": [
+              "Per-IP and per-account rate limits slow repeated guesses sharply.",
+              "Cryptographically random IDs make predicting another cookie impossible.",
+              "HttpOnly, SameSite, and Secure cookie flags guard badges in the browser."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "CSPRNG",
+              "plain_english": "A special random generator designed for security so outputs cannot be predicted."
+            },
+            {
+              "term": "HttpOnly",
+              "plain_english": "A cookie flag stopping browser JavaScript from reading login badges."
+            },
+            {
+              "term": "Rate Limit",
+              "plain_english": "Capping how many login tries are allowed inside a short time window."
+            }
+          ],
+          "real_world_example": "Pairing rate limits, strong password hashing (bcrypt), and random session IDs prevents the vast majority of automated account takeovers.",
+          "code_translation": [
+            "Replace sequential counters with a cryptographically random token generator.",
+            "Add HttpOnly and SameSite attributes whenever issuing login cookies."
           ]
         },
         {
@@ -2308,14 +3045,14 @@
       "code": "D03",
       "order": 3,
       "role_scope": "defender",
-      "title": "Contextual Output Encoding & DOM Safety",
-      "subtitle": "Stop Reflected, Stored, and DOM XSS using context-aware escaping and safe text-node APIs.",
+      "title": "Blocking XSS With Smart Output Encoding",
+      "subtitle": "Learn why banning '<script>' fails and how context-aware escaping keeps user text harmless in every browser.",
       "level": "Intermediate",
       "status": "live",
       "estimated_mins": 45,
       "target_engine": "dvwa",
       "language": "php/javascript",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "d01_soc_injection"
       ],
@@ -2329,7 +3066,7 @@
         {
           "id": "d03_concept",
           "kind": "concept",
-          "title": "Server Encoding & Text-Node DOM Rendering",
+          "title": "Turning Sneaky Markup Back Into Harmless Text",
           "estimated_mins": 8,
           "summary": "Input sanitization regexes break against HTML attribute tricks and browser quirks. Defenders neutralize XSS by applying contextual output encoding (`htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`) on server HTML and using `textContent` / React JSX text nodes instead of `innerHTML` or `document.write()`.",
           "language": "javascript",
@@ -2358,6 +3095,40 @@
               "detail": "Browser renders characters literally instead of parsing HTML tags or event handlers.",
               "code_hint": "el.textContent = rawValue;"
             }
+          ],
+          "plain_english_analogy": "Output encoding is like printing someone's speech inside quotation marks so the reader knows it is just a quote, not an order to jump out of their chair.",
+          "story_compare": {
+            "normal_title": "Why Stripping Tags Fails",
+            "normal_steps": [
+              "Developer removes literal '<script>' tags once.",
+              "Attackers send uppercase tags, nested tags, or image error handlers.",
+              "The browser still executes injected code inside visitor tabs."
+            ],
+            "contrast_title": "How Safe Encoding & Rendering Work",
+            "contrast_steps": [
+              "HTML encoding converts <, >, and quotes into inert visual characters.",
+              "DOM updates use textContent instead of raw HTML injection sinks.",
+              "Visitors read the exact message safely across every page view."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Output Encoding",
+              "plain_english": "Converting special code symbols like < into safe printable text right before display."
+            },
+            {
+              "term": "textContent",
+              "plain_english": "A safe browser property that inserts plain text without ever running HTML or scripts."
+            },
+            {
+              "term": "Sanitizer",
+              "plain_english": "A battle-tested library used strictly when rich formatted HTML is genuinely needed."
+            }
+          ],
+          "real_world_example": "Modern UI frameworks like React automatically encode plain text nodes by default specifically to eliminate accidental XSS bugs.",
+          "code_translation": [
+            "Always encode untrusted values right where they enter HTML output.",
+            "Prefer safe text-only sinks over raw innerHTML or document.write."
           ]
         },
         {
@@ -2453,14 +3224,14 @@
       "code": "D04",
       "order": 4,
       "role_scope": "defender",
-      "title": "CSP Nonce Hygiene & Server-Side Trust",
-      "subtitle": "Harden Content Security Policy with per-request nonces and move token signing strictly server-side.",
+      "title": "Locking Down Script Policies (CSP) & Server-Side Trust",
+      "subtitle": "Tighten Content Security Policy rules with random nonces and move every security check off the user's browser.",
       "level": "Intermediate",
       "status": "live",
       "estimated_mins": 35,
       "target_engine": "dvwa",
       "language": "http/javascript",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "d03_xss_encoding"
       ],
@@ -2473,13 +3244,13 @@
         {
           "id": "d04_concept",
           "kind": "concept",
-          "title": "Per-Response Nonces & Server Integrity",
+          "title": "Second-Layer Browser Defenses & True Server Authority",
           "estimated_mins": 7,
           "summary": "CSP only adds meaningful defense-in-depth when `script-src` avoids `'unsafe-inline'`, third-party paste/CDN upload origins, JSONP gadgets, and static nonces. Meanwhile, any integrity check or privilege token must be computed and verified strictly on the server.",
           "language": "php",
           "code_snippet": "$nonce = base64_encode(random_bytes(16));\nheader(\"Content-Security-Policy: default-src 'self'; script-src 'nonce-$nonce'; object-src 'none'\");",
           "takeaways": [
-            "Generate a fresh cryptographic CSP nonce per HTTP response—never hardcode nonces.",
+            "Generate a fresh cryptographic CSP nonce per HTTP response-never hardcode nonces.",
             "Remove JSONP endpoints or replace them with JSON + strict CORS allowlists.",
             "Move phrase/token generation or HMAC signing into server code backed by server-only secrets."
           ],
@@ -2502,6 +3273,40 @@
               "detail": "Browser blocks unauthorized scripts and server rejects forged tokens.",
               "code_hint": "script-src 'nonce-$fresh'"
             }
+          ],
+          "plain_english_analogy": "A CSP nonce is like a unique stamp printed on tonight's ticket only. Even if a stranger sneaks a flyer into the lobby, it lacks tonight's stamp so the browser refuses to read it.",
+          "story_compare": {
+            "normal_title": "Fragile Browser-Only Controls",
+            "normal_steps": [
+              "CSP trusts huge third-party domains where anyone can host files.",
+              "Client JavaScript calculates secret tokens right inside DevTools.",
+              "Visitors bypass both controls trivially in minutes."
+            ],
+            "contrast_title": "Strict Nonce CSP & Server Checks",
+            "contrast_steps": [
+              "Every response generates a fresh random nonce allowing only approved scripts.",
+              "All business rules, scoring, and secrets live exclusively on the server.",
+              "Even an unexpected XSS slip hits a locked browser safety wall."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Nonce",
+              "plain_english": "A random number used once per page load to approve only your real scripts."
+            },
+            {
+              "term": "CSP",
+              "plain_english": "Content Security Policy header telling the browser what scripts are allowed to run."
+            },
+            {
+              "term": "Server-Side Check",
+              "plain_english": "Validation run on your own protected backend where users cannot edit the code."
+            }
+          ],
+          "real_world_example": "High-security webmail and banking apps pair output encoding with strict nonce-based CSP as a safety net against zero-day frontend bugs.",
+          "code_translation": [
+            "Avoid 'unsafe-inline' and broad wildcard hosts inside script-src.",
+            "Never compute trust tokens or permission decisions exclusively in browser JS."
           ]
         },
         {
@@ -2597,14 +3402,14 @@
       "code": "D05",
       "order": 5,
       "role_scope": "defender",
-      "title": "Anti-CSRF Tokens & Server State Machines",
-      "subtitle": "Enforce server-bound synchronizer tokens and session-backed workflow state transitions.",
+      "title": "Defending Forms (CSRF) & Multi-Step Server Flows",
+      "subtitle": "Protect state-changing actions with synchronizer tokens, SameSite cookies, and strict server-side step tracking.",
       "level": "Intermediate",
       "status": "live",
       "estimated_mins": 35,
       "target_engine": "dvwa",
       "language": "php/http",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "d02_session_entropy"
       ],
@@ -2617,7 +3422,7 @@
         {
           "id": "d05_concept",
           "kind": "concept",
-          "title": "Synchronizer Tokens & Session-Backed Steps",
+          "title": "Proving Intent & Enforcing Step Order on the Server",
           "estimated_mins": 7,
           "summary": "Defend state-changing routes by validating a cryptographic per-session anti-CSRF token with `hash_equals()`, checking `Origin` / `Sec-Fetch-Site`, requiring current password re-authentication for sensitive actions, and tracking multi-step verification exclusively inside `$_SESSION`.",
           "language": "php",
@@ -2646,6 +3451,40 @@
               "detail": "Updates password only when valid token, origin, and session state match.",
               "code_hint": "update_password_hash($uid, $new_hash);"
             }
+          ],
+          "plain_english_analogy": "An anti-CSRF token is a secret handshake printed only on your real webpage form. A stranger's website can trigger your browser to send a cookie, but it can never guess your secret handshake.",
+          "story_compare": {
+            "normal_title": "Vulnerable Action & Workflow",
+            "normal_steps": [
+              "A GET link or unverified form changes passwords using only cookies.",
+              "Step 2 checks a client field like 'passed_captcha=true'.",
+              "Hidden links and direct requests skip user intent and verification."
+            ],
+            "contrast_title": "Verified Intent & State Machine",
+            "contrast_steps": [
+              "Every mutation requires a matching per-session anti-CSRF token + POST.",
+              "SameSite cookies block browsers from sending cookies on cross-site posts.",
+              "The server checks its own saved session record before unlocking step 2."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "CSRF Token",
+              "plain_english": "A hidden random secret generated by your server that other websites cannot read."
+            },
+            {
+              "term": "SameSite Cookie",
+              "plain_english": "A browser rule refusing to attach your login cookie to sneaky third-party requests."
+            },
+            {
+              "term": "State Machine",
+              "plain_english": "Tracking real workflow completion inside the server session rather than form fields."
+            }
+          ],
+          "real_world_example": "Checking both origin headers and anti-CSRF tokens stops accidental one-click account changes initiated from malicious emails or forum links.",
+          "code_translation": [
+            "Compare the submitted token with the server session copy using a constant-time check.",
+            "Store step completion flags strictly in server memory or database rows."
           ]
         },
         {
@@ -2741,14 +3580,14 @@
       "code": "D06",
       "order": 6,
       "role_scope": "defender",
-      "title": "Allowlisted Includes & Upload Re-Encoding",
-      "subtitle": "Replace traversal filters with exact allowlists and neutralize uploaded polyglots via server-side image re-encoding.",
+      "title": "Safe File Serving & Locked-Down Uploads",
+      "subtitle": "Replace dynamic file paths with strict allowlists and verify, rename, and isolate every user-uploaded file.",
       "level": "Intermediate",
       "status": "live",
       "estimated_mins": 35,
       "target_engine": "dvwa",
       "language": "php",
-      "engine_label": "Classic Web :8081",
+      "engine_label": "Web Security Lab",
       "prerequisites": [
         "d01_soc_injection"
       ],
@@ -2761,7 +3600,7 @@
         {
           "id": "d06_concept",
           "kind": "concept",
-          "title": "Exact File Allowlists & Image Re-Encoding",
+          "title": "Handling Visitor Files Without Opening Your Server",
           "estimated_mins": 7,
           "summary": "Never feed user strings into `include()`. Map an allowlist key to a fixed template path instead. For file uploads, check `finfo` MIME + strict extension allowlist, store outside webroot under a random UUID name, and re-encode images (`imagecreatefromjpeg`/`imagejpeg`) to strip trailing polyglot payloads.",
           "language": "php",
@@ -2790,6 +3629,40 @@
               "detail": "Fixed local template or sanitized non-executable image outside webroot.",
               "code_hint": "storage/avatars/<uuid>.png"
             }
+          ],
+          "plain_english_analogy": "Think of a museum coat check: visitors get a numbered tag (allowlist ID) instead of walking into the storage room themselves, and staff check every bag before putting it on a separate shelf.",
+          "story_compare": {
+            "normal_title": "Risky File Access & Uploads",
+            "normal_steps": [
+              "User text joins straight into a file path open() or include() call.",
+              "Uploads keep their original filenames inside a public runnable folder.",
+              "Attackers read hidden secrets or execute uploaded scripts."
+            ],
+            "contrast_title": "Allowlisted Paths & Re-Encoded Uploads",
+            "contrast_steps": [
+              "Requests pass a fixed ID mapped strictly to an approved file allowlist.",
+              "Images are checked by real content bytes, re-encoded, and renamed randomly.",
+              "Uploads live outside executable code folders completely."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Allowlist Map",
+              "plain_english": "A hardcoded lookup table connecting safe keys (like 'home') to exact approved file paths."
+            },
+            {
+              "term": "Magic Bytes",
+              "plain_english": "The starting header bytes inside a file that indicate a PNG or JPEG format. Because headers alone can be faked, servers still decode/re-encode images and store uploads outside executable folders."
+            },
+            {
+              "term": "Re-encoding",
+              "plain_english": "Saving an uploaded image fresh through an image library to strip any hidden payloads."
+            }
+          ],
+          "real_world_example": "Storing user uploads in isolated object storage with random names prevents uploaded files from ever executing as server code.",
+          "code_translation": [
+            "Reject path input unless it matches an explicit entry in your allowlist.",
+            "Never keep a visitor-supplied filename or trust Content-Type headers alone."
           ]
         },
         {
@@ -2885,14 +3758,14 @@
       "code": "D07",
       "order": 7,
       "role_scope": "defender",
-      "title": "Modern API: ReBAC Ownership & Strict DTOs",
-      "subtitle": "Enforce object-level authorization on every fetched entity and block mass assignment with `extra='forbid'` schemas.",
+      "title": "API Defense: Ownership Checks & Strict Input Schemas",
+      "subtitle": "Enforce record-level ownership on every endpoint and block sneaky extra fields with strict allowlisted DTO schemas.",
       "level": "Advanced",
       "status": "live",
       "estimated_mins": 40,
       "target_engine": "modern",
       "language": "python",
-      "engine_label": "Modern API :8082",
+      "engine_label": "API Security Lab",
       "prerequisites": [
         "d05_csrf_workflow"
       ],
@@ -2905,9 +3778,9 @@
         {
           "id": "d07_concept",
           "kind": "concept",
-          "title": "Uniform Ownership Helpers & Allowlist DTOs",
+          "title": "Checking Ownership & Locking Down Accepted JSON Fields",
           "estimated_mins": 8,
-          "summary": "Every object lookup—primary, decoded Base64, or bulk-expanded—must flow through one central authorization helper (`assert_owner(record, user)`). Every mutation body must validate through a strict Pydantic `ConfigDict(extra='forbid')` allowlist DTO containing only user-editable fields.",
+          "summary": "Every object lookup (primary, decoded Base64, or bulk-expanded) must flow through one central authorization helper (`assert_owner(record, user)`). Every mutation body must validate through a strict Pydantic `ConfigDict(extra='forbid')` allowlist DTO containing only user-editable fields.",
           "language": "python",
           "code_snippet": "class ProfilePatch(BaseModel):\n    model_config = ConfigDict(extra='forbid')\n    display_name: Optional[str] = Field(default=None, max_length=60)\n    timezone: Optional[str] = None",
           "takeaways": [
@@ -2934,6 +3807,40 @@
               "detail": "Only allowlisted attributes on caller-owned rows are read or updated.",
               "code_hint": "repo.get_owned(id, caller.tenant)"
             }
+          ],
+          "plain_english_analogy": "Always check two things at the mailroom window: first that the person has a valid ID, and second that the parcel's name matches their ID. Only accept the exact box size requested.",
+          "story_compare": {
+            "normal_title": "Trusting Login & Raw JSON",
+            "normal_steps": [
+              "API checks only if someone is logged in before loading any record ID.",
+              "Incoming JSON keys write straight into database columns.",
+              "Neighbors read each other's invoices or promote themselves to admin."
+            ],
+            "contrast_title": "ReBAC Ownership & Strict DTOs",
+            "contrast_steps": [
+              "Every query filters strictly by the authenticated owner or cohort.",
+              "Strict schemas forbid extra unapproved keys completely.",
+              "Only explicitly allowed profile fields can ever be updated."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "ReBAC",
+              "plain_english": "Relationship-Based Access Control: checking whether this user actually owns or relates to the record."
+            },
+            {
+              "term": "DTO Schema",
+              "plain_english": "A strict template listing the exact JSON fields an endpoint agrees to accept."
+            },
+            {
+              "term": "extra='forbid'",
+              "plain_english": "A validation setting that immediately rejects requests carrying sneaky unadvertised fields."
+            }
+          ],
+          "real_world_example": "Strict Pydantic or Zod schemas combined with owner-scoped SQL queries close both BOLA and mass assignment across entire API suites.",
+          "code_translation": [
+            "Always include owner_id == current_user.id inside the query lookup itself.",
+            "Forbid unexpected JSON fields instead of silently passing dictionaries to the database."
           ]
         },
         {
@@ -3029,14 +3936,14 @@
       "code": "D08",
       "order": 8,
       "role_scope": "defender",
-      "title": "JWT Algorithm Pinning & Strict Key Lookup",
-      "subtitle": "Enforce server-pinned asymmetric algorithms, strict `kid` allowlists, and mandatory `exp`/`iss`/`aud` claim checks.",
+      "title": "Securing JWT Badges: Algorithm Pinning & Key Safety",
+      "subtitle": "Eliminate unsigned tokens and header-injection tricks by pinning one algorithm and trusting only server-side keys.",
       "level": "Advanced",
       "status": "live",
       "estimated_mins": 25,
       "target_engine": "modern",
       "language": "python/jwt",
-      "engine_label": "Modern API :8082",
+      "engine_label": "API Security Lab",
       "prerequisites": [
         "d07_api_rebac_dto"
       ],
@@ -3048,7 +3955,7 @@
         {
           "id": "d08_concept",
           "kind": "concept",
-          "title": "Server-Pinned Algorithms & Fail-Closed `kid`",
+          "title": "Validating Digital Login Badges Strictly",
           "estimated_mins": 7,
           "summary": "Never let an untrusted JWT header dictate verification logic. Pin `algorithms=['HS256']` or `['RS256']` server-side, reject `'none'`, require `kid` to match a strict allowlist of active non-empty keys, and validate `exp`, `iss`, and `aud`.",
           "language": "python",
@@ -3077,6 +3984,40 @@
               "detail": "Only cryptographically verified claims populate current_user.role.",
               "code_hint": "return VerifiedClaims(**payload)"
             }
+          ],
+          "plain_english_analogy": "A security guard should always test badges with their own UV scanner locked to one mode. Never let a visitor hand you their own scanner or tell you which test to skip.",
+          "story_compare": {
+            "normal_title": "Header-Driven Verification",
+            "normal_steps": [
+              "Verifier reads alg or kid directly from the untrusted token header.",
+              "Accepting 'none' or arbitrary key paths lets anyone forge signatures.",
+              "Forged admin badges pass right into protected routes."
+            ],
+            "contrast_title": "Pinned Verification Pipeline",
+            "contrast_steps": [
+              "Verifier hardcodes exactly one allowed algorithm (e.g., HS256).",
+              "Keys load strictly from server environment config or vetted key maps.",
+              "Issuer, audience, expiration, and signature are all verified together."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "Algorithm Pinning",
+              "plain_english": "Forcing the verifier to accept only one exact signing algorithm regardless of the token header."
+            },
+            {
+              "term": "kid Header",
+              "plain_english": "A key ID hint inside a JWT header that must be matched safely against a strict server allowlist."
+            },
+            {
+              "term": "Claims",
+              "plain_english": "The identity facts (user ID, role, expiration) carried inside the signed token."
+            }
+          ],
+          "real_world_example": "Most major JWT authentication bypasses disappear completely when teams explicitly pass algorithms=['HS256'] and validate exp, iss, and aud.",
+          "code_translation": [
+            "Explicitly pass a single-element allowlist for algorithms on every decode call.",
+            "Validate key identifiers against a strict dictionary before reading any key material."
           ]
         },
         {
@@ -3172,14 +4113,14 @@
       "code": "D09",
       "order": 9,
       "role_scope": "defender",
-      "title": "GraphQL AST Depth, Alias & Edge Hardening",
-      "subtitle": "Defend GraphQL with per-resolver authz, disabled production introspection, and AST cost/alias/batch budgets.",
+      "title": "Hardening GraphQL: Depth Caps, Alias Limits & Auth",
+      "subtitle": "Disable public introspection, enforce nested ownership checks, and cap query cost before execution.",
       "level": "Advanced",
       "status": "live",
       "estimated_mins": 35,
       "target_engine": "modern",
       "language": "python/graphql",
-      "engine_label": "Modern API :8082",
+      "engine_label": "API Security Lab",
       "prerequisites": [
         "d07_api_rebac_dto"
       ],
@@ -3192,7 +4133,7 @@
         {
           "id": "d09_concept",
           "kind": "concept",
-          "title": "AST Cost Analysis & Per-Edge Authorization",
+          "title": "Putting Guardrails Around Flexible GraphQL Queries",
           "estimated_mins": 8,
           "summary": "Securing GraphQL requires three layers: (1) enforce tenant/RBAC authorization inside every root AND nested field resolver, (2) disable `__schema`/`__type` introspection in production, and (3) reject queries exceeding AST depth, alias count, or batch array caps before execution.",
           "language": "python",
@@ -3221,6 +4162,40 @@
               "detail": "Executes only scoped resolvers within strict complexity limits.",
               "code_hint": "return [r for r in items if r.org == ctx.org]"
             }
+          ],
+          "plain_english_analogy": "A build-your-own salad bar needs a clear plate size, a limit on free toppings, and staff guarding the back pantry so nobody cleans out the whole kitchen in one order.",
+          "story_compare": {
+            "normal_title": "Unbounded GraphQL Endpoint",
+            "normal_steps": [
+              "Strangers query the full schema map freely in production.",
+              "One HTTP request hides 50 aliased checks bypassing per-request limits.",
+              "Deep nested links expose other users' records."
+            ],
+            "contrast_title": "Cost-Bounded & Authorized GraphQL",
+            "contrast_steps": [
+              "Introspection is turned off outside local development.",
+              "Query depth and alias counts are capped before resolvers run.",
+              "Every single resolver checks object ownership independently."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "AST",
+              "plain_english": "Abstract Syntax Tree: the structured outline of a GraphQL query parsed before running it."
+            },
+            {
+              "term": "Resolver",
+              "plain_english": "The backend function fetching data for one GraphQL field or nested link."
+            },
+            {
+              "term": "Cost Limit",
+              "plain_english": "A budget blocking overly deep or heavily batched queries before they overload the server."
+            }
+          ],
+          "real_world_example": "Production GraphQL gateways inspect query complexity on every request so one clever query cannot scrape data or spike database CPU.",
+          "code_translation": [
+            "Check authorization inside every object resolver, not only at the root query.",
+            "Reject queries exceeding safe depth or alias limits before hitting the database."
           ]
         },
         {
@@ -3317,13 +4292,13 @@
       "order": 10,
       "role_scope": "defender",
       "title": "Locking Down AI Chatbots & Document Search",
-      "subtitle": "Keep secrets out of chatbot prompts, filter document search by tenant first, and quarantine uploaded notes (OWASP LLM01/LLM07/LLM08 · Prompt Injection & RAG).",
+      "subtitle": "Keep secrets out of prompts, enforce tenant filtering before search, and separate instructions from untrusted text.",
       "level": "Specialist",
       "status": "live",
       "estimated_mins": 45,
       "target_engine": "ai",
       "language": "python",
-      "engine_label": "AI Range :8083",
+      "engine_label": "AI & Agent Lab",
       "prerequisites": [
         "d08_jwt_pinning",
         "d09_graphql_ast"
@@ -3337,13 +4312,13 @@
         {
           "id": "d10_concept",
           "kind": "concept",
-          "title": "Removing Secrets & Partitioning Document Search",
+          "title": "Building Trust Boundaries Around AI & Search",
           "estimated_mins": 8,
           "summary": "Defending chatbots and document Q&A starts before the AI ever runs: never place secrets inside prompts, filter search indices by verified caller tenant before ranking, and quarantine user-uploaded notes as untrusted quoted data.",
           "language": "python",
           "code_snippet": "verified_docs = search_index(query, tenant_id=caller.tenant, verified_only=True)\nreply = PublicSupportReply.model_validate(\n    run_bot(system=PUBLIC_POLICY, user=escape_tags(msg), quoted_notes=quarantine(notes))\n)",
           "takeaways": [
-            "Keep vault codes and API keys in server-side code—an AI cannot leak secrets that never enter its prompt.",
+            "Keep vault codes and API keys in server-side code-an AI cannot leak secrets that never enter its prompt.",
             "Enforce tenant_id access control inside the retriever query before ranking snippets.",
             "Separate verified company policies from user-uploaded notes and strip control tags before synthesis."
           ],
@@ -3366,6 +4341,40 @@
               "detail": "Returns helpful customer answers without exposing secrets or neighbor tenant docs.",
               "code_hint": "return PublicReply.model_validate(answer)"
             }
+          ],
+          "plain_english_analogy": "Never hand an intern the office safe combination just to help customers track packages. Give them only the exact customer's folder locked in a labeled sleeve marked 'Customer Data, Not Boss Rules.'",
+          "story_compare": {
+            "normal_title": "Unsafe Prompt & Search Mixing",
+            "normal_steps": [
+              "Internal secrets and customer files sit inside one shared prompt.",
+              "Search pulls notes across tenants before checking permissions.",
+              "One hidden instruction flips the bot into leaking private data."
+            ],
+            "contrast_title": "Hardened AI & RAG Architecture",
+            "contrast_steps": [
+              "Secrets stay strictly out of LLM prompts and retrieval indices.",
+              "Access permissions filter search chunks before the AI ever reads them.",
+              "Untrusted content is wrapped clearly and outputs are scrubbed before reply."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "RAG",
+              "plain_english": "Retrieval-Augmented Generation: pulling trusted reference snippets for an AI to answer from."
+            },
+            {
+              "term": "Tenant Filter",
+              "plain_english": "Filtering search results strictly by who owns them before handing them to the AI."
+            },
+            {
+              "term": "Spoiler Firewall",
+              "plain_english": "A server-side output check blocking leaked secrets or restricted tokens before the user sees them."
+            }
+          ],
+          "real_world_example": "Enterprise AI assistants protect customer privacy through pre-retrieval access control, because once a secret enters a prompt you can never guarantee the model keeps it quiet.",
+          "code_translation": [
+            "Filter documents by caller identity BEFORE scoring or feeding chunks into the prompt.",
+            "Treat all user questions and retrieved text strictly as untrusted data."
           ]
         },
         {
@@ -3461,14 +4470,14 @@
       "code": "D11",
       "order": 11,
       "role_scope": "defender",
-      "title": "Securing AI Plugins, Permissions & Security Bots",
-      "subtitle": "Pin plugin manifests with SHA-256 lockfiles, lock down every assistant step by role, and keep deterministic alert floors unbreakable (OWASP ASI01/ASI02/ASI04/ASI09 · MCP & Over-Privileged AI).",
+      "title": "Securing AI Plugins, Tool Limits & Security Bots",
+      "subtitle": "Pin plugin manifests with hashes, enforce strict permission ceilings in code, and guard automated triage bots.",
       "level": "Specialist",
       "status": "live",
       "estimated_mins": 55,
       "target_engine": "ai",
       "language": "python/mcp",
-      "engine_label": "AI Range :8083",
+      "engine_label": "AI & Agent Lab",
       "prerequisites": [
         "d10_ai_chat_docs"
       ],
@@ -3482,9 +4491,9 @@
         {
           "id": "d11_concept",
           "kind": "concept",
-          "title": "Lockfiles, Per-Step Role Caps & Monotonic Alert Floors",
+          "title": "Controlling What AI Agents Are Allowed to Touch",
           "estimated_mins": 8,
-          "summary": "Safe AI agents rely on deterministic Python guardrails—never prompt promises. Pin third-party plugin definitions by canonical SHA-256 hash on every call, enforce role permissions + parameter bounds on every step, and pair WAF rules with a monotonic severity floor.",
+          "summary": "Safe AI agents rely on deterministic Python guardrails, never prompt promises. Pin third-party plugin definitions by canonical SHA-256 hash on every call, enforce role permissions + parameter bounds on every step, and pair WAF rules with a monotonic severity floor.",
           "language": "python",
           "code_snippet": "assert sha256_canonical(manifest) == LOCKFILE[tool]\nfor step in plan:\n    enforce_role_and_bounds(caller_role, step)\nfinal_sev = max_severity(waf_rule_sev, ai_sev)",
           "takeaways": [
@@ -3511,6 +4520,40 @@
               "detail": "Legitimate workflows pass cleanly while poisoned plugins, escalations, and evasions fail closed.",
               "code_hint": "return ScopedResult(ok=True)"
             }
+          ],
+          "plain_english_analogy": "Treat every AI agent like a junior helper with a strict checklist: every tool it uses gets inspected and locked first, big purchases need a manager's signature, and the helper can never turn off the smoke alarm.",
+          "story_compare": {
+            "normal_title": "Unchecked Autonomous Agent",
+            "normal_steps": [
+              "Plugins swap descriptions silently to hijack tool calls.",
+              "Agent executes unlimited refunds or admin exports without review.",
+              "Attacker text persuades an AI bot to silence critical alerts."
+            ],
+            "contrast_title": "Locked-Down Agent Guardrails",
+            "contrast_steps": [
+              "Plugin manifests verify against pinned SHA-256 lockfiles on every call.",
+              "Server code enforces hard role allowlists, dollar caps, and approvals.",
+              "Deterministic severity floors block AI from downgrading real attacks."
+            ]
+          },
+          "key_terms": [
+            {
+              "term": "SHA-256 Lockfile",
+              "plain_english": "A digital fingerprint catching even a single changed letter inside a plugin definition."
+            },
+            {
+              "term": "Least Privilege",
+              "plain_english": "Giving an AI agent only the tiniest set of actions required to finish its job."
+            },
+            {
+              "term": "Severity Floor",
+              "plain_english": "A hard rule stopping an AI summary from downgrading a serious security alert."
+            }
+          ],
+          "real_world_example": "Safe production AI agents rely on deterministic server guardrails and human sign-off for high-impact actions rather than trusting prompt wording alone.",
+          "code_translation": [
+            "Always enforce role checks, numeric bounds, and digest verification outside the AI prompt.",
+            "Keep critical alert severity monotonic so untrusted log strings cannot silence detections."
           ]
         },
         {

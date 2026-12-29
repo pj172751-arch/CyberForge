@@ -26,8 +26,8 @@ import {
 
 const PATH_SUMMARIES = [
   { key: 'foundation', label: 'Path 0 · Foundations', match: (c) => c.status === 'foundation' || /^[ad]00/i.test(String(c.course_id || '')) },
-  { key: 'dvwa', label: 'Path 1 · Classic Web', match: (c) => String(c.target_engine || '').toLowerCase() === 'dvwa' },
-  { key: 'modern', label: 'Path 2 · Modern API', match: (c) => String(c.target_engine || '').toLowerCase() === 'modern' },
+  { key: 'dvwa', label: 'Path 1 · Web Security', match: (c) => String(c.target_engine || '').toLowerCase() === 'dvwa' },
+  { key: 'modern', label: 'Path 2 · API Security', match: (c) => String(c.target_engine || '').toLowerCase() === 'modern' },
   { key: 'ai', label: 'Path 3 · AI & Agents', match: (c) => String(c.target_engine || '').toLowerCase() === 'ai' },
 ];
 
@@ -396,9 +396,9 @@ export default function RoleDashboardView({
               >
                 <div className="text-xs font-mono font-bold text-[#111317]">2. First Live Lab</div>
                 <div className="text-sm font-semibold text-[#111317]">
-                  {firstLiveCourse ? `${getCourseCode(firstLiveCourse)} · Classic Web` : 'Classic Web Range'}
+                  {firstLiveCourse ? `${getCourseCode(firstLiveCourse)} · Web Security Lab` : 'Web Security Lab'}
                 </div>
-                <p className="text-xs text-[#4B5260]">Probe real PHP handlers on isolated :8081.</p>
+                <p className="text-xs text-[#4B5260]">Practice on real isolated web handlers.</p>
               </button>
 
               <button
@@ -430,11 +430,11 @@ export default function RoleDashboardView({
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[#047857]/35 bg-[#047857]/10 text-[#047857] font-bold">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#047857]" />
-                  Engine 3 · AI &amp; Agents Live
+                  AI &amp; Agents Live
                 </span>
                 <span className="font-bold text-[#111317]">{getCourseCode(aiSpotlightCourse)}</span>
                 <span className="px-2 py-0.5 rounded border border-[#111317]/15 bg-[#F3EFE6] text-[#1C1F26]">
-                  AI Range :8083
+                  AI &amp; Agent Lab
                 </span>
               </div>
               <div className="text-base font-bold text-[#111317] text-balance">

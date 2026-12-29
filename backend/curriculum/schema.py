@@ -287,6 +287,25 @@ class ModuleCollection(_StrictModel):
     cwe_options: List[CweOptionSpec] = Field(default_factory=list)
 
 
+class GlossaryTermSpec(_StrictModel):
+    term: str = Field(min_length=1)
+    plain_english: str = Field(min_length=1)
+
+
+class StoryCompareSpec(_StrictModel):
+    normal_title: str = "How It Normally Works"
+    normal_steps: List[str] = Field(min_length=3, max_length=3)
+    contrast_title: str = Field(min_length=1)
+    contrast_steps: List[str] = Field(min_length=3, max_length=3)
+
+    @field_validator("normal_steps", "contrast_steps")
+    @classmethod
+    def check_steps_non_empty(cls, items: List[str]) -> List[str]:
+        if any(not str(item).strip() for item in items):
+            raise ValueError("story_compare steps must be non-empty strings")
+        return items
+
+
 class RoleCourseLessonSection(_StrictModel):
     id: str = Field(min_length=1)
     kind: Literal["concept", "code_walkthrough"]
@@ -299,6 +318,11 @@ class RoleCourseLessonSection(_StrictModel):
     taint_nodes: List[TaintNodeSpec] = Field(default_factory=list)
     highlight_line: Optional[int] = Field(default=None, ge=1)
     highlight_reason: Optional[str] = None
+    plain_english_analogy: Optional[str] = None
+    story_compare: Optional[StoryCompareSpec] = None
+    key_terms: List[GlossaryTermSpec] = Field(default_factory=list)
+    real_world_example: Optional[str] = None
+    code_translation: List[str] = Field(default_factory=list)
 
     @field_validator("takeaways")
     @classmethod

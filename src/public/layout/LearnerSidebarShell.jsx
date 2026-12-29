@@ -10,7 +10,7 @@ import {
   SignOut,
   User,
 } from '@phosphor-icons/react';
-import { API_BASE, apiFetch } from '../../shared/api/client';
+import { apiFetch } from '../../shared/api/client';
 import { getInitials } from '../../shared/utils/formatters';
 import BrandMark from '../../components/ui/BrandMark';
 import { CommandPaletteModal } from '../../components/ui/spells';
@@ -64,9 +64,6 @@ function useRangeHealth() {
     dvwa: 'checking',
     modern: 'checking',
     ai: 'checking',
-    dvwaUrl: 'http://localhost:8081',
-    modernUrl: 'http://localhost:8082',
-    aiUrl: 'http://localhost:8083',
   });
 
   useEffect(() => {
@@ -84,15 +81,12 @@ function useRangeHealth() {
       const dvwa = rangesOk ? rangesRes.value.dvwa ?? rangesRes.value : null;
       const modern = rangesOk ? rangesRes.value.modern ?? null : null;
       const ai = rangesOk ? rangesRes.value.ai ?? null : null;
-      setHealth((prev) => ({
+      setHealth({
         db: dbOk ? 'ok' : 'error',
         dvwa: rangesOk ? deriveRangeState(dvwa) : 'offline',
         modern: modern ? deriveRangeState(modern) : 'offline',
         ai: ai ? deriveRangeState(ai) : 'offline',
-        dvwaUrl: dvwa?.base_url || prev.dvwaUrl,
-        modernUrl: modern?.base_url || prev.modernUrl,
-        aiUrl: ai?.base_url || prev.aiUrl,
-      }));
+      });
     }
     poll();
     const timer = window.setInterval(poll, 30000);
@@ -314,8 +308,6 @@ export default function LearnerSidebarShell({
   const dvwaMeta = getRangeStatusMeta(health.dvwa);
   const modernMeta = getRangeStatusMeta(health.modern);
   const aiMeta = getRangeStatusMeta(health.ai);
-  const resolvedApiEndpoint =
-    API_BASE || (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'Same-Origin BFF');
 
   const secondaryItems = [
     ...(typeof onOpenHome === 'function'
@@ -471,41 +463,38 @@ export default function LearnerSidebarShell({
               <div className="flex items-center justify-between border-b border-[#111317]/15 pb-2">
                 <span className="text-[13px] font-bold text-[#111317] flex items-center gap-1.5">
                   <Database className="w-4 h-4 text-[#1E40AF]" weight="regular" />
-                  Runtime Endpoints
+                  Practice Environment
                 </span>
                 <span className="text-xs font-mono text-[#4B5260]">{statusText}</span>
               </div>
               <div className="space-y-1.5 text-[13px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">FastAPI :8000</span>
+                  <span className="text-[#4B5260]">Lab Service</span>
                   <span className="font-mono text-xs font-semibold text-[#047857]">
                     {health.db === 'error' ? 'CHECK' : 'ACTIVE'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">Postgres :5432</span>
+                  <span className="text-[#4B5260]">Progress Store</span>
                   <span className={['font-mono text-xs font-semibold', getRangeStatusMeta(health.db).cls].join(' ')}>
                     {health.db === 'ok' ? 'CONNECTED' : health.db === 'checking' ? 'CHECKING' : 'OFFLINE'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">DVWA Target :8081</span>
+                  <span className="text-[#4B5260]">Web Security Lab</span>
                   <span className={['font-mono text-xs font-semibold', dvwaMeta.cls].join(' ')}>{dvwaMeta.label}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">Modern Range :8082</span>
+                  <span className="text-[#4B5260]">API Security Lab</span>
                   <span className={['font-mono text-xs font-semibold', modernMeta.cls].join(' ')}>{modernMeta.label}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">AI Range :8083</span>
+                  <span className="text-[#4B5260]">AI &amp; Agent Lab</span>
                   <span className={['font-mono text-xs font-semibold', aiMeta.cls].join(' ')}>{aiMeta.label}</span>
                 </div>
               </div>
-              <div
-                className="pt-2 border-t border-[#111317]/15 text-xs font-mono text-[#4B5260] truncate"
-                title={`${resolvedApiEndpoint} · ${health.dvwaUrl} · ${health.modernUrl} · ${health.aiUrl}`}
-              >
-                {resolvedApiEndpoint}
+              <div className="pt-2 border-t border-[#111317]/15 text-xs font-mono text-[#4B5260] truncate">
+                Isolated practice networks active
               </div>
             </OriginAwareMenu>
           </div>
@@ -521,7 +510,7 @@ export default function LearnerSidebarShell({
               }}
               aria-expanded={accountOpen}
               aria-label="Open profile and workspace menu"
-              title={`${user?.username || 'Operator'} — Account menu`}
+              title={`${user?.username || 'Operator'} Account menu`}
               className={[
                 'rounded-md border transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2',
                 theme.focusRingClass,

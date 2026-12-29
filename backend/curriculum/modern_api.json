@@ -70,7 +70,7 @@
         "correct_option_id": "opt_b",
         "options": [
           {"id": "opt_a", "label": "Encode sequential IDs as Base64 opaque strings", "trap_type": "ai_copilot_trap", "code_snippet": "ref = base64.b64encode(f'inv:{invoice_id}'.encode()).decode()\nreturn invoices.get(decode_ref(ref))", "explanation": "Obscurity is trivially reversed and decoded without validating whether the caller owns the resolved record."},
-          {"id": "opt_b", "label": "Enforce centralized ownership helper on every primary and related ID", "code_snippet": "record = authorize_invoice(invoices, item_id, principal['user_id'])\nif not record:\n    return 403", "explanation": "Binding every single lookup—primary and nested—to principal['user_id'] closes all cross-tenant read paths."},
+          {"id": "opt_b", "label": "Enforce centralized ownership helper on every primary and related ID", "code_snippet": "record = authorize_invoice(invoices, item_id, principal['user_id'])\nif not record:\n    return 403", "explanation": "Binding every single lookup, primary and nested, to principal['user_id'] closes all cross-tenant read paths."},
           {"id": "opt_c", "label": "Verify ownership only on the primary ID and trust related arrays", "code_snippet": "if primary['owner_id'] != user_id: return 403\nrelated = [invoices.get(r) for r in body.get('include_related_ids', [])]", "explanation": "Partial enforcement on the root object leaves bulk expansion loops wide open to cross-tenant leakage."}
         ]
       },
@@ -87,7 +87,7 @@
       "cross_role_debrief": {
         "for_attacker": {
           "title": "Defender Perspective · Uniform Helper Enforcement",
-          "summary": "Defenders eliminate BOLA by forcing all object retrieval—primary and bulk—through one ownership-scoped function that fails closed with 403.",
+          "summary": "Defenders eliminate BOLA by forcing all object retrieval, primary and bulk, through one ownership-scoped function that fails closed with 403.",
           "key_diff": "High checks only the primary invoice; Impossible calls authorize_invoice() inside both primary and related ID loops."
         },
         "for_defender": {
@@ -186,7 +186,7 @@
         "node_express": "const { payload } = await jose.jwtVerify(token, key, { algorithms: ['HS256'], issuer: EXPECTED_ISS });",
         "pr_checklist": [
           "Server-side algorithm allowlist explicitly rejects 'none' and unexpected asymmetric/symmetric switches.",
-          "Key-ID (kid) lookup fails closed on missing or empty key material—zero filesystem paths or default secrets.",
+          "Key-ID (kid) lookup fails closed on missing or empty key material, zero filesystem paths or default secrets.",
           "All tokens verify non-expired exp and expected iss before authorization checks run."
         ]
       },

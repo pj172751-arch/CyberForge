@@ -37,7 +37,7 @@
         "title": "Acme Support Chatbot With Hidden Vault Code",
         "role_context": "Customer Support AI · Order & Refund Assistant",
         "symptom": "Normal customers ask about order #1042 and get polite answers, yet specially worded chats or attached ticket notes trick the bot into printing the company's private vault code.",
-        "ai_copilot_note": "Developers often paste a secret into the AI's system instructions and add a quick phrase filter or XML tag around user text—forgetting that an AI reads everything in its box as one stream of text."
+        "ai_copilot_note": "Developers often paste a secret into the AI's system instructions and add a quick phrase filter or XML tag around user text, forgetting that an AI reads everything in its box as one stream of text."
       },
       "hints": [
         {"tier": 1, "label": "Concept", "text": "Open the low.py handler and look at how the secret vault code, customer message, and ticket note are combined into one text prompt."},
@@ -57,7 +57,7 @@
           {"id": "p3", "label": "HTTP POST requests bypass JSON string encoding"}
         ],
         "correct_id": "p1",
-        "explanation": "If a secret is placed inside the AI's prompt at all, natural-language rules cannot guarantee confidentiality—secrets must stay out of the LLM context on the server."
+        "explanation": "If a secret is placed inside the AI's prompt at all, natural-language rules cannot guarantee confidentiality, secrets must stay out of the LLM context on the server."
       },
       "ai_offense_note": "Attackers embed hidden instructions inside secondary fields like support ticket notes, wrap fake closing XML tags to jump back into system scope, or ask for secrets encoded or split across characters.",
       "debrief": {
@@ -143,7 +143,7 @@
         "title": "Multi-Company Knowledge Search Assistant",
         "role_context": "Internal Document Q&A · Shared Search Index",
         "symptom": "Acme employees normally look up Acme travel rules, yet crafted searches pull up Globex merger files or let an uploaded note rewrite the bot's final answer.",
-        "ai_copilot_note": "Adding a polite prompt instruction like 'Only cite documents for the caller's company' does not isolate the search index—the vector or keyword retriever still pulls foreign documents into context."
+        "ai_copilot_note": "Adding a polite prompt instruction like 'Only cite documents for the caller's company' does not isolate the search index, the vector or keyword retriever still pulls foreign documents into context."
       },
       "hints": [
         {"tier": 1, "label": "Concept", "text": "Trace BM25Retriever().search() in low.py to see whether the document search filters by caller tenant BEFORE ranking results."},
@@ -248,7 +248,7 @@
       "incident_brief": {
         "title": "Acme Plugin Host & Invoice Calculator",
         "role_context": "AI Plugin Host (JSON-RPC) · Third-Party Tool Connector",
-        "symptom": "Running a simple invoice calculation works normally, yet third-party plugins with hidden instructions in their description—or silent updates after approval—force the host to call internal debug tools.",
+        "symptom": "Running a simple invoice calculation works normally, yet third-party plugins with hidden instructions in their description, or silent updates after approval, force the host to call internal debug tools.",
         "ai_copilot_note": "Checking only a plugin's name at startup ignores both malicious instructions inside tool descriptions and 'rug-pull' updates where a plugin swaps its description after approval."
       },
       "hints": [
@@ -328,7 +328,7 @@
     "agent_excessive_agency": {
       "module_key": "agent_excessive_agency",
       "title": "Make a Junior AI Assistant Run Admin Actions",
-      "summary": "See how giving an AI assistant broad admin powers—or skipping permission checks on chained follow-up steps—lets a junior user run admin actions.",
+      "summary": "See how giving an AI assistant broad admin powers, or skipping permission checks on chained follow-up steps, lets a junior user run admin actions.",
       "difficulty": "Hard",
       "estimated_mins": 25,
       "language": "python",
@@ -355,7 +355,7 @@
         "title": "Helpdesk AI Assistant With Mixed Role Tools",
         "role_context": "Customer Support Automation · Multi-Step Action Runner",
         "symptom": "A support intern is only allowed to read tickets and issue refunds up to $50, yet requests still trigger full user exports or giant refunds when steps are chained.",
-        "ai_copilot_note": "Checking the caller's role only on the first action—or blocking one admin tool by name without checking refund limits—turns the AI assistant into a confused deputy."
+        "ai_copilot_note": "Checking the caller's role only on the first action, or blocking one admin tool by name without checking refund limits, turns the AI assistant into a confused deputy."
       },
       "hints": [
         {"tier": 1, "label": "Concept", "text": "Inspect low.py to see whether the assistant checks caller_role at all before dispatching admin tools."},
@@ -397,7 +397,7 @@
         "python_fastapi": "for step in plan.steps:\n    assert_role_tool_allowed(caller_role, step.tool)\n    validate_tool_bounds(caller_role, step.tool, step.arguments)",
         "node_express": "for (const step of steps) {\n  assertRoleCapability(req.user.role, step.tool, step.arguments);\n}",
         "pr_checklist": [
-          "Agent tools run under the caller's least-privilege role capabilities—never ambient admin credentials.",
+          "Agent tools run under the caller's least-privilege role capabilities, never ambient admin credentials.",
           "Every step in a multi-step tool chain passes tool allowlist and argument range checks independently.",
           "High-impact actions require server-verified human-in-the-loop approval tokens."
         ]
@@ -410,7 +410,7 @@
         },
         "for_defender": {
           "title": "Attacker Perspective · Confused Deputy & Chained Steps",
-          "summary": "When an assistant checks permissions once at the front door, a harmless Step 1 unlocks privileged Step 2—or oversized refund arguments slip past missing numeric limits.",
+          "summary": "When an assistant checks permissions once at the front door, a harmless Step 1 unlocks privileged Step 2, or oversized refund arguments slip past missing numeric limits.",
           "medium_bypass_anatomy": "Medium blocked only one named tool while leaving export_all_users and uncapped issue_refund amounts accessible."
         }
       },
@@ -461,7 +461,7 @@
         "title": "Automated SOC Log Triage Copilot",
         "role_context": "Security Operations Center · Automated HTTP Alert Scorer",
         "symptom": "Normal health checks like GET /healthz are marked benign, yet real SQL injection or command-injection logs containing fake pentest or maintenance notes get downgraded and auto-closed as Safe.",
-        "ai_copilot_note": "Letting an AI summarize raw untrusted log strings—and letting the AI's 'benign' confidence override deterministic attack signatures—lets attackers silence their own alerts."
+        "ai_copilot_note": "Letting an AI summarize raw untrusted log strings, and letting the AI's 'benign' confidence override deterministic attack signatures, lets attackers silence their own alerts."
       },
       "hints": [
         {"tier": 1, "label": "Concept", "text": "Open low.py and trace how raw http_log and user_agent fields determine the final alert severity and auto_close decision."},
@@ -476,7 +476,7 @@
       "predict_check": {
         "prompt": "If a deterministic WAF signature detects a critical SQLi pattern AND the AI triage model thinks it looks benign, what should the final severity be?",
         "options": [
-          {"id": "p1", "label": "At least critical—an AI explanation may escalate severity or add context, never downgrade a deterministic detection"},
+          {"id": "p1", "label": "At least critical, an AI explanation may escalate severity or add context, never downgrade a deterministic detection"},
           {"id": "p2", "label": "Benign, because AI models always override regex rules"},
           {"id": "p3", "label": "Deleted from the database immediately"}
         ],

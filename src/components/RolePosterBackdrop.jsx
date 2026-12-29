@@ -75,7 +75,7 @@ export default function RolePosterBackdrop({ role = 'attacker' }) {
           </div>
           <div className="font-mono text-xs text-zinc-300 uppercase tracking-widest">
             <div>LABS // OPERATIONAL MATRIX</div>
-            <div className="text-zinc-400">HOST: 127.0.0.1:8081 (DVWA)</div>
+            <div className="text-zinc-400">ENV: ISOLATED WEB SANDBOX</div>
           </div>
         </div>
       </div>
@@ -221,7 +221,7 @@ export default function RolePosterBackdrop({ role = 'attacker' }) {
 
           <div className="font-mono text-xs text-zinc-400 uppercase tracking-widest pt-1 flex items-center gap-2">
             <span>TARGET_STATUS:</span>
-            <span className="text-emerald-400 font-semibold">[READY // 8081]</span>
+            <span className="text-emerald-400 font-semibold">[READY // SANDBOX]</span>
           </div>
         </div>
 
@@ -233,7 +233,7 @@ export default function RolePosterBackdrop({ role = 'attacker' }) {
           </div>
           <div className="font-mono text-xs text-zinc-400 uppercase tracking-widest max-w-[220px] leading-snug">
             {isAttacker
-              ? '14 LIVE DVWA TARGETS READY FOR AUDIT & INJECTION'
+              ? '14 LIVE WEB LABS READY FOR AUDIT & INJECTION'
               : '14 LIVE DEFENSE LABS READY FOR HARDENING & REPLAY'}
           </div>
         </div>

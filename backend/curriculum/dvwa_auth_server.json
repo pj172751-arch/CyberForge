@@ -183,7 +183,7 @@
         "is_vulnerable": true,
         "cwe_id": "CWE-330",
         "cwe_label": "CWE-330 · Insufficient Entropy",
-        "explanation": "Vulnerable: MD5 hides nothing when the domain is sequential integers — an attacker simply hashes the next integer."
+        "explanation": "Vulnerable: MD5 hides nothing when the domain is sequential integers: an attacker simply hashes the next integer."
       }
     },
     "csrf": {
@@ -449,7 +449,7 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Unchecked Path Traversal", "objective": "Escape web root directories to disclose /etc/passwd.", "clue": "Count parent directory hops from DVWA's module directory up to filesystem root."},
+        "low": {"label": "Low · Unchecked Path Traversal", "objective": "Escape web root directories to disclose /etc/passwd.", "clue": "Count parent directory hops from the web lab module directory up to filesystem root."},
         "medium": {"label": "Medium · Single-Pass Strip Bypass", "objective": "Defeat single-pass str_replace('../') sanitization.", "clue": "Craft nested parent-directory characters that collapse into valid traversal after one strip pass."},
         "high": {"label": "High · File Prefix Constraint", "objective": "Satisfy fnmatch('file*', $page) while reading a local system file.", "clue": "Leverage a built-in PHP stream wrapper URI scheme matching that prefix."}
       },

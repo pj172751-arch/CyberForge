@@ -35,11 +35,6 @@ export function getInitials(input, fallback = 'CF') {
   return source.slice(0, 2).toUpperCase();
 }
 
-export function formatDvwaUrl(pageRef) {
-  const cleanRef = String(pageRef || '').replace(/^\/+/, '');
-  return `http://localhost:8081/${cleanRef}`;
-}
-
 export function formatTargetMeta(challenge, source = null) {
   const pageRef = String(challenge?.dvwa_page_ref || '');
   const isAi =
@@ -53,7 +48,7 @@ export function formatTargetMeta(challenge, source = null) {
       tabLabel: 'Python (AI)',
       tierFilename: (tier) => `${tier}.py`,
       copyLabel: 'Copy Python',
-      rangeBadge: 'AI Range :8083',
+      rangeBadge: 'AI & Agent Lab',
       isModern: false,
       isAi: true,
       showDvwaLinks: false,
@@ -66,7 +61,7 @@ export function formatTargetMeta(challenge, source = null) {
       tabLabel: 'Python Source',
       tierFilename: (tier) => `${tier}.py`,
       copyLabel: 'Copy Python',
-      rangeBadge: 'Modern Range :8082',
+      rangeBadge: 'API Security Lab',
       isModern: true,
       isAi: false,
       showDvwaLinks: false,
@@ -78,10 +73,10 @@ export function formatTargetMeta(challenge, source = null) {
     tabLabel: 'PHP Source',
     tierFilename: (tier) => `${tier}.php`,
     copyLabel: 'Copy PHP',
-    rangeBadge: 'DVWA :8081',
+    rangeBadge: 'Web Security Lab',
     isModern: false,
     isAi: false,
-    showDvwaLinks: true,
+    showDvwaLinks: false,
   };
 }
 

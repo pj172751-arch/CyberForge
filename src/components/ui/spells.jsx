@@ -411,9 +411,8 @@ export function CopyChip({ value, label, className = '' }) {
     const text = String(value ?? '');
     if (!text) return;
     try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      }
+      if (!navigator?.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       if (timerRef.current) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => setCopied(false), 1600);
@@ -573,7 +572,7 @@ export function VerdictStamp({
   return (
     <div
       role="status"
-      aria-label={`${resolvedLabel}${sublabel ? ` — ${sublabel}` : ''}`}
+      aria-label={`${resolvedLabel}${sublabel ? `: ${sublabel}` : ''}`}
       className={[
         'cf-stamp-snap inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded border-2 select-none -rotate-3',
         meta.container,
@@ -647,7 +646,7 @@ export function PacketBeam({
   active = false,
   accent = 'crimson',
   fromLabel = 'Payload',
-  toLabel = 'DVWA :8081',
+  toLabel = 'Isolated Lab',
   statusText,
   className = '',
 }) {

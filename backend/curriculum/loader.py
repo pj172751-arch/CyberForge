@@ -447,6 +447,16 @@ def get_role_course_detail(course_id: str, role: str) -> dict:
             ],
         }
 
+    foundation_labs = []
+    if course.foundation_ids:
+        by_lab_id = {lab.id: lab for lab in get_foundations_catalog().labs}
+        for fid in course.foundation_ids:
+            lab_obj = by_lab_id.get(fid)
+            if lab_obj is None:
+                raise ValueError(f"Course '{course.course_id}' references unknown foundation lab '{fid}'")
+            foundation_labs.append(lab_obj.model_dump(exclude_none=True))
+        foundation_labs.sort(key=lambda item: item.get("order", 0))
+
     return {
         "course_id": course.course_id,
         "code": course.code,
@@ -462,6 +472,7 @@ def get_role_course_detail(course_id: str, role: str) -> dict:
         "engine_label": course.engine_label,
         "prerequisites": list(course.prerequisites),
         "foundation_ids": list(course.foundation_ids),
+        "foundation_labs": foundation_labs,
         "modules": list(course.modules),
         "lesson_sections": [s.model_dump(exclude_none=True) for s in course.lesson_sections],
         "mini_exam": stripped_exam,
@@ -484,10 +495,10 @@ def grade_role_course_exam(course_id: str, role: str, answers: dict[str, str]) -
             score += 1
             diagnostic = q.explanation
         elif not selected_id:
-            diagnostic = "No option selected — review the snippet and choose an answer."
+            diagnostic = "No option selected. Review the snippet and choose an answer."
         else:
             diagnostic = (
-                "Not quite — re-examine how untrusted input interacts with the guard and sink in this snippet."
+                "Not quite. Re-examine how untrusted input interacts with the guard and sink in this snippet."
             )
         per_question.append(
             {

@@ -1,7 +1,7 @@
 {
   "course_id": "course_0_foundations",
   "title": "Course 0.1 · HTTP, Sessions & Taint Flow",
-  "subtitle": "Four interactive client-side micro-labs that establish source-to-sink reasoning before live DVWA execution.",
+  "subtitle": "Four interactive browser sandboxes that build everyday security intuition before live target labs.",
   "labs": [
     {
       "id": "L0.1",
@@ -39,7 +39,7 @@
           }
         ]
       },
-      "success_explanation": "Every HTTP field sent by a client—query strings, headers, cookies, filenames, and bodies—is untrusted input at the server boundary."
+      "success_explanation": "Every HTTP field sent by a client (query strings, headers, cookies, filenames, and bodies) is untrusted input at the server boundary."
     },
     {
       "id": "L0.2",
@@ -179,7 +179,7 @@
         "snippet": "$id = mysqli_real_escape_string($db, $_POST['id']);\n$sql = \"SELECT name FROM users WHERE user_id = $id\";",
         "options": [
           {"id": "a", "label": "Safe, because quotes are escaped", "level_weight": 0},
-          {"id": "b", "label": "Not sure — depends on MariaDB version", "level_weight": 1},
+          {"id": "b", "label": "Not sure, depends on MariaDB version", "level_weight": 1},
           {"id": "c", "label": "Vulnerable, because $id is unquoted numeric SQL", "level_weight": 3}
         ]
       },
@@ -216,7 +216,7 @@
     ],
     "recommended_lens_map": [
       {"min_score": 0, "max_score": 4, "lens_id": "scratch", "rationale": "Start with Course 0.1 Foundations to build wire, taint, and diff intuition before Track I."},
-      {"min_score": 5, "max_score": 8, "lens_id": "basics", "rationale": "Jump directly into Path 1 classic DVWA tracks and preview Modern API & AI paths."},
+      {"min_score": 5, "max_score": 8, "lens_id": "basics", "rationale": "Jump directly into Path 1 Web Security labs and preview API and AI security paths."},
       {"min_score": 9, "max_score": 12, "lens_id": "specialist", "rationale": "Spotlight Modern APIs, Agentic AI Security, and AI-assisted code auditing."}
     ]
   }

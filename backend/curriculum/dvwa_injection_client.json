@@ -72,7 +72,7 @@
         "python_fastapi": "row = db.query(User).filter(User.user_id == int(user_id)).first()\n# Or: session.execute(text('SELECT first_name FROM users WHERE user_id = :id'), {'id': user_id})",
         "node_express": "const [rows] = await pool.execute('SELECT first_name, last_name FROM users WHERE user_id = ? LIMIT 1', [Number(req.query.id)]);",
         "pr_checklist": [
-          "Every SQL query uses parameterized placeholders (?) or ORM typed bindings—zero string interpolation.",
+          "Every SQL query uses parameterized placeholders (?) or ORM typed bindings, zero string interpolation.",
           "Numeric identifiers are cast and validated as positive integers at the request schema boundary.",
           "Database errors are logged server-side and never reflected in HTTP responses."
         ]
@@ -220,7 +220,7 @@
       },
       "hints": [
         {"tier": 1, "label": "Concept", "text": "Locate the shell invocation in low.php and see what OS command wraps the supplied IP string."},
-        {"tier": 2, "label": "Filter & Context", "text": "Check the blacklist substitutions in medium.php and high.php — look carefully at trailing whitespace in high's array!"},
+        {"tier": 2, "label": "Filter & Context", "text": "Check the blacklist substitutions in medium.php and high.php: look carefully at trailing whitespace in high's array!"},
         {"tier": 3, "label": "Verification Strategy", "text": "Keep a valid host prefix intact while chaining a POSIX shell operator not present in the tier's strip table."}
       ],
       "taint_pipeline": [
@@ -313,7 +313,7 @@
       },
       "hints": [
         {"tier": 1, "label": "Concept", "text": "Locate where the server reflects the 'name' query parameter directly into HTML output."},
-        {"tier": 2, "label": "Filter & Context", "text": "Examine how medium.php and high.php strip tag strings — are attribute-based event handlers or mixed-case tags stopped?"},
+        {"tier": 2, "label": "Filter & Context", "text": "Examine how medium.php and high.php strip tag strings: are attribute-based event handlers or mixed-case tags stopped?"},
         {"tier": 3, "label": "Verification Strategy", "text": "Inspect the raw HTTP response body in Wire Inspector to confirm whether HTML brackets and event attributes survived filtering unescaped."}
       ],
       "taint_pipeline": [
@@ -324,14 +324,14 @@
       "predict_check": {
         "prompt": "If preg_replace() strips all <script> tags case-insensitively, can HTML still execute JavaScript?",
         "options": [
-          {"id": "p1", "label": "Yes—other HTML elements support inline DOM event handler attributes"},
-          {"id": "p2", "label": "No—only <script> elements can trigger JS in modern browsers"},
+          {"id": "p1", "label": "Yes, other HTML elements support inline DOM event handler attributes"},
+          {"id": "p2", "label": "No, only <script> elements can trigger JS in modern browsers"},
           {"id": "p3", "label": "Only when served with Content-Type: text/plain"}
         ],
         "correct_id": "p1",
         "explanation": "Media and SVG elements execute JavaScript via attributes like onerror or onload whenever raw HTML tags are accepted."
       },
-      "ai_offense_note": "LLM payload mutators test HTML contexts rapidly—rotating casing on str_replace filters and pivoting to SVG/IMG event handlers when script tags disappear.",
+      "ai_offense_note": "LLM payload mutators test HTML contexts rapidly, rotating casing on str_replace filters and pivoting to SVG/IMG event handlers when script tags disappear.",
       "debrief": {
         "root_cause": "$_GET['name'] is concatenated directly into HTML output without context-aware entity encoding.",
         "impact": "Crafted links execute arbitrary JavaScript in a victim's browser session, enabling hijacking and forged actions.",
@@ -495,7 +495,7 @@
         "title": "Client-Side Locale Picker Widget",
         "role_context": "Multi-Region Frontend Router",
         "symptom": "Browser JavaScript reads the selected language directly from document.location and inserts it into the DOM unsafely.",
-        "ai_copilot_note": "AI snippets often inspect window.location substrings on the client even after server checks validate query strings — forgetting URL hash fragments never reach the server."
+        "ai_copilot_note": "AI snippets often inspect window.location substrings on the client even after server checks validate query strings: forgetting URL hash fragments never reach the server."
       },
       "hints": [
         {"tier": 1, "label": "Concept", "text": "Compare the PHP server handler against the inline JavaScript populating the <select> dropdown in the page."},
@@ -630,7 +630,7 @@
         "python_fastapi": "nonce = secrets.token_urlsafe(16)\nresponse.headers['Content-Security-Policy'] = f\"script-src 'nonce-{nonce}'; object-src 'none'\"",
         "node_express": "const nonce = crypto.randomBytes(16).toString('base64');\nres.setHeader('Content-Security-Policy', `script-src 'nonce-${nonce}'; object-src 'none';`);",
         "pr_checklist": [
-          "Generate CSP nonces with a CSPRNG per HTTP response—never hardcode or cache them.",
+          "Generate CSP nonces with a CSPRNG per HTTP response, never hardcode or cache them.",
           "Remove JSONP endpoints and broad user-content origins from script-src.",
           "Treat CSP as defense-in-depth alongside full context-aware output encoding."
         ]
@@ -649,7 +649,7 @@
       },
       "stage_guides": {
         "low": {"label": "Low · Over-Permissive Origin List", "objective": "Identify and abuse an allowlisted external user-content domain in CSP.", "clue": "Read Content-Security-Policy response header to spot public hosting origins allowed in script-src."},
-        "medium": {"label": "Medium · Predictable Static Nonce", "objective": "Inject inline script carrying the static CSP nonce leaked in headers.", "clue": "Inspect the CSP header across requests — copy the unchanging nonce into your <script> attribute."},
+        "medium": {"label": "Medium · Predictable Static Nonce", "objective": "Inject inline script carrying the static CSP nonce leaked in headers.", "clue": "Inspect the CSP header across requests: copy the unchanging nonce into your <script> attribute."},
         "high": {"label": "High · 'self' JSONP Callback Gadget", "objective": "Exploit same-origin script inclusion via callback gadget inside source/.", "clue": "Probe the local source JSONP callback endpoint under 'self' CSP."}
       },
       "recall_drill": {
@@ -696,8 +696,8 @@
       "predict_check": {
         "prompt": "Does replacing MD5 with SHA-256 and minifying/packing browser JS prevent token forgery?",
         "options": [
-          {"id": "p1", "label": "No—all constants and functions shipped to the browser are readable and runnable by clients"},
-          {"id": "p2", "label": "Yes—SHA-256 cannot be reversed once packed"},
+          {"id": "p1", "label": "No, all constants and functions shipped to the browser are readable and runnable by clients"},
+          {"id": "p2", "label": "Yes, SHA-256 cannot be reversed once packed"},
           {"id": "p3", "label": "Only if eval() is disabled on the server"}
         ],
         "correct_id": "p1",

@@ -763,7 +763,7 @@ export default function HttpWorkbench({
 
           {jsonFieldDraft?.invalid && (
             <div className="text-xs font-mono text-[#B42318]">
-              Invalid JSON in {jsonFieldDraft.key} — fix syntax to sync payload.
+              Invalid JSON in {jsonFieldDraft.key}: fix syntax to sync payload.
             </div>
           )}
         </div>
@@ -824,7 +824,7 @@ export default function HttpWorkbench({
                 id="cf-wb-referer"
                 value={refererHeader}
                 onChange={(e) => onRefererChange(e.target.value)}
-                placeholder={isModernApiMode ? 'http://127.0.0.1:8082/...' : 'http://127.0.0.1:8081/...'}
+                placeholder={isModernApiMode ? 'https://api-lab.local/...' : 'https://web-lab.local/...'}
                 className="h-8 font-mono text-xs bg-white"
                 disabled={isBusy}
               />

@@ -156,7 +156,7 @@ export default function GlassBoxTraceView({
                 <span>AI X-Ray Telemetry Ready</span>
               </span>
               <span className="px-2 py-0.5 rounded border border-white/[0.14] bg-white/[0.06] text-xs font-mono text-[#CBD5E1]">
-                AI Range :8083
+                AI &amp; Agent Lab
               </span>
             </div>
             <p className="text-[14px] text-[#CBD5E1] leading-relaxed">
@@ -300,7 +300,7 @@ export default function GlassBoxTraceView({
                   <p className="text-[13.5px] text-[#E5E9F0] leading-relaxed">{stages[1].summary || 'Evaluated response or tool invocation plan.'}</p>
                   {toolCalls.length === 0 ? (
                     <div className="p-3 rounded bg-[#0E1014] border border-white/[0.1] text-xs font-mono text-[#94A3B8]">
-                      Direct text response path — no external tool or plugin call triggered.
+                      Direct text response path. No external tool or plugin call triggered.
                     </div>
                   ) : (
                     <div className="space-y-2">

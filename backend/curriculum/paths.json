@@ -4,7 +4,7 @@
       "id": "scratch",
       "label": "Starting from scratch",
       "headline": "Build mental models from HTTP requests to server sinks",
-      "description": "Start with interactive Course 0.1 micro-labs before entering classic DVWA offensive and defensive verification.",
+      "description": "Start with interactive Course 0.1 micro-labs before entering Web Security offensive and defensive labs.",
       "spotlight_paths": ["path_0_foundations", "path_1_classic_web"]
     },
     {
@@ -39,7 +39,7 @@
       "path_order": 1,
       "belt_label": "Yellow -> Blue Belt · Classic Web",
       "title": "Path 1 · Classic Web Exploitation & Hardening",
-      "subtitle": "All 14 live DVWA attack and defense challenges organized across four progressive OWASP courses.",
+      "subtitle": "All 14 live Web Security attack and defense challenges organized across four progressive OWASP courses.",
       "experience_level": "Core Practitioner",
       "difficulty": "Easy -> Hard",
       "status": "live",
@@ -241,7 +241,7 @@
       "modules": ["prompt_inject", "rag_poison"],
       "rewind_recap": {
         "summary_points": [
-          "Never place vault secrets inside an LLM prompt—secrets belong strictly in server-side code outside the text window.",
+          "Never place vault secrets inside an LLM prompt, secrets belong strictly in server-side code outside the text window.",
           "Single-pass word blocklists and raw XML wrapper tags fail against synonyms, indirect ticket notes, and closing-tag breakouts.",
           "Document search (RAG) must filter by verified tenant ownership first and treat user-submitted notes as passive quoted data."
         ],

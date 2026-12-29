@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router';
 import {
   ArrowRight,
   ArrowsClockwise,
-  ArrowSquareOut,
   BookOpen,
   BookOpenText,
   CheckCircle,
@@ -11,7 +10,6 @@ import {
   Compass,
   Cube,
   Gear,
-  LockKey,
   ShieldCheck,
   ShieldWarning,
   SlidersHorizontal,
@@ -33,7 +31,6 @@ import {
   locateChallengeSink,
 } from '../../public/api/learnerApi';
 import {
-  formatDvwaUrl,
   formatTargetMeta,
   formatUtcTimestamp,
   getDifficultyVariant,
@@ -630,7 +627,7 @@ export default function DefenderConsole({
 
   useEffect(() => {
     if (isInvalidChallengeRoute) {
-      document.title = 'Target Not Found — CyberForge';
+      document.title = 'Target Not Found | CyberForge';
       return;
     }
     const visibleTitle = selectedChallenge?.title || '';
@@ -816,7 +813,7 @@ export default function DefenderConsole({
       setSubmitError(err.message || 'Failed to apply defense configuration.');
       pushToast(
         isBusy ? 'info' : 'error',
-        isBusy ? 'Range Busy — Retry Shortly' : 'Defense failed',
+        isBusy ? 'Lab Busy: Retry Shortly' : 'Defense failed',
         err.message || 'Unable to apply security tier.'
       );
     } finally {
@@ -865,9 +862,6 @@ export default function DefenderConsole({
       },
     ];
 
-    const showDvwaSecurityAction =
-      !selectedChallenge || formatTargetMeta(selectedChallenge, challengeSource).showDvwaLinks;
-
     const actionItems = [
       {
         id: 'action-next-pending',
@@ -876,17 +870,6 @@ export default function DefenderConsole({
         icon: ShieldWarning,
         onSelect: handleSelectNextPending,
       },
-      ...(showDvwaSecurityAction
-        ? [
-            {
-              id: 'action-dvwa-security',
-              label: 'Open DVWA Security Settings',
-              hint: 'Launch http://localhost:8081/security.php in a new tab',
-              icon: LockKey,
-              onSelect: () => window.open('http://localhost:8081/security.php', '_blank', 'noopener,noreferrer'),
-            },
-          ]
-        : []),
       {
         id: 'action-refresh',
         label: 'Refresh Range Telemetry',
@@ -926,8 +909,6 @@ export default function DefenderConsole({
   }, [
     navItems,
     challenges,
-    selectedChallenge,
-    challengeSource,
     defenseSummaryByChallenge,
     handleSelectNextPending,
     loadData,
@@ -961,7 +942,6 @@ export default function DefenderConsole({
       ? defenseSummaryByChallenge.get(selectedChallenge.challenge_id)
       : null;
     const currentApplied = activeSummary?.latest?.security_level_applied || null;
-    const activeUrl = selectedChallenge ? formatDvwaUrl(selectedChallenge.dvwa_page_ref) : '';
     const displayedResult =
       lastResult && selectedChallenge && lastResult.challenge_id === selectedChallenge.challenge_id
         ? lastResult
@@ -1142,24 +1122,9 @@ export default function DefenderConsole({
 
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
                     <CopyChip
-                      value={
-                        targetMeta.isModern || targetMeta.isAi
-                          ? selectedChallenge.dvwa_page_ref
-                          : activeUrl
-                      }
+                      value={selectedChallenge.dvwa_page_ref}
                       label={selectedChallenge.dvwa_page_ref}
                     />
-                    {targetMeta.showDvwaLinks && (
-                      <a
-                        href={activeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded bg-[#EAE4D7]/80 hover:bg-[#EAE4D7] border border-[#111317]/20 text-xs font-semibold text-[#111317] transition-colors"
-                      >
-                        <span>DVWA</span>
-                        <ArrowSquareOut className="w-3.5 h-3.5 text-[#1E40AF]" weight="bold" />
-                      </a>
-                    )}
                   </div>
                 </div>
 
@@ -1732,7 +1697,7 @@ export default function DefenderConsole({
                       : `No ${targetMeta.rangeBadge} ${targetMeta.tierFilename(sourceTier)} source mapped for this target.`
                   }
                   lineConfirmText={`Line ${diagnosedLine} confirmed as a vulnerable sink handling untrusted input.`}
-                  lineMissText={`Line ${diagnosedLine} is scaffolding/safe context — keep tracing untrusted input toward the sink.`}
+                  lineMissText={`Line ${diagnosedLine} is safe scaffolding context. Keep tracing untrusted input toward the sink.`}
                 />
               }
             />
@@ -2095,7 +2060,7 @@ export default function DefenderConsole({
           }
           subtitle={
             inspectedTarget
-              ? formatDvwaUrl(inspectedTarget.dvwa_page_ref)
+              ? inspectedTarget.dvwa_page_ref
               : undefined
           }
           badge={
@@ -2166,11 +2131,7 @@ export default function DefenderConsole({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[#4B5260]">Target Endpoint</span>
                       <CopyChip
-                        value={
-                          String(inspectedTarget.dvwa_page_ref || '').startsWith('modern/')
-                            ? inspectedTarget.dvwa_page_ref
-                            : formatDvwaUrl(inspectedTarget.dvwa_page_ref)
-                        }
+                        value={inspectedTarget.dvwa_page_ref}
                         label={inspectedTarget.dvwa_page_ref}
                       />
                     </div>

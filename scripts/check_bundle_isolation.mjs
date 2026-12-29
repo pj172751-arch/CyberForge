@@ -58,6 +58,8 @@ const FORBIDDEN_OPS_TOKENS = [
   'RoleDashboardView',
   'CourseCatalogView',
   'TopicCourseRoom',
+  'LessonConceptView',
+  'FoundationSandboxUnit',
   'CourseMiniExam',
   'CourseFocusSidebar',
   'LearnerSidebarShell',

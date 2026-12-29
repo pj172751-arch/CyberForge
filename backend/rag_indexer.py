@@ -214,10 +214,24 @@ def _read_manifest(manifest_path: Path) -> dict:
         return {}
 
 
+def _replace_atomic_with_retry(src: Path, dst: Path, retries: int = 5) -> None:
+    """Retry transient Windows WinError 5/file-lock collisions during atomic replace."""
+    attempts = max(1, retries)
+    for attempt in range(attempts):
+        try:
+            src.replace(dst)
+            return
+        except PermissionError:
+            if attempt >= attempts - 1:
+                src.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05 * (2 ** attempt))
+
+
 def _write_json_atomic(path: Path, payload: dict) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
-    tmp.replace(path)
+    _replace_atomic_with_retry(tmp, path)
 
 
 def _persist_index_state(
@@ -235,7 +249,7 @@ def _persist_index_state(
     # Persist atomically via sibling temp file to prevent corrupt index reads.
     tmp_vec = vec_path.with_suffix(".json.tmp")
     store.persist(persist_path=str(tmp_vec))
-    tmp_vec.replace(vec_path)
+    _replace_atomic_with_retry(tmp_vec, vec_path)
     _write_json_atomic(
         manifest_path,
         {
@@ -389,7 +403,7 @@ def _sync_static_index_locked(
                     file=sys.stderr,
                     flush=True,
                 )
-    else:
+    elif pruned_ids or not manifest or space_changed:
         _persist_index_state(
             target_dir,
             vec_path,

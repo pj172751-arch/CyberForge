@@ -77,6 +77,7 @@ import StudioBriefPanel from './StudioBriefPanel';
 import CourseFocusSidebar from '../../public/learning/CourseFocusSidebar';
 import CourseHub from '../../public/learning/CourseHub';
 import FocusBreadcrumbBar from '../../public/learning/FocusBreadcrumbBar';
+import LabStepRail from '../../public/learning/LabStepRail';
 import ResizableSplitPane from '../../public/learning/ResizableSplitPane';
 
 const AccountHubView = lazy(() =>
@@ -408,7 +409,7 @@ export default function AttackerConsole({
         }
       } catch (err) {
         if (!cancelled) {
-          setLoadError(err.message || 'Unable to load challenges and attempt telemetry.');
+          setLoadError(err.message || 'Unable to load challenges and attempt history.');
         }
       } finally {
         if (!cancelled) {
@@ -446,10 +447,10 @@ export default function AttackerConsole({
           return findInitialTargetId(nextChallenges, nextAttempts);
         });
         if (!silent) {
-          pushToast('info', 'Telemetry synced', 'Loaded latest range challenges and attempt log.');
+          pushToast('info', 'Progress synced', 'Loaded your latest labs and attempt history.');
         }
       } catch (err) {
-        setLoadError(err.message || 'Unable to load challenges and attempt telemetry.');
+        setLoadError(err.message || 'Unable to load challenges and attempt history.');
       } finally {
         setRefreshing(false);
       }
@@ -830,7 +831,7 @@ export default function AttackerConsole({
       setLocateFeedback(res);
       if (res?.correct || res?.sink_located) {
         setSourceFetchNonce((n) => n + 1);
-        pushToast('success', 'Sink Verified', res.feedback || `Line ${lineNum} telemetry unlocked.`);
+        pushToast('success', 'Sink Verified', res.feedback || `Line ${lineNum} sink check passed.`);
       }
     } catch (err) {
       pushToast('error', 'Line Audit Error', err.message || 'Could not verify source line.');
@@ -1068,8 +1069,8 @@ export default function AttackerConsole({
       },
       {
         id: 'action-refresh',
-        label: 'Refresh Range Telemetry',
-        hint: 'Reload challenges and attempt history from PostgreSQL',
+        label: 'Refresh Workspace',
+        hint: 'Reload your latest labs and progress',
         icon: ArrowsClockwise,
         onSelect: () => loadData(),
       },
@@ -1320,6 +1321,32 @@ export default function AttackerConsole({
                 </div>
               </div>
 
+              <LabStepRail
+                role="attacker"
+                completedLabCount={stats.solved}
+                pref={userPrefs?.labGuidePref || 'auto'}
+                onPrefChange={(nextPref) =>
+                  setUserPrefs(saveUserPrefs(user, { labGuidePref: nextPref }))
+                }
+                sinkLocated={Boolean(
+                  challengeSource?.sink_located || displayedResult?.sink_located || showDebrief
+                )}
+                probed={Boolean(challengeSource?.probed || probeResult || showDebrief)}
+                solved={Boolean(showDebrief)}
+                onSelectStep={(stepId) => {
+                  if (stepId === 'locate') {
+                    setLeftSubTab('brief');
+                    setRightSubTab('source');
+                    setSourceTier('low');
+                  } else if (stepId === 'probe' || stepId === 'solve') {
+                    setLeftSubTab('execute');
+                    setFocusEditorNonce((n) => n + 1);
+                  } else if (stepId === 'transfer') {
+                    setLeftSubTab('debrief');
+                  }
+                }}
+              />
+
               {/* 4-Beat Progressive Sub-Tabs: Brief | Execute | Hints | Transfer */}
               <div className="px-3 sm:px-5 py-2 border-b border-[#111317]/15 bg-[#EAE4D7]/35 flex items-center shrink-0">
                 <TabPillGlide
@@ -1465,7 +1492,13 @@ export default function AttackerConsole({
                             Non-Scoring Probe · HTTP {probeResult.dvwa_http_status ?? 200}
                           </Badge>
                           <span className="text-xs font-mono text-[#4B5260]">
-                            {probeResult.verification_mode}
+                            {probeResult.verification_mode === 'dvwa_live'
+                              ? 'Web Lab'
+                              : probeResult.verification_mode === 'modern_live'
+                                ? 'API Lab'
+                                : probeResult.verification_mode === 'ai_live'
+                                  ? 'AI Lab'
+                                  : probeResult.verification_mode}
                           </span>
                         </div>
                         {probeResult.evidence && (
@@ -2110,7 +2143,7 @@ export default function AttackerConsole({
       <div className="lg:h-full lg:min-h-0 flex flex-col gap-3">
         <div className="shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-[#111317] tracking-tight">Attempt Telemetry</h1>
+            <h1 className="text-2xl font-bold text-[#111317] tracking-tight">Attempt History</h1>
             <p className="text-[14px] text-[#4B5260] mt-0.5">
               {attempts.length} submissions · {stats.successSubmissions} verified ·{' '}
               {stats.rejectedSubmissions} rejected · {stats.totalScore} XP

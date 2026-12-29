@@ -660,6 +660,70 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
                 self.assertNotIn(correct_label, item["diagnostic"])
                 self.assertNotIn(f"'{q.correct_id}'", item["diagnostic"])
 
+    def test_schema_option_and_filter_sandbox_validators(self):
+        from pydantic import ValidationError
+        from backend.curriculum.schema import (
+            FoundationInteractiveConfig,
+            FoundationLabSpec,
+            FoundationStepCheck,
+            PatchQuizSpec,
+            PredictCheckSpec,
+        )
+
+        # Duplicate option IDs rejected
+        with self.assertRaises(ValidationError):
+            FoundationStepCheck(
+                id="s1",
+                prompt="Pick one",
+                options=[{"id": "a", "label": "A1"}, {"id": "a", "label": "A2"}],
+                correct_id="a",
+                feedback="ok",
+            )
+        # Missing correct_id rejected
+        with self.assertRaises(ValidationError):
+            PredictCheckSpec(
+                prompt="Predict",
+                options=[{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+                correct_id="z",
+                explanation="ok",
+            )
+        # Missing correct_option_id rejected
+        with self.assertRaises(ValidationError):
+            PatchQuizSpec(
+                prompt="Patch",
+                correct_option_id="missing",
+                options=[
+                    {"id": "a", "label": "A", "code_snippet": "x", "explanation": "e"},
+                    {"id": "b", "label": "B", "code_snippet": "y", "explanation": "e"},
+                    {"id": "c", "label": "C", "code_snippet": "z", "explanation": "e"},
+                ],
+            )
+        # filter_bypass without filter_sandbox rejected
+        with self.assertRaises(ValidationError):
+            FoundationLabSpec(
+                id="L0.3",
+                order=3,
+                title="Bypass",
+                badge="Sandbox",
+                estimated_mins=5,
+                interaction_type="filter_bypass",
+                summary="s",
+                prompt="p",
+                code_or_wire="c",
+                interactive_config=FoundationInteractiveConfig(
+                    steps=[
+                        {
+                            "id": "s1",
+                            "prompt": "p",
+                            "options": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+                            "correct_id": "a",
+                            "feedback": "f",
+                        }
+                    ]
+                ),
+                success_explanation="ok",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,14 +3,12 @@ import {
   CaretUpDown,
   Command,
   Cube,
-  Database,
   Gear,
   MagnifyingGlass,
   SidebarSimple,
   SignOut,
   User,
 } from '@phosphor-icons/react';
-import { apiFetch } from '../../shared/api/client';
 import { getInitials } from '../../shared/utils/formatters';
 import BrandMark from '../../components/ui/BrandMark';
 import { CommandPaletteModal } from '../../components/ui/spells';
@@ -37,66 +35,9 @@ const ROLE_THEMES = {
   },
 };
 
-function deriveRangeState(range) {
-  if (!range) return 'offline';
-  if (range.status === 'ok' || (range.reachable && range.initialized)) return 'ok';
-  if (range.status === 'setup_required' || (range.reachable && !range.initialized)) {
-    return 'setup_required';
-  }
-  return 'offline';
-}
-
-function getRangeStatusMeta(state) {
-  if (state === 'ok') return { label: 'ONLINE', cls: 'text-[#047857]' };
-  if (state === 'setup_required') return { label: 'SETUP', cls: 'text-[#B45309]' };
-  if (state === 'checking') return { label: 'CHECKING', cls: 'text-[#B45309]' };
-  return { label: 'OFFLINE', cls: 'text-[#B42318]' };
-}
-
 function isEditableTarget(target) {
   const tag = target?.tagName?.toLowerCase();
   return tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
-}
-
-function useRangeHealth() {
-  const [health, setHealth] = useState({
-    db: 'checking',
-    dvwa: 'checking',
-    modern: 'checking',
-    ai: 'checking',
-  });
-
-  useEffect(() => {
-    let cancelled = false;
-    async function poll() {
-      const [dbRes, rangesRes] = await Promise.allSettled([
-        apiFetch('/health/db'),
-        apiFetch('/health/ranges').catch(() =>
-          apiFetch('/health/dvwa').then((dvwa) => ({ dvwa, modern: null, ai: null }))
-        ),
-      ]);
-      if (cancelled) return;
-      const dbOk = dbRes.status === 'fulfilled' && dbRes.value?.status === 'ok' && dbRes.value?.database === 'connected';
-      const rangesOk = rangesRes.status === 'fulfilled' && rangesRes.value;
-      const dvwa = rangesOk ? rangesRes.value.dvwa ?? rangesRes.value : null;
-      const modern = rangesOk ? rangesRes.value.modern ?? null : null;
-      const ai = rangesOk ? rangesRes.value.ai ?? null : null;
-      setHealth({
-        db: dbOk ? 'ok' : 'error',
-        dvwa: rangesOk ? deriveRangeState(dvwa) : 'offline',
-        modern: modern ? deriveRangeState(modern) : 'offline',
-        ai: ai ? deriveRangeState(ai) : 'offline',
-      });
-    }
-    poll();
-    const timer = window.setInterval(poll, 30000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  return health;
 }
 
 function RailNavButton({ item, isActive, collapsed, theme, onClick }) {
@@ -162,14 +103,11 @@ export default function LearnerSidebarShell({
   children,
 }) {
   const theme = ROLE_THEMES[roleTheme] || ROLE_THEMES.attacker;
-  const health = useRangeHealth();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [telemetryOpen, setTelemetryOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [autoState, setAutoState] = useState({ autoCollapse, override: null });
 
-  const telemetryAnchorRef = useRef(null);
   const accountAnchorRef = useRef(null);
   const signOutTimerRef = useRef(null);
 
@@ -285,29 +223,6 @@ export default function LearnerSidebarShell({
     const hasProfile = navItems.some((item) => item.id === 'profile');
     return hasProfile ? navItems : [...navItems, { id: 'profile', label: 'Profile', icon: User }];
   }, [navItems]);
-
-  const allRangesOk = health.dvwa === 'ok' && health.modern === 'ok' && health.ai === 'ok';
-  const anyChecking = health.dvwa === 'checking' || health.modern === 'checking' || health.ai === 'checking';
-  const statusDot =
-    health.db === 'error'
-      ? 'bg-[#D92D20]'
-      : health.db === 'checking' || anyChecking || !(health.db === 'ok' && allRangesOk)
-        ? 'bg-[#B45309]'
-        : 'bg-[#047857]';
-  const statusText =
-    health.db === 'error'
-      ? 'DEGRADED'
-      : health.db === 'checking' || anyChecking
-        ? 'SYNC'
-        : health.db === 'ok' && allRangesOk
-          ? 'ONLINE'
-          : health.dvwa === 'setup_required'
-            ? 'SETUP'
-            : 'PARTIAL';
-
-  const dvwaMeta = getRangeStatusMeta(health.dvwa);
-  const modernMeta = getRangeStatusMeta(health.modern);
-  const aiMeta = getRangeStatusMeta(health.ai);
 
   const secondaryItems = [
     ...(typeof onOpenHome === 'function'
@@ -426,88 +341,12 @@ export default function LearnerSidebarShell({
 
         {/* Pinned Footer Dock */}
         <div className="border-t border-[#111317]/15 px-2.5 py-2.5 space-y-1.5 shrink-0">
-          {/* Range Telemetry Trigger & OriginAwareMenu */}
-          <div className="relative">
-            <button
-              ref={telemetryAnchorRef}
-              type="button"
-              onClick={() => {
-                closeAccountMenu();
-                setTelemetryOpen((prev) => !prev);
-              }}
-              aria-expanded={telemetryOpen}
-              aria-label={`Infrastructure telemetry: ${statusText}`}
-              title={`Range Telemetry: ${statusText}`}
-              className={[
-                'rounded-md bg-[#F3EFE6] hover:bg-[#EAE4D7] border border-[#111317]/20 flex items-center text-xs font-mono font-semibold text-[#111317] transition-colors active:scale-[0.98]',
-                'focus-visible:outline-none focus-visible:ring-2',
-                theme.focusRingClass,
-                effectiveCollapsed ? 'w-10 h-9 mx-auto justify-center' : 'w-full h-9 px-2.5 justify-between gap-2',
-              ].join(' ')}
-            >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <span className={['w-2 h-2 rounded-full shrink-0', statusDot].join(' ')} />
-                {!effectiveCollapsed && <span className="truncate">{statusText}</span>}
-              </span>
-              {!effectiveCollapsed && <Database className="w-3.5 h-3.5 text-[#4B5260] shrink-0" weight="regular" />}
-            </button>
-
-            <OriginAwareMenu
-              open={telemetryOpen}
-              onClose={() => setTelemetryOpen(false)}
-              anchorRef={telemetryAnchorRef}
-              origin="bottom-left"
-              ariaLabel="Runtime endpoints telemetry"
-              className="w-72 p-3.5 space-y-2.5"
-            >
-              <div className="flex items-center justify-between border-b border-[#111317]/15 pb-2">
-                <span className="text-[13px] font-bold text-[#111317] flex items-center gap-1.5">
-                  <Database className="w-4 h-4 text-[#1E40AF]" weight="regular" />
-                  Practice Environment
-                </span>
-                <span className="text-xs font-mono text-[#4B5260]">{statusText}</span>
-              </div>
-              <div className="space-y-1.5 text-[13px]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">Lab Service</span>
-                  <span className="font-mono text-xs font-semibold text-[#047857]">
-                    {health.db === 'error' ? 'CHECK' : 'ACTIVE'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">Progress Store</span>
-                  <span className={['font-mono text-xs font-semibold', getRangeStatusMeta(health.db).cls].join(' ')}>
-                    {health.db === 'ok' ? 'CONNECTED' : health.db === 'checking' ? 'CHECKING' : 'OFFLINE'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">Web Security Lab</span>
-                  <span className={['font-mono text-xs font-semibold', dvwaMeta.cls].join(' ')}>{dvwaMeta.label}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">API Security Lab</span>
-                  <span className={['font-mono text-xs font-semibold', modernMeta.cls].join(' ')}>{modernMeta.label}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5260]">AI &amp; Agent Lab</span>
-                  <span className={['font-mono text-xs font-semibold', aiMeta.cls].join(' ')}>{aiMeta.label}</span>
-                </div>
-              </div>
-              <div className="pt-2 border-t border-[#111317]/15 text-xs font-mono text-[#4B5260] truncate">
-                Isolated practice networks active
-              </div>
-            </OriginAwareMenu>
-          </div>
-
           {/* Profile & Account Dock Card + OriginAwareMenu */}
           <div className="relative">
             <button
               ref={accountAnchorRef}
               type="button"
-              onClick={() => {
-                setTelemetryOpen(false);
-                setAccountOpen((prev) => !prev);
-              }}
+              onClick={() => setAccountOpen((prev) => !prev)}
               aria-expanded={accountOpen}
               aria-label="Open profile and workspace menu"
               title={`${user?.username || 'Operator'} Account menu`}

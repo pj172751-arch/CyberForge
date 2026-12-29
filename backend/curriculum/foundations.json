@@ -159,7 +159,7 @@
             "options": [
               {"id": "sep", "label": "Prepared statements bind values outside the SQL parser"},
               {"id": "len", "label": "It limits output rows with LIMIT 1"},
-              {"id": "msg", "label": "It suppresses MariaDB error messages"}
+              {"id": "msg", "label": "It hides database error messages"}
             ],
             "correct_id": "sep",
             "feedback": "Parameterized binding guarantees user input can never alter SQL syntax."
@@ -179,7 +179,7 @@
         "snippet": "$id = mysqli_real_escape_string($db, $_POST['id']);\n$sql = \"SELECT name FROM users WHERE user_id = $id\";",
         "options": [
           {"id": "a", "label": "Safe, because quotes are escaped", "level_weight": 0},
-          {"id": "b", "label": "Not sure, depends on MariaDB version", "level_weight": 1},
+          {"id": "b", "label": "Not sure, depends on the database version", "level_weight": 1},
           {"id": "c", "label": "Vulnerable, because $id is unquoted numeric SQL", "level_weight": 3}
         ]
       },

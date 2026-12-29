@@ -150,7 +150,7 @@ export default function PublicHomePage({
                 <div className="inline-flex flex-wrap items-center gap-4">
                   <span className="cf-stamp-seal cf-mono text-[12px] font-semibold tracking-[0.06em] uppercase">
                     <Lock className="w-3.5 h-3.5 text-[#004437]" weight="bold" />
-                    <span>Verified · 0 Egress</span>
+                    <span>Verified · Safe Sandbox</span>
                   </span>
                 </div>
 
@@ -277,7 +277,7 @@ export default function PublicHomePage({
                 />
               </div>
               <p className="mt-3 cf-mono text-[12px] text-[#2D5148] tracking-[0.04em]">
-                FIG. 02 · THREE ZERO-EGRESS CITADELS (PHP · REST/GRAPHQL · AI/MCP)
+                FIG. 02 · THREE ISOLATED LAB SUITES (WEB · API · AI)
               </p>
             </div>
 
@@ -292,14 +292,14 @@ export default function PublicHomePage({
                 Real targets, sealed completely offline.
               </h2>
               <p className="text-[16px] leading-relaxed text-[#2D5148] text-pretty">
-                Every lab runs on its own internal Docker network with zero internet access and zero cloud keys inside the container. Safe for classrooms and solo laptops.
+                Every lab runs inside an isolated practice environment with no external internet access and no real user data. Safe for classrooms and solo laptops.
               </p>
 
               <ul className="space-y-3 pt-1">
                 {[
-                  'Three isolated practice networks (Web, API, and AI)',
+                  'Three isolated practice areas (Web, API, and AI)',
                   'Deterministic AI replay under 15ms with zero API bills',
-                  'Tracks weak fixes and Red-to-Blue progress in Postgres',
+                  'Tracks weak fixes and Red-to-Blue progress per learner',
                 ].map((line) => (
                   <li key={line} className="flex items-start gap-3 text-[15px] text-[#0B2620]">
                     <CheckCircle className="w-5 h-5 text-[#004437] shrink-0 mt-0.5" weight="bold" />

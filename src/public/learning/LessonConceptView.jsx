@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
-  BookOpenText,
   CheckCircle,
   Clock,
   Code,
@@ -11,21 +10,7 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/primitives';
-
-const STAGE_META = {
-  source: {
-    label: 'Input (Source)',
-    badgeClass: 'bg-[#EAE4D7] text-[#111317] border-[#111317]/20',
-  },
-  guard: {
-    label: 'Check (Guard)',
-    badgeClass: 'bg-[#B45309]/10 text-[#92400E] border-[#B45309]/30',
-  },
-  sink: {
-    label: 'Danger Zone (Sink)',
-    badgeClass: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/30',
-  },
-};
+import { ExplainSimplerButton, InlineCodeText, TaintPipelineGrid } from './lessonPrimitives';
 
 export default function LessonConceptView({
   section,
@@ -54,23 +39,6 @@ export default function LessonConceptView({
     ? (isContrast ? story.contrast_steps : story.normal_steps) || []
     : [];
 
-  function renderInlineCode(text) {
-    const raw = String(text || '');
-    if (!raw.includes('`')) return raw;
-    return raw.split(/(`[^`]+`)/g).map((part, i) =>
-      part.startsWith('`') && part.endsWith('`') && part.length > 2 ? (
-        <code
-          key={i}
-          className="px-1 py-0.5 rounded bg-[#EAE4D7] border border-[#111317]/15 font-mono text-[0.9em] text-[#111317]"
-        >
-          {part.slice(1, -1)}
-        </code>
-      ) : (
-        <React.Fragment key={i}>{part}</React.Fragment>
-      )
-    );
-  }
-
   const explainPrompt = `I am a beginner reading "${section?.title || 'this lesson'}" in ${
     courseTitle || 'my course'
   }. Explain it simply with a fresh everyday analogy and walk me through the key idea step by step.`;
@@ -94,7 +62,7 @@ export default function LessonConceptView({
         <h2 className="text-xl font-bold text-[#111317] text-balance">{section?.title}</h2>
         {section?.summary && (
           <p className="text-[15px] text-[#1C1F26] leading-relaxed text-pretty">
-            {renderInlineCode(section.summary)}
+            <InlineCodeText text={section.summary} />
           </p>
         )}
       </header>
@@ -250,7 +218,7 @@ export default function LessonConceptView({
                   )}
                 </div>
                 <p className="text-[13.5px] text-[#1C1F26] leading-relaxed text-pretty">
-                  {renderInlineCode(stepText)}
+                  <InlineCodeText text={stepText} />
                 </p>
               </div>
             ))}
@@ -259,42 +227,11 @@ export default function LessonConceptView({
       )}
 
       {/* Compact Source -> Guard -> Sink Technical Strip */}
-      {taintNodes.length > 0 && (
-        <section className="space-y-2" aria-label="Input to danger zone flow">
-          <div className="text-xs font-mono font-bold uppercase text-[#4B5260]">
-            Behind the Scenes: Input -&gt; Check -&gt; Danger Zone
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            {taintNodes.map((node, idx) => {
-              const stageKey = String(node?.stage || 'source').toLowerCase();
-              const meta = STAGE_META[stageKey] || STAGE_META.source;
-              const sinkClass =
-                stageKey === 'sink' && palette.isDefender
-                  ? 'bg-[#1E40AF]/10 text-[#1E3A8A] border-[#1E40AF]/30'
-                  : meta.badgeClass;
-              return (
-                <div
-                  key={`${stageKey}-${idx}`}
-                  className="bg-[#F3EFE6] border border-[#D8D2C5] rounded-md p-3 space-y-1.5 flex flex-col justify-between"
-                >
-                  <div className="space-y-1">
-                    <span className={['inline-flex px-2 py-0.5 rounded border text-xs font-mono font-bold uppercase', sinkClass].join(' ')}>
-                      {meta.label}
-                    </span>
-                    <div className="text-[13.5px] font-bold text-[#111317]">{node.label}</div>
-                    <p className="text-xs text-[#4B5260] leading-relaxed text-pretty">{node.detail}</p>
-                  </div>
-                  {node.code_hint && (
-                    <code className="block px-2 py-1 rounded bg-[#0E1014] text-[#ECEFF4] font-mono text-xs whitespace-pre-wrap break-words">
-                      {node.code_hint}
-                    </code>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+      <TaintPipelineGrid
+        nodes={taintNodes}
+        palette={palette}
+        heading="Behind the Scenes: Input -> Check -> Danger Zone"
+      />
 
       {/* 5. Real-World Impact Callout */}
       {section?.real_world_example && (
@@ -381,7 +318,7 @@ export default function LessonConceptView({
                 className="flex items-start gap-2.5 text-[14px] text-[#1C1F26] leading-relaxed"
               >
                 <CheckCircle className="w-4 h-4 text-[#047857] shrink-0 mt-1" weight="bold" />
-                <span className="text-pretty">{renderInlineCode(point)}</span>
+                <span className="text-pretty"><InlineCodeText text={point} /></span>
               </li>
             ))}
           </ul>
@@ -390,18 +327,10 @@ export default function LessonConceptView({
 
       {/* 7. Footer Actions */}
       <footer className="pt-4 border-t border-[#D8D2C5] flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
+        <ExplainSimplerButton
           onClick={() => onExplainSimpler?.(explainPrompt)}
-          className={[
-            'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#111317]/20 bg-[#F3EFE6] hover:bg-[#EAE4D7] text-xs font-semibold text-[#111317] transition-colors cursor-pointer',
-            'focus-visible:outline-none focus-visible:ring-2',
-            palette.ringClass,
-          ].join(' ')}
-        >
-          <BookOpenText className="w-4 h-4 shrink-0" weight="bold" />
-          <span>Confused? Explain this simpler (AI Tutor)</span>
-        </button>
+          ringClass={palette.ringClass}
+        />
 
         {hasNext && (
           <Button variant={palette.buttonVariant} size="md" onClick={onCompleteAndNext}>

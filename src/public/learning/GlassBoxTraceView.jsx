@@ -153,7 +153,7 @@ export default function GlassBoxTraceView({
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 font-bold text-[15px] text-[#ECEFF4]">
                 <Lightning className="w-4 h-4 text-[#60A5FA]" weight="bold" />
-                <span>AI X-Ray Telemetry Ready</span>
+                <span>AI X-Ray Ready</span>
               </span>
               <span className="px-2 py-0.5 rounded border border-white/[0.14] bg-white/[0.06] text-xs font-mono text-[#CBD5E1]">
                 AI &amp; Agent Lab

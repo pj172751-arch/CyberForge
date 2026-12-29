@@ -55,7 +55,7 @@ export default function PublicAuthView({
           </Link>
           <span className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 border border-[#004437]/25 bg-[#FFF3E6] cf-mono text-[12px] font-medium text-[#004437]">
             <span className="w-2 h-2 rounded-full bg-[#004437]" aria-hidden="true" />
-            <span>0 Egress · 3 Engines</span>
+            <span>24 Live Labs · Safe Sandbox</span>
           </span>
         </header>
 

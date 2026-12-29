@@ -29,7 +29,7 @@
       "incident_brief": {
         "title": "Legacy Customer Directory Lookup",
         "role_context": "Customer Support Portal · Profile Search Endpoint",
-        "symptom": "Support agents look up a user record by numeric ID, yet anomalous requests return multiple user rows from MariaDB.",
+        "symptom": "Support agents look up a user record by numeric ID, yet anomalous requests return multiple user rows from the database.",
         "ai_copilot_note": "AI coding assistants frequently fall back to mysqli_real_escape_string() or string interpolation inside quick PHP prototype scripts, leaving unquoted numeric clauses vulnerable."
       },
       "hints": [
@@ -47,7 +47,7 @@
         "options": [
           {"id": "p1", "label": "Because SQL treats bare numeric operands outside quotes as syntax keywords"},
           {"id": "p2", "label": "Because mysqli_real_escape_string() only checks GET requests"},
-          {"id": "p3", "label": "Because MariaDB ignores escaping on SELECT queries"}
+          {"id": "p3", "label": "Because the database ignores escaping on SELECT queries"}
         ],
         "correct_id": "p1",
         "explanation": "Quote escaping leaves unquoted numeric contexts completely unprotected against boolean and UNION syntax."
@@ -241,7 +241,7 @@
       "ai_offense_note": "LLM-assisted fuzzers enumerate POSIX metacharacters (pipes, newlines, subshells, IFS spaces) against error timing or output differences until a separator survives.",
       "debrief": {
         "root_cause": "Untrusted input is concatenated into shell_exec('ping -c 4 ' . $target), allowing arbitrary shell metacharacters.",
-        "impact": "Full Remote Code Execution (RCE) inside the server container, exposing environment secrets and local files.",
+        "impact": "Full Remote Code Execution (RCE) inside the server, exposing environment secrets and local files.",
         "prevention": "Validate strict IPv4 octet structure (filter_var FILTER_VALIDATE_IP) and avoid invoking a shell interpreter."
       },
       "patch_quiz": {
@@ -418,7 +418,7 @@
         "prompt": "Why does sanitizing only the comment textarea fail in Medium tier?",
         "options": [
           {"id": "p1", "label": "The secondary author name field renders into the same HTML block with weaker filtering"},
-          {"id": "p2", "label": "MariaDB decodes HTML entities automatically on INSERT"},
+          {"id": "p2", "label": "The database decodes HTML entities automatically on INSERT"},
           {"id": "p3", "label": "HTML maxlength stops server POST payloads"}
         ],
         "correct_id": "p1",

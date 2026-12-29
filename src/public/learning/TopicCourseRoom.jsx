@@ -27,6 +27,7 @@ import {
 } from '../../shared/api/sessionSync';
 import FoundationSandboxUnit from './FoundationSandboxUnit';
 import LessonConceptView from './LessonConceptView';
+import { ExplainSimplerButton, InlineCodeText } from './lessonPrimitives';
 const CourseMiniExam = lazy(() => import('./CourseMiniExam'));
 const SocraticMentorDrawer = lazy(() => import('./SocraticMentorDrawer'));
 import {
@@ -277,15 +278,14 @@ function WalkthroughPane({
               className="flex items-start gap-2 text-[14px] text-[#4B5260] leading-relaxed"
             >
               <span className="font-mono text-xs font-bold text-[#111317] mt-1">-</span>
-              <span>{point}</span>
+              <span><InlineCodeText text={point} /></span>
             </li>
           ))}
         </ul>
       )}
 
       <footer className="pt-4 border-t border-[#D8D2C5] flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
+        <ExplainSimplerButton
           onClick={() =>
             onExplainSimpler?.(
               `I am working through the code walkthrough "${section?.title || 'this lesson'}" in ${
@@ -293,15 +293,8 @@ function WalkthroughPane({
               }. Explain in plain English what to look for line by line without giving away the answer directly.`
             )
           }
-          className={[
-            'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#111317]/20 bg-[#F3EFE6] hover:bg-[#EAE4D7] text-xs font-semibold text-[#111317] transition-colors cursor-pointer',
-            'focus-visible:outline-none focus-visible:ring-2',
-            palette.ringClass,
-          ].join(' ')}
-        >
-          <BookOpenText className="w-4 h-4 shrink-0" weight="bold" />
-          <span>Confused? Explain this simpler (AI Tutor)</span>
-        </button>
+          ringClass={palette.ringClass}
+        />
 
         {onContinue && (
           <Button variant={palette.buttonVariant} size="md" onClick={onContinue}>
@@ -362,7 +355,7 @@ function LiveLabPane({
       <div className="bg-[#F3EFE6] border border-[#D8D2C5] rounded-md p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-mono font-bold uppercase text-[#4B5260]">
-            Lab Verification Telemetry
+            Lab Progress
           </span>
           <span
             className={[
@@ -643,7 +636,7 @@ function TopicCourseRoomInner({
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[#111317]/20 bg-[#F3EFE6] hover:bg-[#EAE4D7] text-xs font-semibold text-[#111317]"
         >
           <BookOpenText className="w-3.5 h-3.5" weight="bold" />
-          <span>Mentor</span>
+          <span>AI Tutor</span>
         </button>
 
         <button
@@ -673,7 +666,7 @@ function TopicCourseRoomInner({
             mobileRailOpen ? 'block' : 'hidden lg:block',
           ].join(' ')}
         >
-          <div className="p-4 border-b border-[#D8D2C5] space-y-3">
+          <div className="hidden lg:block p-4 border-b border-[#D8D2C5] space-y-3">
             <button
               type="button"
               onClick={() => onBackToCourses?.()}

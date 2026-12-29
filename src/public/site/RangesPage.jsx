@@ -64,7 +64,7 @@ export default function RangesPage({
                   </div>
                   <div className="inline-flex items-center gap-2.5 cf-mono text-[12px] text-[#B7F2E0] border-t border-[#B7F2E0]/20 pt-4">
                     <Lock className="w-4 h-4 shrink-0" weight="bold" />
-                    <span>Network: {eng.network} · Zero Egress</span>
+                    <span>{eng.network} · Offline Safe</span>
                   </div>
                 </div>
 
@@ -164,17 +164,17 @@ export default function RangesPage({
                 How Target Isolation Works
               </p>
               <h2 className="cf-display text-[32px] sm:text-[38px] leading-[1.08] text-[#004437]">
-                Zero host ports. Zero internet egress.
+                Offline safe. Zero external tracking.
               </h2>
               <p className="text-[15px] leading-relaxed text-[#2D5148]">
-                Target containers sit behind reverse proxies on three internal-only Docker bridges. Neither learner payloads nor poisoned AI documents can reach external hosts or application secrets.
+                Every practice lab runs in an isolated local environment with no external internet access. Neither learner payloads nor crafted AI documents can reach outside sites or real user data.
               </p>
             </div>
             <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
               {[
-                { label: 'Network Containment', value: 'Zero Egress', detail: '3 isolated practice networks' },
-                { label: 'AI Determinism', value: '< 15 ms replay', detail: '0 external LLM API keys' },
-                { label: 'Cohort Auditing', value: 'PostgreSQL 16', detail: 'Tracks Weak-Fix Trap rates' },
+                { label: 'Isolation', value: 'Offline Safe', detail: '3 separate practice areas' },
+                { label: 'AI Determinism', value: '< 15 ms replay', detail: 'No external model keys needed' },
+                { label: 'Cohort Auditing', value: 'Built-In Ledger', detail: 'Tracks Weak-Fix Trap rates' },
               ].map((spec) => (
                 <div key={spec.label} className="border border-[#004437]/25 bg-[#F5E5D4] p-4 space-y-1.5">
                   <p className="cf-mono text-[12px] text-[#381932]">{spec.label}</p>

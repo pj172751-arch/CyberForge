@@ -19,7 +19,10 @@ const DEFAULT_PREFS = {
   calmMotion: false,
   keyboardShortcuts: true,
   rememberDrafts: true,
+  labGuidePref: 'auto',
 };
+
+const VALID_LAB_GUIDE_PREFS = new Set(['auto', 'open', 'hidden']);
 
 const VALID_CODE_FONT_SIZES = new Set([13, 14, 15]);
 
@@ -72,6 +75,11 @@ function sanitizePrefs(raw, base = DEFAULT_PREFS) {
       typeof src.rememberDrafts === 'boolean'
         ? src.rememberDrafts
         : Boolean(base.rememberDrafts),
+    labGuidePref: VALID_LAB_GUIDE_PREFS.has(src.labGuidePref)
+      ? src.labGuidePref
+      : VALID_LAB_GUIDE_PREFS.has(base.labGuidePref)
+        ? base.labGuidePref
+        : 'auto',
   };
 }
 

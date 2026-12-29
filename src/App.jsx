@@ -672,14 +672,13 @@ export default function App() {
               <WifiSlash className="w-5 h-5" weight="bold" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-[#111317]">API Unreachable</h1>
-              <p className="text-xs font-mono text-[#B91C1C]">Backend telemetry offline</p>
+              <h1 className="text-lg font-bold text-[#111317]">Service Unavailable</h1>
+              <p className="text-xs font-mono text-[#B91C1C]">Temporarily offline</p>
             </div>
           </div>
           <div className="px-6 py-5 space-y-4">
             <p className="text-[14px] text-[#1C1F26] leading-relaxed">
-              CyberForge could not reach the FastAPI session endpoint. Verify the backend service is
-              running and retry.
+              CyberForge could not verify your session right now. Please try again shortly.
             </p>
             <Button variant="primary" size="md" onClick={hydrateSession}>
               <ArrowsClockwise className="w-4 h-4" weight="bold" />

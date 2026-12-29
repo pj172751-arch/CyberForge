@@ -222,7 +222,7 @@ function buildRetroCards(mode) {
           <circle cx="88" cy="88" r="66" fill="none" stroke={PLUM.ink} strokeWidth="1.5" strokeDasharray="6 6" />
           <MiniLock x={60} y={44} s={1} stroke={PLUM.ink} cutout={PLUM.accent} />
           <text x="88" y="136" textAnchor="middle" fontFamily={FONT_MONO} fontSize="12" fontWeight="700" fill={PLUM.ink}>
-            0 EGRESS
+            SAFE SANDBOX
           </text>
         </svg>
       ),

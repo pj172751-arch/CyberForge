@@ -340,7 +340,7 @@ export const ORBITAL_BANDS = [
     codeRange: 'A00 · D00',
     roleFlavor: 'both',
     title: 'Path 0 · Recon & Trust Boundaries',
-    summary: 'Trace raw HTTP inputs into sinks before touching a live container. See why regex filters break.',
+    summary: 'Trace raw HTTP inputs into sinks before touching a live lab. See why regex filters break.',
     engineTag: 'Client Sandbox · 4 Micro-Labs',
     courseIds: ['a00_foundations', 'd00_threat_triage'],
   },
@@ -549,8 +549,8 @@ export const WORKBENCH_TOOLTIPS = {
     body: 'Every defensive fix is verified against both adversarial probes AND benign user requests so learners cannot pass by breaking the endpoint.',
   },
   zeroEgress: {
-    term: 'Zero-Egress Docker',
-    body: 'Target containers sit on isolated internal Docker bridges with zero outbound internet routes and zero cloud API keys inside the container.',
+    term: 'Isolated Sandbox',
+    body: 'Every practice lab runs offline inside a sealed local environment with no external internet access and no real user data.',
   },
 };
 
@@ -586,7 +586,7 @@ export const ENGINE_CARDS = [
     port: 'Isolated Lab Network',
     labs: '14 live labs',
     network: 'Isolated Web Network',
-    stack: 'PHP · Apache · MariaDB',
+    stack: 'PHP · Web Server · SQL Database',
     attacks: ['SQL Injection (Quoted, Numeric, Blind)', 'OS Command Injection', 'Reflected, Stored & DOM XSS', 'CSRF, CSP, LFI & Upload Bypass'],
     defenseProof: 'Prepared statements, contextual output encoding, CSPRNG tokens, and exact file allowlists verified against benign traffic.',
     redCourse: 'a01_sqli',
@@ -599,7 +599,7 @@ export const ENGINE_CARDS = [
     port: 'Isolated Lab Network',
     labs: '5 live labs',
     network: 'Isolated API Network',
-    stack: 'Python · FastAPI · GraphQL',
+    stack: 'Python · REST & GraphQL',
     attacks: ['BOLA / IDOR across tenant objects', 'Mass assignment privilege escalation', 'JWT alg confusion & kid traversal', 'GraphQL introspection, batching & depth'],
     defenseProof: 'ReBAC ownership enforcement, strict extra="forbid" DTO schemas, RS256 pinning, and AST cost/alias limits.',
     redCourse: 'a09_jwt_auth',
@@ -676,7 +676,7 @@ export const LEGAL_DOCS = {
       {
         id: 'audit',
         heading: '4. Audit Logs & Policy Enforcement',
-        body: 'Registration consent timestamp, policy version (2026-12-demo-v2), exploit attempt outcomes, patch selections, and security strikes are logged inside PostgreSQL to support academic grading, progress tracking, and platform integrity. Raw age values are never written to audit logs.',
+        body: 'Registration consent timestamp, policy version (2026-12-demo-v2), exploit attempt outcomes, patch selections, and security strikes are logged inside our local academic database to support grading, progress tracking, and platform integrity. Raw age values are never written to audit logs.',
       },
       {
         id: 'availability',
@@ -708,8 +708,8 @@ export const LEGAL_DOCS = {
       },
       {
         id: 'telemetry',
-        heading: '4. Lab Telemetry & Zero Third-Party Tracking',
-        body: 'Attempts, defensive patches, and verification outcomes are stored solely inside the local PostgreSQL database. Target containers run on zero-egress internal Docker networks with zero outbound analytics or third-party ad trackers.',
+        heading: '4. Lab Progress Records & Zero Third-Party Tracking',
+        body: 'Attempts, defensive patches, and verification outcomes are stored solely inside the local application database. Practice labs run offline with zero outbound analytics or third-party ad trackers.',
       },
       {
         id: 'deletion',

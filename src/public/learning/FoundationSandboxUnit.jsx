@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
-  BookOpenText,
   CheckCircle,
   Clock,
   Flask,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/primitives';
+import { ExplainSimplerButton, TaintPipelineGrid } from './lessonPrimitives';
 
 const DIFF_BADGE = {
   vulnerable: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/30',
@@ -109,19 +109,7 @@ export default function FoundationSandboxUnit({
       </header>
 
       {/* Optional Taint Nodes (L0.2) */}
-      {taintNodes.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-          {taintNodes.map((node, idx) => (
-            <div key={idx} className="rounded-md border border-[#D8D2C5] bg-[#F3EFE6] p-3 space-y-1.5">
-              <span className="inline-flex px-2 py-0.5 rounded border border-[#111317]/20 bg-[#EAE4D7] text-xs font-mono font-bold uppercase text-[#111317]">
-                {node.stage}
-              </span>
-              <div className="text-[13.5px] font-bold text-[#111317]">{node.label}</div>
-              <p className="text-xs text-[#4B5260] leading-relaxed">{node.detail}</p>
-            </div>
-          ))}
-        </div>
-      )}
+      <TaintPipelineGrid nodes={taintNodes} palette={palette} ariaLabel="Sandbox taint flow" />
 
       {/* Optional 4-Tier Diff Cards (L0.4) */}
       {diffTiers.length > 0 && (
@@ -323,18 +311,10 @@ export default function FoundationSandboxUnit({
       )}
 
       <footer className="pt-4 border-t border-[#D8D2C5] flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
+        <ExplainSimplerButton
           onClick={() => onExplainSimpler?.(explainPrompt)}
-          className={[
-            'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#111317]/20 bg-[#F3EFE6] hover:bg-[#EAE4D7] text-xs font-semibold text-[#111317] transition-colors cursor-pointer',
-            'focus-visible:outline-none focus-visible:ring-2',
-            palette.ringClass,
-          ].join(' ')}
-        >
-          <BookOpenText className="w-4 h-4 shrink-0" weight="bold" />
-          <span>Confused? Explain this simpler (AI Tutor)</span>
-        </button>
+          ringClass={palette.ringClass}
+        />
 
         {onContinue && (
           <Button variant={palette.buttonVariant} size="md" onClick={onContinue}>

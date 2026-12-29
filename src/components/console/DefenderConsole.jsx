@@ -70,6 +70,7 @@ import StudioBriefPanel from './StudioBriefPanel';
 import CourseFocusSidebar from '../../public/learning/CourseFocusSidebar';
 import CourseHub from '../../public/learning/CourseHub';
 import FocusBreadcrumbBar from '../../public/learning/FocusBreadcrumbBar';
+import LabStepRail from '../../public/learning/LabStepRail';
 import ResizableSplitPane from '../../public/learning/ResizableSplitPane';
 
 const AccountHubView = lazy(() =>
@@ -872,8 +873,8 @@ export default function DefenderConsole({
       },
       {
         id: 'action-refresh',
-        label: 'Refresh Range Telemetry',
-        hint: 'Reload challenges, defenses, and alerts from PostgreSQL',
+        label: 'Refresh Workspace',
+        hint: 'Reload your latest labs, defenses, and alerts',
         icon: ArrowsClockwise,
         onSelect: () => loadData(),
       },
@@ -1147,6 +1148,39 @@ export default function DefenderConsole({
                   />
                 </div>
               </div>
+
+              <LabStepRail
+                role="defender"
+                completedLabCount={stats.verified}
+                pref={userPrefs?.labGuidePref || 'auto'}
+                onPrefChange={(nextPref) =>
+                  setUserPrefs(saveUserPrefs(user, { labGuidePref: nextPref }))
+                }
+                sinkLocated={Boolean(
+                  challengeSource?.sink_located ||
+                    displayedResult?.sink_located ||
+                    activeSummary?.verified
+                )}
+                patchPassed={Boolean(
+                  displayedResult?.patch_correct ||
+                    displayedResult?.verified ||
+                    activeSummary?.verified
+                )}
+                verified={Boolean(activeSummary?.verified || displayedResult?.verified)}
+                onSelectStep={(stepId) => {
+                  if (stepId === 'locate') {
+                    setLeftSubTab('brief');
+                    setRightSubTab('source');
+                    setSourceTier('low');
+                  } else if (stepId === 'quiz') {
+                    setLeftSubTab('quiz');
+                  } else if (stepId === 'verify') {
+                    setLeftSubTab('remediate');
+                  } else if (stepId === 'transfer') {
+                    setLeftSubTab('incidents');
+                  }
+                }}
+              />
 
               {/* 4-Beat Progressive Sub-Tabs: Brief | Remediate | Patch Audit | Transfer */}
               <div className="px-3 sm:px-5 py-2 border-b border-[#111317]/15 bg-[#EAE4D7]/35 flex items-center shrink-0">
@@ -2333,7 +2367,7 @@ export default function DefenderConsole({
           subtitle={
             inspectedTarget
               ? `${inspectedTarget.title} (${inspectedTarget.dvwa_page_ref})`
-              : 'System Security Telemetry'
+              : 'Security Alerts'
           }
           badge={
             inspectedAlert && (

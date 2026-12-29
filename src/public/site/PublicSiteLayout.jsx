@@ -221,10 +221,10 @@ export default function PublicSiteLayout({
           <div className="mx-auto max-w-[1360px] px-5 sm:px-8 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div className="inline-flex items-center gap-2.5 cf-mono text-[12px] text-[#FFF3E6]">
               <span className="w-2 h-2 rounded-full bg-[#B7F2E0] shrink-0" aria-hidden="true" />
-              <span>3 Isolated Engines · 0 Outbound Egress · Local Docker Sandbox</span>
+              <span>24 Hands-On Labs · Isolated Practice Sandbox · Offline Safe</span>
             </div>
             <div className="cf-mono text-[12px] text-[#B7F2E0] tracking-[0.04em]">
-              PUBLIC LEARNER PLANE · VER 2026.12
+              LEARNER EDITION · VER 2026.12
             </div>
           </div>
         </div>

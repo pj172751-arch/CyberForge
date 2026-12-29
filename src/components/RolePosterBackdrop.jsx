@@ -122,7 +122,7 @@ export default function RolePosterBackdrop({ role = 'attacker' }) {
 
       <div className="absolute right-4 sm:right-8 top-1/2 -translate-y-1/2 z-10 hidden md:flex items-center gap-3">
         <div className="font-mono text-xs uppercase tracking-widest text-zinc-400 [writing-mode:vertical-lr]">
-          {isAttacker ? 'EXPLOIT DISPATCH FREQ // 142.8 MHZ' : 'TELEMETRY SAMPLING // REALTIME'}
+          {isAttacker ? 'EXPLOIT LAB MODE // INTERACTIVE' : 'DEFENSE LAB MODE // INTERACTIVE'}
         </div>
 
         <svg width="24" height="280" viewBox="0 0 24 280" className="opacity-40">
@@ -216,7 +216,7 @@ export default function RolePosterBackdrop({ role = 'attacker' }) {
           <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed font-sans font-medium">
             {isAttacker
               ? 'Execute precision adversarial workflows: automate reconnaissance, inject structured CVE payloads (SQLi, XSS, RCE), and evaluate target compromise.'
-              : 'Enforce real-time telemetry inspection: synthesize dynamic L4/L7 iptables rules, escalate hardening tiers, and verify vulnerability neutralization.'}
+              : 'Inspect real server logic, escalate hardening tiers, and verify that every root-cause fix blocks live attack replays.'}
           </p>
 
           <div className="font-mono text-xs text-zinc-400 uppercase tracking-widest pt-1 flex items-center gap-2">

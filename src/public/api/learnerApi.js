@@ -40,9 +40,10 @@ export async function submitRoleCourseExam(courseId, answers) {
   });
 }
 
-export async function askSocraticMentor(payload) {
+export async function askSocraticMentor(payload, { signal } = {}) {
   return apiFetch('/api/mentor/ask', {
     method: 'POST',
     body: payload,
+    signal,
   });
 }

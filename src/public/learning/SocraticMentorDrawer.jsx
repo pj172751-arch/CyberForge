@@ -26,9 +26,9 @@ const POSTURE_META = {
 function defaultStarters({ posture, hasChallenge, role, tier }) {
   if (!hasChallenge) {
     return [
-      'How does CyberForge isolate the 3 vulnerable lab engines?',
+      'How do the 4 progressive difficulty tiers teach root-cause fixes?',
       'What is the difference between Attacker and Defender tracks?',
-      'How does the 4-tier progression teach root-cause fixes?',
+      'Where should I start as a complete beginner?',
     ];
   }
   if (posture === 'adaptive_post_solve') {
@@ -167,6 +167,8 @@ export default function SocraticMentorDrawer({
 
   const prevContextRef = useRef(contextKey);
   const lastAutoNonceRef = useRef(0);
+  const abortRef = useRef(null);
+  const dialogRef = useRef(null);
   const sendQuestionRef = useRef(null);
   const prevFocusRef = useRef(null);
   const scrollEndRef = useRef(null);
@@ -175,6 +177,10 @@ export default function SocraticMentorDrawer({
   useEffect(() => {
     if (prevContextRef.current !== contextKey) {
       prevContextRef.current = contextKey;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setSending(false);
+      setSendingStage(0);
       setMessages([]);
       setError('');
       setLastFailedPrompt('');
@@ -191,8 +197,15 @@ export default function SocraticMentorDrawer({
     }
   }, [contextKey, computedPosture, challengeId, role, tier]);
 
+  useEffect(() => () => {
+    abortRef.current?.abort();
+  }, []);
+
   useEffect(() => {
     if (!open) {
+      // Leave abortRef pointing at the active controller so its finally block
+      // clears sending/sendingStage on abort without overwriting a newer request.
+      abortRef.current?.abort();
       const raf = window.requestAnimationFrame(() => setEntered(false));
       if (prevFocusRef.current && typeof prevFocusRef.current.focus === 'function') {
         const el = prevFocusRef.current;
@@ -207,6 +220,29 @@ export default function SocraticMentorDrawer({
       if (evt.key === 'Escape') {
         evt.stopPropagation();
         onClose?.();
+        return;
+      }
+      if (evt.key === 'Tab' && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (!dialogRef.current.contains(document.activeElement)) {
+          evt.preventDefault();
+          (evt.shiftKey ? last : first).focus();
+          return;
+        }
+        if (evt.shiftKey && document.activeElement === first) {
+          evt.preventDefault();
+          last.focus();
+        } else if (!evt.shiftKey && document.activeElement === last) {
+          evt.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKey);
@@ -231,8 +267,20 @@ export default function SocraticMentorDrawer({
   }, [sending]);
 
   useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length, sending]);
+    if (messages.length === 0 && !sending) return;
+    const lastMsg = messages[messages.length - 1];
+    // For mentor replies, align the top of the latest learner+reply pair cleanly inside the scroll pane
+    if (!sending && lastMsg?.sender === 'mentor') {
+      const container = scrollEndRef.current?.parentElement;
+      const nodes = container?.querySelectorAll('[data-cf-msg]');
+      const targetNode = nodes && nodes.length >= 2 ? nodes[nodes.length - 2] : nodes?.[nodes.length - 1];
+      if (targetNode && typeof targetNode.scrollIntoView === 'function') {
+        targetNode.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [sending, messages]);
 
   async function sendQuestion(rawText) {
     const trimmed = String(rawText || '').trim();
@@ -246,6 +294,10 @@ export default function SocraticMentorDrawer({
       }))
       .filter((t) => t.content.length > 0);
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setSending(true);
     setSendingStage(0);
     setError('');
@@ -255,18 +307,22 @@ export default function SocraticMentorDrawer({
     setMessages((prev) => [...prev, { id: userMsgId, sender: 'learner', text: trimmed }]);
 
     try {
-      const data = await askSocraticMentor({
-        question: trimmed,
-        challenge_id: challengeId ? Number(challengeId) : null,
-        course_id: courseId || null,
-        tier: tier || null,
-        last_wire_status:
-          typeof lastWireStatus === 'number' && lastWireStatus >= 100 && lastWireStatus <= 599
-            ? lastWireStatus
-            : null,
-        last_diagnostic: lastDiagnostic ? String(lastDiagnostic).slice(0, 300) : null,
-        history: historyPayload,
-      });
+      const data = await askSocraticMentor(
+        {
+          question: trimmed,
+          challenge_id: challengeId ? Number(challengeId) : null,
+          course_id: courseId || null,
+          tier: tier || null,
+          last_wire_status:
+            typeof lastWireStatus === 'number' && lastWireStatus >= 100 && lastWireStatus <= 599
+              ? lastWireStatus
+              : null,
+          last_diagnostic: lastDiagnostic ? String(lastDiagnostic).slice(0, 300) : null,
+          history: historyPayload,
+        },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted || abortRef.current !== controller) return;
       setHasReply(true);
       setActiveMeta({
         mode: data.mode || 'grounded_local',
@@ -295,14 +351,20 @@ export default function SocraticMentorDrawer({
         },
       ]);
     } catch (err) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) {
+        return;
+      }
       // Preserve draft text so learner never loses their typed question on 429/network error.
       setInput(trimmed);
       setLastFailedPrompt(trimmed);
       setMessages((prev) => prev.filter((m) => m.id !== userMsgId));
       setError(err?.message || 'AI Tutor request failed. Please retry shortly.');
     } finally {
-      setSending(false);
-      setSendingStage(0);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setSending(false);
+        setSendingStage(0);
+      }
     }
   }
 
@@ -359,6 +421,7 @@ export default function SocraticMentorDrawer({
       />
 
       <aside
+        ref={dialogRef}
         className={[
           'relative z-10 w-full max-w-[460px] h-full bg-[#F3EFE6] border-l border-[#111317]/20 flex flex-col overflow-hidden transition-transform duration-[180ms] ease-out motion-reduce:transition-none',
           entered ? 'translate-x-0' : 'translate-x-full',
@@ -396,6 +459,10 @@ export default function SocraticMentorDrawer({
             <button
               type="button"
               onClick={() => {
+                abortRef.current?.abort();
+                abortRef.current = null;
+                setSending(false);
+                setSendingStage(0);
                 setMessages([]);
                 setError('');
                 setLastFailedPrompt('');
@@ -460,7 +527,7 @@ export default function SocraticMentorDrawer({
 
           {messages.map((msg) =>
             msg.sender === 'learner' ? (
-              <div key={msg.id} className="flex justify-end">
+              <div key={msg.id} data-cf-msg="learner" className="flex justify-end scroll-mt-3">
                 <div className="max-w-[85%] rounded-lg bg-[#111317] text-[#FAF8F3] px-3.5 py-2.5 text-[13px] leading-relaxed break-words">
                   {msg.text}
                 </div>
@@ -468,7 +535,8 @@ export default function SocraticMentorDrawer({
             ) : (
               <article
                 key={msg.id}
-                className="rounded-lg bg-[#FAF8F3] border border-[#111317]/15 p-3.5 space-y-2.5"
+                data-cf-msg="mentor"
+                className="rounded-lg bg-[#FAF8F3] border border-[#111317]/15 p-3.5 space-y-2.5 scroll-mt-3"
               >
                 {msg.guardrailTriggered && (
                   <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#B45309]/10 border border-[#B45309]/35 text-xs font-mono font-semibold text-[#92400E]">

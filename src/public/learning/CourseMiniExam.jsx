@@ -11,6 +11,7 @@ import { AlertBanner, Button, EmptyState } from '../../components/ui/primitives'
 import { ButtonToProgress } from '../../components/ui/microSpells';
 import { VerdictStamp } from '../../components/ui/spells';
 import { getRolePalette } from './learningUtils';
+import { InlineCodeText } from './lessonPrimitives';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
@@ -165,7 +166,7 @@ export default function CourseMiniExam({
                 <span className="font-mono text-xs font-bold text-[#4B5260] mr-2 tabular-nums">
                   Q{qIdx + 1}.
                 </span>
-                {q.prompt}
+                <InlineCodeText text={q.prompt} />
               </legend>
 
               {q.code_snippet && (
@@ -229,7 +230,7 @@ export default function CourseMiniExam({
                         {letter}
                       </span>
                       <span className="text-[14px] leading-relaxed flex-1 text-pretty">
-                        {opt.label}
+                        <InlineCodeText text={opt.label} />
                       </span>
                     </label>
                   );
@@ -256,7 +257,7 @@ export default function CourseMiniExam({
                       {diagnostic.correct ? 'Correct' : 'Needs Review'}
                     </div>
                     <p className="text-[14px] text-[#1C1F26] text-pretty">
-                      {diagnostic.diagnostic}
+                      <InlineCodeText text={diagnostic.diagnostic} />
                     </p>
                   </div>
                 </div>

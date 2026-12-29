@@ -398,7 +398,7 @@ function HubWorkspaceSettingsPanel({ user }) {
       id: 'cf-pref-compact-tables',
       key: 'compactTables',
       label: 'Compact Data Rows',
-      description: 'Use tighter vertical cell padding across tables and telemetry logs.',
+      description: 'Use tighter vertical cell padding across tables and activity logs.',
       checked: Boolean(prefs.compactTables),
       onChange: (nextVal) => updatePreference({ compactTables: nextVal }),
     },

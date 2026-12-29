@@ -21,12 +21,25 @@ class FoundationStepOption(_StrictModel):
     label: str = Field(min_length=1)
 
 
+def _validate_unique_option_target(options, target_id: str, field_name: str) -> None:
+    ids = [opt.id for opt in options]
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"Duplicate option id detected in options for {field_name}")
+    if target_id not in set(ids):
+        raise ValueError(f"{field_name} '{target_id}' is not present in options")
+
+
 class FoundationStepCheck(_StrictModel):
     id: str = Field(min_length=1)
     prompt: str = Field(min_length=1)
     options: List[FoundationStepOption] = Field(min_length=2)
     correct_id: str = Field(min_length=1)
     feedback: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_valid_options(self) -> "FoundationStepCheck":
+        _validate_unique_option_target(self.options, self.correct_id, "correct_id")
+        return self
 
 
 class FoundationFilterTestCase(_StrictModel):
@@ -77,6 +90,12 @@ class FoundationLabSpec(_StrictModel):
     code_or_wire: str = Field(min_length=1)
     interactive_config: FoundationInteractiveConfig
     success_explanation: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_filter_sandbox_required(self) -> "FoundationLabSpec":
+        if self.interaction_type == "filter_bypass" and self.interactive_config.filter_sandbox is None:
+            raise ValueError("filter_bypass lab requires interactive_config.filter_sandbox")
+        return self
 
 
 class PlacementOptionSpec(_StrictModel):
@@ -170,6 +189,11 @@ class PredictCheckSpec(_StrictModel):
     correct_id: str = Field(min_length=1)
     explanation: str = Field(min_length=1)
 
+    @model_validator(mode="after")
+    def check_valid_options(self) -> "PredictCheckSpec":
+        _validate_unique_option_target(self.options, self.correct_id, "correct_id")
+        return self
+
 
 class CrossStackFixSpec(_StrictModel):
     php: str = Field(min_length=1)
@@ -233,6 +257,11 @@ class PatchQuizSpec(_StrictModel):
     prompt: str = Field(min_length=1)
     correct_option_id: str = Field(min_length=1)
     options: List[PatchOptionSpec] = Field(min_length=3)
+
+    @model_validator(mode="after")
+    def check_valid_options(self) -> "PatchQuizSpec":
+        _validate_unique_option_target(self.options, self.correct_option_id, "correct_option_id")
+        return self
 
 
 class StageGuideTierSpec(_StrictModel):
@@ -366,11 +395,7 @@ class RoleCourseExamQuestion(_StrictModel):
 
     @model_validator(mode="after")
     def check_valid_options(self) -> "RoleCourseExamQuestion":
-        opt_ids = [o.id for o in self.options]
-        if len(set(opt_ids)) != len(opt_ids):
-            raise ValueError(f"question '{self.id}' has duplicate option IDs")
-        if self.correct_id not in opt_ids:
-            raise ValueError(f"question '{self.id}' correct_id '{self.correct_id}' not in options {opt_ids}")
+        _validate_unique_option_target(self.options, self.correct_id, "correct_id")
         return self
 
 

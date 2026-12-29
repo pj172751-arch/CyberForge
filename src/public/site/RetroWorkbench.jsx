@@ -195,7 +195,7 @@ export default function RetroWorkbench({ currentUser = null }) {
             <div className="lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-6">
               <div className="space-y-4">
                 <p className="cf-mono text-[12px] uppercase tracking-[0.06em] text-[#B7F2E0]">
-                  Replay Telemetry
+                  Replay Verdict
                 </p>
 
                 {probePhase === 'idle' && (

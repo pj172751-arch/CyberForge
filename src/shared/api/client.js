@@ -231,7 +231,7 @@ async function performApiFetch(path, options, hasRetried) {
     });
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
-    throw new Error('Unable to reach CyberForge API. Ensure the backend is running.');
+    throw new Error('Unable to reach CyberForge right now. Please try again.');
   }
 
   if (response.status === 204) {

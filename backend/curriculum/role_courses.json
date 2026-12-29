@@ -206,11 +206,11 @@
               },
               {
                 "id": "b",
-                "label": "Server-side session state stored in Redis"
+                "label": "Private server settings saved only on the server"
               },
               {
                 "id": "c",
-                "label": "TLS cipher suite negotiated by the load balancer"
+                "label": "The website's padlock encryption settings"
               }
             ],
             "correct_id": "a",
@@ -2670,7 +2670,7 @@
               },
               {
                 "id": "b",
-                "label": "Suppressing error logs in php.ini"
+                "label": "Hiding error messages in server settings"
               },
               {
                 "id": "c",

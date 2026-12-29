@@ -348,7 +348,7 @@ function renderAttackContext(mod, payloadText) {
   switch (mod) {
     case 'sqli':
       return {
-        sinkLabel: 'MariaDB SQL Query ($id)',
+        sinkLabel: 'SQL Database Query ($id)',
         line: (
           <>
             <span className="text-[#E5E9F0]">
@@ -725,7 +725,7 @@ export function HttpWireInspector({ wireTrace, role = 'attacker' }) {
           <p className="text-[14px] text-[#C8CFD8] leading-relaxed">
             {isAttacker
               ? 'Submit a request in Execute to inspect live target headers, tokens, HTTP status codes, and response body snippets.'
-              : 'Run a live replay in Remediate to inspect the HTTP wire request, active posture headers, and blocked/breached response telemetry.'}
+              : 'Run a live replay in Remediate to inspect the HTTP wire request, active security headers, and blocked or breached response details.'}
           </p>
         </div>
       </div>
@@ -773,13 +773,20 @@ export function HttpWireInspector({ wireTrace, role = 'attacker' }) {
           </div>
           <div className="p-2.5 rounded bg-[#0B0D11] border border-white/[0.08] text-[#ECEFF4] break-all">
             <span className="text-[#FCD34D] font-bold">{wireTrace.request_method || 'GET'}</span>{' '}
-            {wireTrace.request_url}
+            {String(wireTrace.request_url || '')
+              .replace(/(https?):\/\/(?:127\.0\.0\.1|localhost):8081/gi, '$1://web-lab.local')
+              .replace(/(https?):\/\/(?:127\.0\.0\.1|localhost):8082/gi, '$1://api-lab.local')
+              .replace(/(https?):\/\/(?:127\.0\.0\.1|localhost):8083/gi, '$1://ai-lab.local')}
           </div>
           {reqHeaders.length > 0 && (
             <div className="space-y-1 text-[13px] text-[#D1D5DB]">
               {reqHeaders.map(([k, v]) => (
                 <div key={k} className="break-all">
-                  <span className="text-[#9CA3AF]">{k}:</span> {v}
+                  <span className="text-[#9CA3AF]">{k}:</span>{' '}
+                  {String(v ?? '')
+                    .replace(/(?:127\.0\.0\.1|localhost):8081/gi, 'web-lab.local')
+                    .replace(/(?:127\.0\.0\.1|localhost):8082/gi, 'api-lab.local')
+                    .replace(/(?:127\.0\.0\.1|localhost):8083/gi, 'ai-lab.local')}
                 </div>
               ))}
             </div>

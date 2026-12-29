@@ -81,6 +81,7 @@ export default function App() {
   const location = useLocation();
   const curtainRef = useRef(null);
   const locationRef = useRef(`${location.pathname}${location.search}`);
+  const navigateRef = useRef(navigate);
   const accessExpiresAtRef = useRef(null);
   const currentUserRef = useRef(null);
   const hiddenAtRef = useRef(null);
@@ -88,6 +89,10 @@ export default function App() {
   useEffect(() => {
     locationRef.current = `${location.pathname}${location.search}`;
   }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
 
   const [curtainActive, setCurtainActive] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
@@ -235,7 +240,7 @@ export default function App() {
       const targetLogin = safeNext
         ? `/login?next=${encodeURIComponent(safeNext)}`
         : '/login';
-      navigate(targetLogin, {
+      navigateRef.current(targetLogin, {
         replace: true,
         state: { authNotice: 'session_expired' },
       });
@@ -263,7 +268,7 @@ export default function App() {
         setRoleChoice({ search: null, role: 'attacker' });
         setRememberMe(true);
         setAcceptedTerms(false);
-        navigate('/login', {
+        navigateRef.current('/login', {
           replace: true,
           state: { authNotice: 'signed_out' },
         });
@@ -295,7 +300,7 @@ export default function App() {
       unsubscribeSync();
       setUnauthorizedHandler(null);
     };
-  }, [navigate, hydrateSession, updateAccessExpiresAt]);
+  }, [hydrateSession, updateAccessExpiresAt]);
 
   useEffect(() => {
     const handlePageShow = (event) => {

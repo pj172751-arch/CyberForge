@@ -29,6 +29,20 @@ export const ENGINE_META = {
   },
 };
 
+export function parsePositiveIntParam(raw) {
+  const s = String(raw ?? '').trim();
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+const VALID_ACTIVITY_TYPES = new Set(['all', 'alert', 'attempt', 'defense']);
+
+export function parseActivityTypeParam(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  return VALID_ACTIVITY_TYPES.has(s) ? s : 'all';
+}
+
 export function resolveEngineFromRef(targetRef, explicitEngine) {
   if (explicitEngine && ENGINE_META[explicitEngine]) {
     return explicitEngine;

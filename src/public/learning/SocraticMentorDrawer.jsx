@@ -215,7 +215,10 @@ export default function SocraticMentorDrawer({
       return () => window.cancelAnimationFrame(raf);
     }
     prevFocusRef.current = document.activeElement;
-    const raf = window.requestAnimationFrame(() => setEntered(true));
+    const raf = window.requestAnimationFrame(() => {
+      setEntered(true);
+      inputRef.current?.focus({ preventScroll: true });
+    });
     const handleKey = (evt) => {
       if (evt.key === 'Escape') {
         evt.stopPropagation();
@@ -246,11 +249,9 @@ export default function SocraticMentorDrawer({
       }
     };
     window.addEventListener('keydown', handleKey);
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
     return () => {
       window.cancelAnimationFrame(raf);
       window.removeEventListener('keydown', handleKey);
-      window.clearTimeout(timer);
     };
   }, [open, onClose]);
 

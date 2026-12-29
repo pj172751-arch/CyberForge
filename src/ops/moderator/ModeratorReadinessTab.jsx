@@ -26,6 +26,7 @@ const VALID_ENGINE_IDS = new Set(ENGINE_CHIPS.map((c) => c.id));
 export default function ModeratorReadinessTab({
   readiness = [],
   onOpenLabActivity,
+  onInspectLab,
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTriage = searchParams.get('triage') || 'all';
@@ -216,14 +217,25 @@ export default function ModeratorReadinessTab({
                     )}
                   </div>
 
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onOpenLabActivity?.(row.challenge_id)}
-                  >
-                    <span>Inspect Log</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    {onInspectLab && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onInspectLab(row.challenge_id)}
+                      >
+                        Inspect Lab
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => onOpenLabActivity?.(row.challenge_id)}
+                    >
+                      <span>Inspect Log</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
                 </div>
               </article>
             );

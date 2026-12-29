@@ -183,13 +183,31 @@ export function buildRequestAnatomy(challenge) {
   return { method: 'POST', path: cleanPath, param: 'input', suffix: '' };
 }
 
+export function formatLabRoute(rawRef) {
+  const clean = String(rawRef || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!clean) return '/lab';
+  if (clean.startsWith('vulnerabilities/')) {
+    const slug = clean.slice('vulnerabilities/'.length).replace(/_/g, '-');
+    return `/web/${slug || 'target'}`;
+  }
+  if (clean.startsWith('modern/')) {
+    const slug = clean.slice('modern/'.length).replace(/_/g, '-');
+    return `/api/${slug || 'target'}`;
+  }
+  if (clean.startsWith('ai/')) {
+    const slug = clean.slice('ai/'.length).replace(/_/g, '-');
+    return `/ai/${slug || 'target'}`;
+  }
+  return `/lab/${clean.replace(/_/g, '-')}`;
+}
+
 export function normalizeProgressiveHints(sourceHints, challenge) {
   const byTier = new Map();
   for (const item of Array.isArray(sourceHints) ? sourceHints : []) {
     if (item && Number.isFinite(Number(item.tier))) byTier.set(Number(item.tier), item);
   }
   const vuln = challenge?.vulnerability_type || 'target';
-  const ref = challenge?.dvwa_page_ref || 'endpoint';
+  const ref = challenge?.dvwa_page_ref ? formatLabRoute(challenge.dvwa_page_ref) : 'endpoint';
   return [
     { tier: 1, label: byTier.get(1)?.label || 'Concept', unlocked: true, text: byTier.get(1)?.text || `Trace how user-supplied input flows into the ${vuln} handler at ${ref} without sufficient sanitization.` },
     { tier: 2, label: byTier.get(2)?.label || 'Syntax / Filter Clue', unlocked: Boolean(byTier.get(2)?.text), text: byTier.get(2)?.text || '' },

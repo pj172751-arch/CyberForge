@@ -15,6 +15,7 @@ export default function LabStepRail({
   patchPassed = false,
   solved = false,
   verified = false,
+  transferViewed = false,
   onSelectStep,
 }) {
   const isDefender = role === 'defender';
@@ -23,13 +24,13 @@ export default function LabStepRail({
         { id: 'locate', label: 'Find Weak Line', done: sinkLocated },
         { id: 'quiz', label: 'Patch Audit', done: patchPassed },
         { id: 'verify', label: 'Apply & Verify', done: verified },
-        { id: 'transfer', label: 'Transfer', done: verified },
+        { id: 'transfer', label: 'Transfer', done: Boolean(verified && transferViewed) },
       ]
     : [
         { id: 'locate', label: 'Find Weak Line', done: sinkLocated },
         { id: 'probe', label: 'Safe Probe', done: probed || solved },
         { id: 'solve', label: 'Solve Lab', done: solved },
-        { id: 'transfer', label: 'Transfer', done: solved },
+        { id: 'transfer', label: 'Transfer', done: Boolean(solved && transferViewed) },
       ];
 
   const doneCount = steps.filter((s) => s.done).length;

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   ChartBar,
   Gear,
@@ -19,7 +19,7 @@ import { RouteFeedback } from '../../components/ui/RouteFeedback';
 import { AlertBanner, SkeletonRows } from '../../components/ui/primitives';
 import { TactileToast } from '../../components/ui/spells';
 import OpsSidebarShell from '../layout/OpsSidebarShell';
-import { useOpsToasts } from '../opsUtils';
+import { parseActivityTypeParam, parsePositiveIntParam, useOpsToasts } from '../opsUtils';
 
 const OpsAccountPanel = lazy(() => import('../components/OpsAccountPanel'));
 const ModeratorOverviewTab = lazy(() => import('./ModeratorOverviewTab'));
@@ -32,6 +32,7 @@ const ModeratorActivityTab = lazy(() => import('./ModeratorActivityTab'));
 export default function ModeratorWorkspace({ user, onSignOut, onOpenOverview }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const routeInfo = useMemo(
     () => classifyOpsPath(location.pathname, 'moderator'),
@@ -57,8 +58,6 @@ export default function ModeratorWorkspace({ user, onSignOut, onOpenOverview }) 
   const [readiness, setReadiness] = useState([]);
   const [activity, setActivity] = useState([]);
 
-  const [eventTypeFilter, setEventTypeFilter] = useState('all');
-  const [challengeFilter, setChallengeFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   const [loading, setLoading] = useState(true);
@@ -71,6 +70,63 @@ export default function ModeratorWorkspace({ user, onSignOut, onOpenOverview }) 
 
   const [compactTables, setCompactTables] = useState(() => getUserPrefs(user).compactTables);
   const [autoPoll, setAutoPoll] = useState(() => getUserPrefs(user).autoRefreshActivity);
+
+  const eventTypeFilter =
+    activeTab === 'activity' ? parseActivityTypeParam(searchParams.get('type')) : 'all';
+  const rawChallengeParam =
+    activeTab === 'activity' ? parsePositiveIntParam(searchParams.get('challenge')) : null;
+  const challengeFilter =
+    !loading &&
+    rawChallengeParam &&
+    challenges.some((ch) => ch.challenge_id === rawChallengeParam)
+      ? String(rawChallengeParam)
+      : '';
+  const hasOutOfCohortChallenge =
+    activeTab === 'activity' &&
+    !loading &&
+    !error &&
+    searchParams.has('challenge') &&
+    !challengeFilter;
+
+  const updateQueryParam = useCallback(
+    (key, value) => {
+      const next = new URLSearchParams(searchParams);
+      if (value == null || value === '') next.delete(key);
+      else next.set(key, String(value));
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  useEffect(() => {
+    if (!hasOutOfCohortChallenge) return;
+    updateQueryParam('challenge', null);
+  }, [hasOutOfCohortChallenge, updateQueryParam]);
+
+  const setEventTypeFilter = useCallback(
+    (nextType) => {
+      const safe = parseActivityTypeParam(nextType);
+      updateQueryParam('type', safe === 'all' ? null : safe);
+    },
+    [updateQueryParam]
+  );
+
+  const setChallengeFilter = useCallback(
+    (nextId) => {
+      const safe = parsePositiveIntParam(nextId);
+      updateQueryParam('challenge', safe ? String(safe) : null);
+    },
+    [updateQueryParam]
+  );
+
+  const handleInspectLab = useCallback(
+    (challengeId) => {
+      const safe = parsePositiveIntParam(challengeId);
+      if (!safe) return;
+      navigate(`${moderatorPathForTab('challenges')}?challenge=${encodeURIComponent(safe)}`);
+    },
+    [navigate]
+  );
 
   const { toasts, pushToast, dismissToast } = useOpsToasts();
 
@@ -282,9 +338,11 @@ export default function ModeratorWorkspace({ user, onSignOut, onOpenOverview }) 
           <ModeratorReadinessTab
             readiness={readiness}
             onOpenLabActivity={(challengeId) => {
-              setChallengeFilter(String(challengeId));
-              setActiveTab('activity');
+              const safe = parsePositiveIntParam(challengeId);
+              const qs = safe ? `?challenge=${encodeURIComponent(safe)}` : '';
+              navigate(`${moderatorPathForTab('activity')}${qs}`);
             }}
+            onInspectLab={handleInspectLab}
           />
         )}
 
@@ -343,6 +401,7 @@ export default function ModeratorWorkspace({ user, onSignOut, onOpenOverview }) 
             loading={loading}
             error={error}
             compactTables={compactTables}
+            onInspectLab={handleInspectLab}
             pushToast={pushToast}
           />
         )}

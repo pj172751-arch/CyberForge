@@ -35,6 +35,7 @@ export default function ModeratorActivityTab({
   loading,
   error,
   compactTables = false,
+  onInspectLab,
   pushToast,
 }) {
   const [page, setPage] = useState(1);
@@ -250,6 +251,30 @@ export default function ModeratorActivityTab({
         title={selectedItem?.title || 'Submission Payload'}
         subtitle={selectedItem ? `${selectedItem.actor} · ${formatUtcTimestamp(selectedItem.timestamp)}` : ''}
         badge={selectedItem ? <Badge variant={getActivityStatusVariant(selectedItem.status)}>{selectedItem.status}</Badge> : null}
+        footer={
+          selectedItem ? (
+            <>
+              <Button variant="secondary" size="sm" onClick={() => setSelectedItem(null)}>
+                Close
+              </Button>
+              {onInspectLab &&
+                selectedItem.challenge_id != null &&
+                challenges.some((ch) => ch.challenge_id === selectedItem.challenge_id) && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      const cid = selectedItem.challenge_id;
+                      setSelectedItem(null);
+                      onInspectLab(cid);
+                    }}
+                  >
+                    Inspect Lab
+                  </Button>
+                )}
+            </>
+          ) : null
+        }
       >
         {selectedItem && (
           <div className="space-y-4">

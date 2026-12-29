@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import {
   Lock,
   MagnifyingGlass,
@@ -25,6 +26,7 @@ import {
   ENGINE_META,
   LAB_STARTER_TEMPLATES,
   OPS_PAGE_SIZE,
+  parsePositiveIntParam,
   resolveEngineFromRef,
 } from '../opsUtils';
 
@@ -52,6 +54,7 @@ export default function ModeratorChallengesTab({
   onRefresh,
   pushToast,
 }) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [engineFilter, setEngineFilter] = useState('all');
   const [ownershipFilter, setOwnershipFilter] = useState('all'); // 'all' | 'mine' | 'shared'
   const [searchQuery, setSearchQuery] = useState('');
@@ -64,27 +67,73 @@ export default function ModeratorChallengesTab({
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const urlChallengeId = parsePositiveIntParam(searchParams.get('challenge'));
+
+  const clearChallengeParam = useCallback(() => {
+    if (!searchParams.has('challenge')) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('challenge');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   const openCreateDrawer = useCallback(() => {
+    clearChallengeParam();
     setSelectedLab(null);
     setFormState(EMPTY_FORM);
     setFormError('');
     setDrawerMode('create');
     setDrawerOpen(true);
-  }, []);
+  }, [clearChallengeParam]);
 
-  const openEditDrawer = useCallback((ch) => {
-    setSelectedLab(ch);
-    setFormState({
-      title: ch.title || '',
-      vulnerability_type: ch.vulnerability_type || '',
-      difficulty: ch.difficulty || 'Medium',
-      dvwa_page_ref: ch.dvwa_page_ref || '',
-      reference_payload: ch.reference_payload || '',
+  const closeDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    clearChallengeParam();
+  }, [clearChallengeParam]);
+
+  const openEditDrawer = useCallback(
+    (ch, { syncUrl = true } = {}) => {
+      setSelectedLab(ch);
+      setFormState({
+        title: ch.title || '',
+        vulnerability_type: ch.vulnerability_type || '',
+        difficulty: ch.difficulty || 'Medium',
+        dvwa_page_ref: ch.dvwa_page_ref || '',
+        reference_payload: ch.reference_payload || '',
+      });
+      setFormError('');
+      setDrawerMode('edit');
+      setDrawerOpen(true);
+      if (syncUrl && String(searchParams.get('challenge') || '') !== String(ch.challenge_id)) {
+        const next = new URLSearchParams(searchParams);
+        next.set('challenge', String(ch.challenge_id));
+        setSearchParams(next, { replace: true });
+      }
+    },
+    [searchParams, setSearchParams]
+  );
+
+  useEffect(() => {
+    if (loading || !searchParams.has('challenge')) return undefined;
+    if (!urlChallengeId) {
+      clearChallengeParam();
+      return undefined;
+    }
+    const matched = challenges.find((ch) => ch.challenge_id === urlChallengeId);
+    if (!matched) {
+      clearChallengeParam();
+      return undefined;
+    }
+    if (drawerOpen && drawerMode === 'edit' && selectedLab?.challenge_id === matched.challenge_id) {
+      return undefined;
+    }
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) openEditDrawer(matched, { syncUrl: false });
     });
-    setFormError('');
-    setDrawerMode('edit');
-    setDrawerOpen(true);
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [loading, challenges, urlChallengeId, searchParams, drawerOpen, drawerMode, selectedLab?.challenge_id, clearChallengeParam, openEditDrawer]);
 
   useEffect(() => {
     if (openCreateSignal <= 0) return undefined;
@@ -162,7 +211,7 @@ export default function ModeratorChallengesTab({
         await apiFetch(`/api/challenges/${selectedLab.challenge_id}`, { method: 'PUT', body: payload });
         pushToast?.({ variant: 'success', title: 'Lab Updated', message: `Saved changes to "${payload.title}".` });
       }
-      setDrawerOpen(false);
+      closeDrawer();
       await onRefresh?.();
     } catch (err) {
       setFormError(err?.message || 'Unable to save lab.');
@@ -182,7 +231,7 @@ export default function ModeratorChallengesTab({
         title: 'Lab Removed',
         message: `Deleted "${selectedLab.title}" and linked submissions.`,
       });
-      setDrawerOpen(false);
+      closeDrawer();
       await onRefresh?.();
     } catch (err) {
       setFormError(err?.message || 'Unable to remove lab.');
@@ -346,7 +395,7 @@ export default function ModeratorChallengesTab({
       {/* Guided Authoring & Edit Slide-Over */}
       <SlideOverInspector
         open={drawerOpen}
-        onClose={() => !saving && setDrawerOpen(false)}
+        onClose={() => !saving && closeDrawer()}
         title={drawerMode === 'create' ? 'Create Custom Lab' : selectedLab?.title || 'Inspect Lab'}
         subtitle={
           drawerMode === 'create'

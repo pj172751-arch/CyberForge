@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowsClockwise,
   BookOpen,
@@ -16,6 +17,7 @@ import {
   Trophy,
   User,
   Warning,
+  X,
 } from '@phosphor-icons/react';
 import { apiFetch } from '../../shared/api/client';
 import {
@@ -81,6 +83,7 @@ import StudioDarkroomPane from '../../public/learning/StudioDarkroomPane';
 import {
   computePostSolveNext,
   findNextTrackChallenge,
+  formatLabRoute,
   getRemediationGuidance,
   inferCourseIdForChallenge,
   SECURITY_LEVELS,
@@ -98,6 +101,7 @@ const HARDENING_STATUS_FILTERS = [
   { id: 'unverified', label: 'Unverified' },
   { id: 'verified', label: 'Verified' },
 ];
+const ALLOWED_DEFENDER_RETURNS = new Set(['/alerts', '/defenses']);
 const DEFENSE_VERIFIED_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'verified', label: 'Verified' },
@@ -149,6 +153,7 @@ export default function DefenderConsole({
   const urlChallengeId = routeInfo.challengeId;
   const urlCourseId = useMemo(() => getLabCourseQuery(location.search), [location.search]);
   const initialUrlChallengeIdRef = useRef(urlChallengeId);
+  const skipNextUrlResetRef = useRef(null);
   const initialUrlTierRef = useRef(readInitialDefenderTier(location.search));
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -175,6 +180,8 @@ export default function DefenderConsole({
   const [rightSubTab, setRightSubTab] = useState('source');
   const [sourceTier, setSourceTier] = useState(() => readInitialDefenderTier(location.search) || 'low');
   const [diagnosedLine, setDiagnosedLine] = useState(null);
+  const [jumpContext, setJumpContext] = useState(null);
+  const [transferViewedByChallenge, setTransferViewedByChallenge] = useState({});
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [sourceState, setSourceState] = useState({ challengeId: null, data: null });
   const [selectedPatchOptionId, setSelectedPatchOptionId] = useState(null);
@@ -414,7 +421,7 @@ export default function DefenderConsole({
   );
 
   const selectChallenge = useCallback(
-    (challenge, { courseId } = {}) => {
+    (challenge, { courseId, incidentContext = null } = {}) => {
       if (!challenge) return;
       const resolvedCourseId =
         courseId !== undefined
@@ -428,6 +435,12 @@ export default function DefenderConsole({
       const summary = defenseSummaryByChallenge.get(challenge.challenge_id);
       const current = summary?.latest?.security_level_applied || 'low';
       resetTargetViewState(challenge.challenge_id, current, 'low');
+      setJumpContext(
+        incidentContext && ALLOWED_DEFENDER_RETURNS.has(incidentContext.returnFrom)
+          ? { ...incidentContext, challengeId: challenge.challenge_id }
+          : null
+      );
+      skipNextUrlResetRef.current = String(challenge.challenge_id);
       const targetPath = `/remediate/${challenge.challenge_id}${buildDefenderLabSearch(current, resolvedCourseId)}`;
       if (`${location.pathname}${location.search}` !== targetPath) navigate(targetPath);
     },
@@ -481,6 +494,10 @@ export default function DefenderConsole({
       }
       return undefined;
     }
+    if (skipNextUrlResetRef.current === String(urlChallengeId)) {
+      skipNextUrlResetRef.current = null;
+      return undefined;
+    }
     if (String(selectedChallengeId) === String(urlChallengeId)) {
       return undefined;
     }
@@ -495,6 +512,7 @@ export default function DefenderConsole({
       const current = summary?.latest?.security_level_applied;
       const urlTier = readInitialDefenderTier(location.search);
       const nextLvl = urlTier || current || 'low';
+      setJumpContext(null);
       resetTargetViewState(matched.challenge_id, nextLvl, nextLvl);
     });
     return () => {
@@ -719,6 +737,12 @@ export default function DefenderConsole({
 
   function handleOpenPostSolveDebrief() {
     setLeftSubTab('incidents');
+    if (selectedChallenge?.challenge_id) {
+      setTransferViewedByChallenge((prev) => ({
+        ...prev,
+        [selectedChallenge.challenge_id]: true,
+      }));
+    }
     setMentorAutoPrompt(
       `Explain why the root-cause fix stops this vulnerability and how it transfers across PHP, FastAPI, and Express.`
     );
@@ -1123,8 +1147,8 @@ export default function DefenderConsole({
 
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
                     <CopyChip
-                      value={selectedChallenge.dvwa_page_ref}
-                      label={selectedChallenge.dvwa_page_ref}
+                      value={formatLabRoute(selectedChallenge.dvwa_page_ref)}
+                      label={formatLabRoute(selectedChallenge.dvwa_page_ref)}
                     />
                   </div>
                 </div>
@@ -1149,6 +1173,43 @@ export default function DefenderConsole({
                 </div>
               </div>
 
+              {jumpContext && String(jumpContext.challengeId) === String(selectedChallenge.challenge_id) && (
+                <div className="px-3 sm:px-5 py-1.5 border-b border-[#1E40AF]/20 bg-[#1E40AF]/6 flex items-center justify-between gap-2 text-xs shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono font-semibold text-[#1E3A8A] shrink-0">
+                      {jumpContext.badge}
+                    </span>
+                    <span className="text-[#4B5260] truncate hidden sm:inline">
+                      · {jumpContext.summary}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const dest = jumpContext.returnFrom;
+                        setJumpContext(null);
+                        if (ALLOWED_DEFENDER_RETURNS.has(dest)) navigate(dest);
+                      }}
+                      className="inline-flex items-center gap-1 h-6 px-2 rounded border border-[#1E40AF]/30 bg-[#FAF8F3] hover:bg-[#EAE4D7] text-[#111317] font-mono font-semibold cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3 h-3" weight="bold" />
+                      <span>
+                        {jumpContext.returnFrom === '/alerts' ? 'Back to Alerts' : 'Back to Defenses'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setJumpContext(null)}
+                      aria-label="Dismiss context banner"
+                      className="p-1 rounded text-[#4B5260] hover:text-[#111317] hover:bg-[#EAE4D7] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" weight="bold" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <LabStepRail
                 role="defender"
                 completedLabCount={stats.verified}
@@ -1167,10 +1228,12 @@ export default function DefenderConsole({
                     activeSummary?.verified
                 )}
                 verified={Boolean(activeSummary?.verified || displayedResult?.verified)}
+                transferViewed={Boolean(transferViewedByChallenge[selectedChallenge.challenge_id])}
                 onSelectStep={(stepId) => {
                   if (stepId === 'locate') {
                     setLeftSubTab('brief');
                     setRightSubTab('source');
+                    if (sourceTier !== 'low') setDiagnosedLine(null);
                     setSourceTier('low');
                   } else if (stepId === 'quiz') {
                     setLeftSubTab('quiz');
@@ -1178,6 +1241,12 @@ export default function DefenderConsole({
                     setLeftSubTab('remediate');
                   } else if (stepId === 'transfer') {
                     setLeftSubTab('incidents');
+                    if (activeSummary?.verified || displayedResult?.verified) {
+                      setTransferViewedByChallenge((prev) => ({
+                        ...prev,
+                        [selectedChallenge.challenge_id]: true,
+                      }));
+                    }
                   }
                 }}
               />
@@ -1202,7 +1271,15 @@ export default function DefenderConsole({
                     },
                   ]}
                   activeId={leftSubTab}
-                  onChange={setLeftSubTab}
+                  onChange={(tab) => {
+                    setLeftSubTab(tab);
+                    if (tab === 'incidents' && (activeSummary?.verified || displayedResult?.verified)) {
+                      setTransferViewedByChallenge((prev) => ({
+                        ...prev,
+                        [selectedChallenge.challenge_id]: true,
+                      }));
+                    }
+                  }}
                   ariaLabel="Defensive studio sections"
                   size="sm"
                   tone="defender"
@@ -1326,7 +1403,7 @@ export default function DefenderConsole({
                       active={submitting}
                       accent="cobalt"
                       fromLabel={`Replay (${activeLevelLabel})`}
-                      toLabel={selectedChallenge.dvwa_page_ref || targetMeta.rangeBadge}
+                      toLabel={formatLabRoute(selectedChallenge.dvwa_page_ref) || targetMeta.rangeBadge}
                       statusText={
                         submitting
                           ? 'REPLAYING...'
@@ -1859,7 +1936,7 @@ export default function DefenderConsole({
                         <div className="text-xs text-[#4B5260] truncate">
                           {ch.vulnerability_type} ·{' '}
                           <span className="font-mono text-[#111317]">
-                            {ch.dvwa_page_ref}
+                            {formatLabRoute(ch.dvwa_page_ref)}
                           </span>
                         </div>
                       </div>
@@ -2054,7 +2131,13 @@ export default function DefenderConsole({
                                   size="sm"
                                   onClick={(event) => {
                                     event.stopPropagation();
-                                    selectChallenge(targetChallenge);
+                                    selectChallenge(targetChallenge, {
+                                      incidentContext: {
+                                        returnFrom: '/defenses',
+                                        badge: `Defense #${item.defense_id}`,
+                                        summary: `Recorded at ${String(item.security_level_applied || 'low').toUpperCase()} tier · reviewing latest config`,
+                                      },
+                                    });
                                   }}
                                 >
                                   <span>Configure</span>
@@ -2094,7 +2177,7 @@ export default function DefenderConsole({
           }
           subtitle={
             inspectedTarget
-              ? inspectedTarget.dvwa_page_ref
+              ? formatLabRoute(inspectedTarget.dvwa_page_ref)
               : undefined
           }
           badge={
@@ -2116,8 +2199,16 @@ export default function DefenderConsole({
                     variant="defender"
                     size="sm"
                     onClick={() => {
+                      const did = inspectedDefense.defense_id;
+                      const lvl = String(inspectedDefense.security_level_applied || 'low').toUpperCase();
                       setInspectedDefense(null);
-                      selectChallenge(inspectedTarget);
+                      selectChallenge(inspectedTarget, {
+                        incidentContext: {
+                          returnFrom: '/defenses',
+                          badge: `Defense #${did}`,
+                          summary: `Recorded at ${lvl} tier · reviewing latest config`,
+                        },
+                      });
                     }}
                   >
                     <span>Open in Remediate Studio</span>
@@ -2165,8 +2256,8 @@ export default function DefenderConsole({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[#4B5260]">Target Endpoint</span>
                       <CopyChip
-                        value={inspectedTarget.dvwa_page_ref}
-                        label={inspectedTarget.dvwa_page_ref}
+                        value={formatLabRoute(inspectedTarget.dvwa_page_ref)}
+                        label={formatLabRoute(inspectedTarget.dvwa_page_ref)}
                       />
                     </div>
                   </>
@@ -2332,7 +2423,13 @@ export default function DefenderConsole({
                                   size="sm"
                                   onClick={(event) => {
                                     event.stopPropagation();
-                                    selectChallenge(targetCh);
+                                    selectChallenge(targetCh, {
+                                      incidentContext: {
+                                        returnFrom: '/alerts',
+                                        badge: `Investigating Alert #${al.alert_id}`,
+                                        summary: String(al.message || al.alert_type || '').slice(0, 110),
+                                      },
+                                    });
                                   }}
                                 >
                                   <span>Remediate</span>
@@ -2366,7 +2463,7 @@ export default function DefenderConsole({
           title={inspectedAlert ? `Alert #${inspectedAlert.alert_id} · ${inspectedAlert.alert_type}` : ''}
           subtitle={
             inspectedTarget
-              ? `${inspectedTarget.title} (${inspectedTarget.dvwa_page_ref})`
+              ? `${inspectedTarget.title} (${formatLabRoute(inspectedTarget.dvwa_page_ref)})`
               : 'Security Alerts'
           }
           badge={
@@ -2388,8 +2485,16 @@ export default function DefenderConsole({
                     variant="defender"
                     size="sm"
                     onClick={() => {
+                      const aid = inspectedAlert.alert_id;
+                      const summary = String(inspectedAlert.message || inspectedAlert.alert_type || '').slice(0, 110);
                       setInspectedAlert(null);
-                      selectChallenge(inspectedTarget);
+                      selectChallenge(inspectedTarget, {
+                        incidentContext: {
+                          returnFrom: '/alerts',
+                          badge: `Investigating Alert #${aid}`,
+                          summary,
+                        },
+                      });
                     }}
                   >
                     <span>Remediate Target</span>

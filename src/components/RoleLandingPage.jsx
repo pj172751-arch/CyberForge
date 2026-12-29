@@ -15,6 +15,7 @@ import {
 } from '@phosphor-icons/react';
 import { apiFetch } from '../shared/api/client';
 import { getLastLab } from '../shared/api/sessionSync';
+import { formatLabRoute } from '../public/learning/learningUtils';
 import './StickyGridScroll.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -387,8 +388,8 @@ export default function RoleLandingPage({
           cardMeta?.summary ||
           fallbackMeta?.summary ||
           (isAttacker
-            ? `Exploit ${ch.vulnerability_type} at ${ch.dvwa_page_ref}.`
-            : `Audit and remediate ${ch.vulnerability_type} at ${ch.dvwa_page_ref}.`),
+            ? `Exploit ${ch.vulnerability_type} at ${formatLabRoute(ch.dvwa_page_ref)}.`
+            : `Audit and remediate ${ch.vulnerability_type} at ${formatLabRoute(ch.dvwa_page_ref)}.`),
       };
     });
   }, [challenges, sortedKnownKeys, trackByModule, moduleCards, progressMap, isAttacker]);

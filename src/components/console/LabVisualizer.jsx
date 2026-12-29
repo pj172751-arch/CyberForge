@@ -443,7 +443,7 @@ function renderAttackContext(mod, payloadText) {
         sinkLabel: 'State-Changing GET Handler',
         line: (
           <>
-            <span className="text-[#E5E9F0]">GET /vulnerabilities/csrf/?</span>
+            <span className="text-[#E5E9F0]">GET /web/csrf?</span>
             {injected}
           </>
         ),
@@ -488,7 +488,7 @@ function renderAttackContext(mod, payloadText) {
         sinkLabel: '2-Step CAPTCHA Gate ($_POST["step"])',
         line: (
           <>
-            <span className="text-[#E5E9F0]">POST /vulnerabilities/captcha/ :: </span>
+            <span className="text-[#E5E9F0]">POST /web/captcha :: </span>
             {injected}
           </>
         ),
@@ -776,19 +776,27 @@ export function HttpWireInspector({ wireTrace, role = 'attacker' }) {
             {String(wireTrace.request_url || '')
               .replace(/(https?):\/\/(?:127\.0\.0\.1|localhost):8081/gi, '$1://web-lab.local')
               .replace(/(https?):\/\/(?:127\.0\.0\.1|localhost):8082/gi, '$1://api-lab.local')
-              .replace(/(https?):\/\/(?:127\.0\.0\.1|localhost):8083/gi, '$1://ai-lab.local')}
+              .replace(/(https?):\/\/(?:127\.0\.0\.1|localhost):8083/gi, '$1://ai-lab.local')
+              .replace(/\/vulnerabilities\//gi, '/web/')
+              .replace(/\/modern\//gi, '/api/')}
           </div>
           {reqHeaders.length > 0 && (
             <div className="space-y-1 text-[13px] text-[#D1D5DB]">
-              {reqHeaders.map(([k, v]) => (
-                <div key={k} className="break-all">
-                  <span className="text-[#9CA3AF]">{k}:</span>{' '}
-                  {String(v ?? '')
-                    .replace(/(?:127\.0\.0\.1|localhost):8081/gi, 'web-lab.local')
-                    .replace(/(?:127\.0\.0\.1|localhost):8082/gi, 'api-lab.local')
-                    .replace(/(?:127\.0\.0\.1|localhost):8083/gi, 'ai-lab.local')}
-                </div>
-              ))}
+              {reqHeaders.map(([k, v]) => {
+                const rawVal = String(v ?? '')
+                  .replace(/(?:127\.0\.0\.1|localhost):8081/gi, 'web-lab.local')
+                  .replace(/(?:127\.0\.0\.1|localhost):8082/gi, 'api-lab.local')
+                  .replace(/(?:127\.0\.0\.1|localhost):8083/gi, 'ai-lab.local');
+                const maskedVal =
+                  String(k || '').toLowerCase() === 'user-agent'
+                    ? rawVal.replace(/python-httpx\/[^\s]+/gi, 'CyberForge-LabClient/1.0')
+                    : rawVal;
+                return (
+                  <div key={k} className="break-all">
+                    <span className="text-[#9CA3AF]">{k}:</span> {maskedVal}
+                  </div>
+                );
+              })}
             </div>
           )}
           {wireTrace.request_body_preview && (

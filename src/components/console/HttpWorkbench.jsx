@@ -12,6 +12,7 @@ import {
 import { ButtonToProgress } from '../ui/microSpells';
 import { AlertBanner, Button, Input, Select, Textarea } from '../ui/primitives';
 import { utf8ByteLength } from '../../shared/utils/formatters';
+import { formatLabRoute } from '../../public/learning/learningUtils';
 
 const AUTO_OPEN_DRAWER_MODULES = new Set([
   'jwt_auth',
@@ -320,13 +321,16 @@ export default function HttpWorkbench({
     onHttpMethodChange(effectiveMethod === 'GET' ? 'POST' : 'GET');
   }
 
-  const modernPath = starterRequest?.path || anatomy?.path || (isAiMode ? `/ai/${aiKind}/{tier}` : '/modern/');
+  const modernPath = formatLabRoute(
+    starterRequest?.path || anatomy?.path || (isAiMode ? `/ai/${aiKind}/{tier}` : '/modern/')
+  );
+  const classicPath = formatLabRoute(anatomy?.path || '/target/');
 
   const anatomyTitle = isAiMode
     ? `POST ${modernPath} · application/json`
     : isModernApiMode
       ? `${effectiveMethod} ${modernPath} · application/json${hasBearer ? ' · Bearer' : ''}`
-      : `${effectiveMethod} ${anatomy?.path || '/target/'}${effectiveMethod === 'GET' ? '?' : ' · '}${anatomy?.param || 'input'}=${previewVal}`;
+      : `${effectiveMethod} ${classicPath}${effectiveMethod === 'GET' ? '?' : ' · '}${anatomy?.param || 'input'}=${previewVal}`;
 
   const resolvedTierFile = tierFileLabel || `${targetStage}.${isModernApiMode || isAiMode ? 'py' : 'php'}`;
   const editorPlaceholder = isAiMode
@@ -456,7 +460,7 @@ export default function HttpWorkbench({
           ) : (
             <>
               <span className="text-[#CBD5E1] shrink-0">
-                {anatomy?.path}
+                {classicPath}
               </span>
               <span className="text-[#94A3B8] shrink-0">
                 {effectiveMethod === 'GET' ? '?' : '·'}

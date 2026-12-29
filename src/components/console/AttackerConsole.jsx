@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowsClockwise,
   BookOpen,
@@ -18,6 +19,7 @@ import {
   TerminalWindow,
   Trophy,
   User,
+  X,
 } from '@phosphor-icons/react';
 import { apiFetch } from '../../shared/api/client';
 import {
@@ -90,6 +92,7 @@ import {
   buildRequestAnatomy,
   computePostSolveNext,
   findNextTrackChallenge,
+  formatLabRoute,
   inferCourseIdForChallenge,
   normalizeProgressiveHints,
 } from '../../public/learning/learningUtils';
@@ -116,6 +119,8 @@ const ATTACKER_STAGES = [
   { id: 'medium', label: 'Medium' },
   { id: 'high', label: 'High' },
 ];
+const VALID_REPLAY_TIERS = new Set(['low', 'medium', 'high']);
+const ALLOWED_ATTACKER_RETURNS = new Set(['/attempts']);
 const PAGE_SIZE = 8;
 
 function getPointsForDifficulty(difficulty) {
@@ -167,6 +172,7 @@ export default function AttackerConsole({
   const urlChallengeId = routeInfo.challengeId;
   const urlCourseId = useMemo(() => getLabCourseQuery(location.search), [location.search]);
   const initialUrlChallengeIdRef = useRef(urlChallengeId);
+  const skipNextUrlResetRef = useRef(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -190,6 +196,8 @@ export default function AttackerConsole({
   const [rightSubTab, setRightSubTab] = useState('source');
   const [sourceTier, setSourceTier] = useState(() => readInitialAttackerTier(location.search));
   const [auditedLine, setAuditedLine] = useState(null);
+  const [jumpContext, setJumpContext] = useState(null);
+  const [transferViewedByChallenge, setTransferViewedByChallenge] = useState({});
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [sourceState, setSourceState] = useState({ challengeId: null, data: null });
   const [payloadText, setPayloadText] = useState('');
@@ -488,8 +496,12 @@ export default function AttackerConsole({
   }, []);
 
   const selectChallenge = useCallback(
-    (challenge, { initialPayload = '', focusEditor = false, courseId } = {}) => {
+    (challenge, { initialPayload = '', initialTier = 'low', focusEditor = false, courseId, replayContext = null } = {}) => {
       if (!challenge) return;
+      const safeTier = VALID_REPLAY_TIERS.has(String(initialTier || '').toLowerCase())
+        ? String(initialTier).toLowerCase()
+        : 'low';
+      const clampedPayload = String(initialPayload || '').slice(0, 4000);
       const resolvedCourseId =
         courseId !== undefined
           ? courseId
@@ -500,28 +512,56 @@ export default function AttackerConsole({
             ? activeCourseId
             : null;
       const draft =
-        !initialPayload && rememberDrafts
+        !clampedPayload && !replayContext && rememberDrafts
           ? getWorkbenchDraft(user, challenge.challenge_id)
           : null;
       const hasDraft = Boolean(draft && (draft.payload || draft.method));
-      setLeftSubTab(initialPayload || hasDraft || focusEditor ? 'execute' : 'brief');
+      setLeftSubTab(clampedPayload || hasDraft || focusEditor ? 'execute' : 'brief');
       setRightSubTab('source');
       setSelectedChallengeId(challenge.challenge_id);
-      setTargetStage('low');
-      setSourceTier('low');
+      setTargetStage(safeTier);
+      setSourceTier(safeTier);
       setAuditedLine(null);
       setLocateFeedback(null);
-      hydratedStarterIdRef.current = initialPayload || hasDraft ? challenge.challenge_id : null;
+      hydratedStarterIdRef.current = clampedPayload || hasDraft ? challenge.challenge_id : null;
       setProbeResult(null);
       setLastResult(null);
       setLastLatencyMs(null);
       setUnlockedHintTier(0);
-      resetWorkbenchFields(initialPayload || (hasDraft ? draft.payload || '' : ''), hasDraft ? draft.method || '' : '', hasDraft);
+      setJumpContext(
+        replayContext && ALLOWED_ATTACKER_RETURNS.has(replayContext.returnFrom)
+          ? {
+              ...replayContext,
+              summary: `${safeTier.toUpperCase()} tier · edit before sending`,
+              challengeId: challenge.challenge_id,
+            }
+          : null
+      );
+      resetWorkbenchFields(clampedPayload || (hasDraft ? draft.payload || '' : ''), hasDraft ? draft.method || '' : '', hasDraft);
       if (focusEditor) setFocusEditorNonce((n) => n + 1);
-      const targetPath = `/studio/${challenge.challenge_id}${buildAttackerLabSearch('low', resolvedCourseId)}`;
+      skipNextUrlResetRef.current = String(challenge.challenge_id);
+      const targetPath = `/studio/${challenge.challenge_id}${buildAttackerLabSearch(safeTier, resolvedCourseId)}`;
       if (`${location.pathname}${location.search}` !== targetPath) navigate(targetPath);
     },
     [navigate, location.pathname, location.search, activeCourseId, focusCourseDetail, user, rememberDrafts, resetWorkbenchFields]
+  );
+
+  const openAttemptReplay = useCallback(
+    (challenge, attempt) => {
+      if (!challenge || !attempt) return;
+      const rawTier = String(attempt.target_security_level || attempt.dvwa_security_level || 'low').toLowerCase();
+      selectChallenge(challenge, {
+        initialPayload: attempt.payload_used,
+        initialTier: rawTier,
+        focusEditor: true,
+        replayContext: {
+          returnFrom: '/attempts',
+          badge: `Attempt #${attempt.attempt_id}`,
+          draftNotice: `Draft loaded from Attempt #${attempt.attempt_id}`,
+        },
+      });
+    },
+    [selectChallenge]
   );
 
   const isInvalidChallengeRoute = useMemo(
@@ -564,6 +604,10 @@ export default function AttackerConsole({
       }
       return undefined;
     }
+    if (skipNextUrlResetRef.current === String(urlChallengeId)) {
+      skipNextUrlResetRef.current = null;
+      return undefined;
+    }
     if (String(selectedChallengeId) === String(urlChallengeId)) {
       return undefined;
     }
@@ -584,6 +628,7 @@ export default function AttackerConsole({
       setSourceTier(urlTier);
       setAuditedLine(null);
       setLocateFeedback(null);
+      setJumpContext(null);
       hydratedStarterIdRef.current = hasDraft ? matched.challenge_id : null;
       setProbeResult(null);
       setLastResult(null);
@@ -809,6 +854,7 @@ export default function AttackerConsole({
   function handleResetStarter() {
     clearWorkbenchDraft(user, selectedChallengeId);
     setDraftRestored(false);
+    setJumpContext((prev) => (prev ? { ...prev, draftNotice: '' } : null));
     const starter = challengeSource?.starter_request;
     if (!starter) return;
     hydratedStarterIdRef.current = selectedChallengeId;
@@ -851,6 +897,12 @@ export default function AttackerConsole({
 
   function handleOpenPostSolveDebrief() {
     setLeftSubTab('debrief');
+    if (selectedChallenge?.challenge_id) {
+      setTransferViewedByChallenge((prev) => ({
+        ...prev,
+        [selectedChallenge.challenge_id]: true,
+      }));
+    }
     setMentorAutoPrompt(
       `Explain why the root-cause fix stops this vulnerability and how it transfers across PHP, FastAPI, and Express.`
     );
@@ -1307,8 +1359,8 @@ export default function AttackerConsole({
 
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
                     <CopyChip
-                      value={selectedChallenge.dvwa_page_ref}
-                      label={selectedChallenge.dvwa_page_ref}
+                      value={formatLabRoute(selectedChallenge.dvwa_page_ref)}
+                      label={formatLabRoute(selectedChallenge.dvwa_page_ref)}
                     />
                   </div>
                 </div>
@@ -1320,6 +1372,41 @@ export default function AttackerConsole({
                   </span>
                 </div>
               </div>
+
+              {jumpContext && String(jumpContext.challengeId) === String(selectedChallenge.challenge_id) && (
+                <div className="px-3 sm:px-5 py-1.5 border-b border-[#B42318]/20 bg-[#D92D20]/6 flex items-center justify-between gap-2 text-xs shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono font-semibold text-[#B42318] shrink-0">
+                      {jumpContext.badge}
+                    </span>
+                    <span className="text-[#4B5260] truncate hidden sm:inline">
+                      · {jumpContext.summary}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const dest = jumpContext.returnFrom;
+                        setJumpContext(null);
+                        if (ALLOWED_ATTACKER_RETURNS.has(dest)) navigate(dest);
+                      }}
+                      className="inline-flex items-center gap-1 h-6 px-2 rounded border border-[#B42318]/30 bg-[#FAF8F3] hover:bg-[#EAE4D7] text-[#111317] font-mono font-semibold cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3 h-3" weight="bold" />
+                      <span>Back to Attempts</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setJumpContext(null)}
+                      aria-label="Dismiss replay banner"
+                      className="p-1 rounded text-[#4B5260] hover:text-[#111317] hover:bg-[#EAE4D7] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" weight="bold" />
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <LabStepRail
                 role="attacker"
@@ -1333,16 +1420,24 @@ export default function AttackerConsole({
                 )}
                 probed={Boolean(challengeSource?.probed || probeResult || showDebrief)}
                 solved={Boolean(showDebrief)}
+                transferViewed={Boolean(transferViewedByChallenge[selectedChallenge.challenge_id])}
                 onSelectStep={(stepId) => {
                   if (stepId === 'locate') {
                     setLeftSubTab('brief');
                     setRightSubTab('source');
+                    if (sourceTier !== 'low') setAuditedLine(null);
                     setSourceTier('low');
                   } else if (stepId === 'probe' || stepId === 'solve') {
                     setLeftSubTab('execute');
                     setFocusEditorNonce((n) => n + 1);
                   } else if (stepId === 'transfer') {
                     setLeftSubTab('debrief');
+                    if (showDebrief) {
+                      setTransferViewedByChallenge((prev) => ({
+                        ...prev,
+                        [selectedChallenge.challenge_id]: true,
+                      }));
+                    }
                   }
                 }}
               />
@@ -1362,7 +1457,15 @@ export default function AttackerConsole({
                     },
                   ]}
                   activeId={leftSubTab}
-                  onChange={setLeftSubTab}
+                  onChange={(tab) => {
+                    setLeftSubTab(tab);
+                    if (tab === 'debrief' && showDebrief) {
+                      setTransferViewedByChallenge((prev) => ({
+                        ...prev,
+                        [selectedChallenge.challenge_id]: true,
+                      }));
+                    }
+                  }}
                   ariaLabel="Exploit studio sections"
                   size="sm"
                   tone="attacker"
@@ -1389,6 +1492,14 @@ export default function AttackerConsole({
                   const activeDiagnostic = probeResult?.diagnostic || displayedResult?.diagnostic;
                   return (
                   <div className="flex flex-col gap-3">
+                    {jumpContext &&
+                      jumpContext.draftNotice &&
+                      !draftRestored &&
+                      String(jumpContext.challengeId) === String(selectedChallenge.challenge_id) && (
+                        <div className="px-3 py-1.5 rounded-md bg-[#EAE4D7]/70 border border-[#B42318]/20 text-xs font-mono text-[#111317]">
+                          {jumpContext.draftNotice} — review or edit before sending.
+                        </div>
+                      )}
                     {draftRestored && (
                       <div className="px-3 py-1.5 rounded-md bg-[#EAE4D7]/70 border border-[#111317]/15 flex items-center justify-between gap-2 text-xs font-mono text-[#111317]">
                         <span>Draft restored from session storage</span>
@@ -1449,6 +1560,7 @@ export default function AttackerConsole({
                       onSubmit={handleSubmitPayload}
                       onClear={() => {
                         clearWorkbenchDraft(user, selectedChallenge.challenge_id);
+                        setJumpContext((prev) => (prev ? { ...prev, draftNotice: '' } : null));
                         resetWorkbenchFields('', '', false);
                         setFocusEditorNonce((n) => n + 1);
                       }}
@@ -1471,7 +1583,7 @@ export default function AttackerConsole({
                       active={submitting || probing}
                       accent="crimson"
                       fromLabel={`Vector (${targetStage})`}
-                      toLabel={selectedChallenge.dvwa_page_ref || targetMeta.rangeBadge}
+                      toLabel={formatLabRoute(selectedChallenge.dvwa_page_ref) || targetMeta.rangeBadge}
                       statusText={
                         submitting
                           ? 'DISPATCHING...'
@@ -1645,6 +1757,7 @@ export default function AttackerConsole({
                                   size="sm"
                                   onClick={() => {
                                     setRightSubTab('source');
+                                    if (sourceTier !== targetStage) setAuditedLine(null);
                                     setSourceTier(targetStage);
                                   }}
                                 >
@@ -2106,7 +2219,7 @@ export default function AttackerConsole({
                         <div className="text-xs text-[#4B5260] truncate">
                           {ch.vulnerability_type} ·{' '}
                           <span className="font-mono text-[#111317]">
-                            {ch.dvwa_page_ref}
+                            {formatLabRoute(ch.dvwa_page_ref)}
                           </span>
                         </div>
                       </div>
@@ -2302,13 +2415,10 @@ export default function AttackerConsole({
                                   size="sm"
                                   onClick={(event) => {
                                     event.stopPropagation();
-                                    selectChallenge(targetChallenge, {
-                                      initialPayload: item.payload_used,
-                                      focusEditor: true,
-                                    });
+                                    openAttemptReplay(targetChallenge, item);
                                   }}
                                 >
-                                  <span>Load</span>
+                                  <span>Replay</span>
                                   <ArrowRight className="w-3.5 h-3.5" weight="bold" />
                                 </Button>
                               )}
@@ -2345,7 +2455,7 @@ export default function AttackerConsole({
           }
           subtitle={
             inspectedTarget
-              ? inspectedTarget.dvwa_page_ref
+              ? formatLabRoute(inspectedTarget.dvwa_page_ref)
               : undefined
           }
           badge={
@@ -2367,12 +2477,9 @@ export default function AttackerConsole({
                     variant="attacker"
                     size="sm"
                     onClick={() => {
-                      const payload = inspectedAttempt.payload_used;
+                      const snapshot = inspectedAttempt;
                       setInspectedAttempt(null);
-                      selectChallenge(inspectedTarget, {
-                        initialPayload: payload,
-                        focusEditor: true,
-                      });
+                      openAttemptReplay(inspectedTarget, snapshot);
                     }}
                   >
                     <span>Open &amp; Load in Studio</span>

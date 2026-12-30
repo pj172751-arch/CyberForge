@@ -177,8 +177,32 @@ export default function OpsSidebarShell({
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const healthTriggerRef = useRef(null);
+  const mobileHealthTriggerRef = useRef(null);
   const accountTriggerRef = useRef(null);
+  const mobileAccountTriggerRef = useRef(null);
   const mainRef = useRef(null);
+
+  const openMobileDrawer = useCallback(() => {
+    setAccountMenuOpen(false);
+    setHealthMenuOpen(false);
+    setMobileMenuOpen(true);
+  }, []);
+
+  const closeMobileDrawer = useCallback(() => {
+    setAccountMenuOpen(false);
+    setHealthMenuOpen(false);
+    setMobileMenuOpen(false);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handleChange = (event) => {
+      if (event.matches) closeMobileDrawer();
+    };
+    mq.addEventListener?.('change', handleChange);
+    return () => mq.removeEventListener?.('change', handleChange);
+  }, [closeMobileDrawer]);
 
   const toggleCollapsed = useCallback(() => {
     setCollapsed((prev) => {
@@ -210,8 +234,8 @@ export default function OpsSidebarShell({
         setPaletteOpen((prev) => !prev);
         return;
       }
-      if (event.key === 'Escape' && mobileMenuOpen) {
-        setMobileMenuOpen(false);
+      if (event.key === 'Escape' && mobileMenuOpen && !accountMenuOpen && !healthMenuOpen) {
+        closeMobileDrawer();
         return;
       }
       if (paletteOpen || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -224,7 +248,7 @@ export default function OpsSidebarShell({
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navItems, paletteOpen, mobileMenuOpen, handleSelectTab]);
+  }, [navItems, paletteOpen, mobileMenuOpen, accountMenuOpen, healthMenuOpen, closeMobileDrawer, handleSelectTab]);
 
   const resolvedGroups = useMemo(() => {
     if (Array.isArray(commandGroups) && commandGroups.length > 0) return commandGroups;
@@ -251,6 +275,9 @@ export default function OpsSidebarShell({
 
   const railContent = (isMobileDrawer = false) => {
     const isRailCollapsed = !isMobileDrawer && collapsed;
+    const isMenuActiveForRail = isMobileDrawer ? mobileMenuOpen : !mobileMenuOpen;
+    const activeHealthTriggerRef = isMobileDrawer ? mobileHealthTriggerRef : healthTriggerRef;
+    const activeAccountTriggerRef = isMobileDrawer ? mobileAccountTriggerRef : accountTriggerRef;
     return (
       <div className="flex flex-col h-full min-h-0">
         {/* Top Brand + Collapse Control */}
@@ -354,13 +381,13 @@ export default function OpsSidebarShell({
           {/* Range & DB Health Dock */}
           <div className="relative">
             <button
-              ref={isMobileDrawer ? undefined : healthTriggerRef}
+              ref={activeHealthTriggerRef}
               type="button"
               onClick={() => {
                 setAccountMenuOpen(false);
                 setHealthMenuOpen((prev) => !prev);
               }}
-              aria-expanded={healthMenuOpen}
+              aria-expanded={isMenuActiveForRail && healthMenuOpen}
               aria-label="Server and range health status"
               className={[
                 'cf-tactile-press w-full h-9 rounded-md border border-[#111317]/15 bg-[#FAF8F3] hover:bg-[#EAE4D7]/70 flex items-center text-xs font-mono text-[#111317]',
@@ -384,9 +411,9 @@ export default function OpsSidebarShell({
             </button>
 
             <OriginAwareMenu
-              open={healthMenuOpen}
+              open={isMenuActiveForRail && healthMenuOpen}
               onClose={() => setHealthMenuOpen(false)}
-              anchorRef={healthTriggerRef}
+              anchorRef={activeHealthTriggerRef}
               origin="bottom-left"
               ariaLabel="Infrastructure health summary"
               className="w-64 p-3 space-y-2.5"
@@ -429,13 +456,13 @@ export default function OpsSidebarShell({
           {/* Account Dock */}
           <div className="relative">
             <button
-              ref={isMobileDrawer ? undefined : accountTriggerRef}
+              ref={activeAccountTriggerRef}
               type="button"
               onClick={() => {
                 setHealthMenuOpen(false);
                 setAccountMenuOpen((prev) => !prev);
               }}
-              aria-expanded={accountMenuOpen}
+              aria-expanded={isMenuActiveForRail && accountMenuOpen}
               aria-label="Open staff account menu"
               className={[
                 'cf-tactile-press w-full rounded-md border border-[#111317]/20 bg-[#FAF8F3] hover:bg-[#EAE4D7]/70 flex items-center text-left',
@@ -466,9 +493,9 @@ export default function OpsSidebarShell({
             </button>
 
             <OriginAwareMenu
-              open={accountMenuOpen}
+              open={isMenuActiveForRail && accountMenuOpen}
               onClose={() => setAccountMenuOpen(false)}
-              anchorRef={accountTriggerRef}
+              anchorRef={activeAccountTriggerRef}
               origin="bottom-left"
               ariaLabel="Staff account actions"
               className="w-56 p-1.5 space-y-1"
@@ -500,7 +527,7 @@ export default function OpsSidebarShell({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setAccountMenuOpen(false);
+                    closeMobileDrawer();
                     onSignOut?.();
                   }}
                   className="w-full px-2.5 py-2 rounded text-left text-[13px] font-semibold text-[#B42318] hover:bg-[#D92D20]/10 flex items-center gap-2"
@@ -533,7 +560,7 @@ export default function OpsSidebarShell({
         <div className="inline-flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(true)}
+            onClick={openMobileDrawer}
             aria-label="Open navigation drawer"
             className="cf-tactile-press p-1.5 rounded-md border border-[#111317]/20 bg-[#F3EFE6] text-[#111317]"
           >
@@ -562,7 +589,7 @@ export default function OpsSidebarShell({
           aria-modal="true"
           aria-label="Governance mobile navigation"
           onClick={(event) => {
-            if (event.target === event.currentTarget) setMobileMenuOpen(false);
+            if (event.target === event.currentTarget) closeMobileDrawer();
           }}
         >
           <div className="w-72 max-w-[85vw] h-full bg-[#F3EFE6] border-r border-[#111317]/20 flex flex-col">

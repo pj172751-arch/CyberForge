@@ -43,6 +43,41 @@ export function parseActivityTypeParam(raw) {
   return VALID_ACTIVITY_TYPES.has(s) ? s : 'all';
 }
 
+const VALID_AUDIT_FILTERS = new Set(['all', 'governance', 'recon', 'attempt', 'defense']);
+
+export function parseAuditFilterParam(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  return VALID_AUDIT_FILTERS.has(s) ? s : 'all';
+}
+
+const VALID_RED_TRIAGE = new Set(['all', 'stuck', 'idle', 'top']);
+
+export function parseRedTriageParam(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  return VALID_RED_TRIAGE.has(s) ? s : 'all';
+}
+
+const VALID_BLUE_TRIAGE = new Set(['all', 'guidance', 'idle', 'top']);
+
+export function parseBlueTriageParam(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  return VALID_BLUE_TRIAGE.has(s) ? s : 'all';
+}
+
+export function isRagStatusDegraded(ragStatus) {
+  if (!ragStatus) return false;
+  const total = Number(ragStatus.total_chunks);
+  const indexed = Number(ragStatus.indexed_chunks);
+  const incompleteCounts =
+    Number.isFinite(total) && total > 0 && Number.isFinite(indexed) && indexed < total;
+  return (
+    ragStatus.status !== 'ok' ||
+    ragStatus.complete === false ||
+    ragStatus.space_matches === false ||
+    incompleteCounts
+  );
+}
+
 export function resolveEngineFromRef(targetRef, explicitEngine) {
   if (explicitEngine && ENGINE_META[explicitEngine]) {
     return explicitEngine;

@@ -32,6 +32,9 @@ export default function ModeratorOverviewTab({
   syncing,
   onSyncNow,
   onNavigateTab,
+  onCoachRed,
+  onCoachBlue,
+  onOpenTelemetryItem,
   onDrillReadiness,
   onNewLab,
   onAddAttacker,
@@ -44,6 +47,19 @@ export default function ModeratorOverviewTab({
     () => attackers.filter((a) => (a.attempts_count || 0) >= 5 && (a.total_score || 0) === 0),
     [attackers]
   );
+  const guidanceDefenders = useMemo(() => {
+    const byActor = Object.create(null);
+    for (const item of activity) {
+      if (item.kind !== 'defense') continue;
+      const entry = (byActor[item.actor] ||= { verified: 0, traps: 0 });
+      if (item.status === 'verified') entry.verified += 1;
+      else if (String(item.title || '').toLowerCase().includes('(medium)')) entry.traps += 1;
+    }
+    return defenders.filter((d) => {
+      const vStats = byActor[d.username];
+      return (vStats?.traps || 0) > 0 || ((d.defenses_count || 0) >= 4 && (vStats?.verified || 0) === 0);
+    });
+  }, [defenders, activity]);
   const unpatchedLabs = useMemo(
     () => readiness.filter((r) => (r.red_solves || 0) > 0 && (r.blue_verified || 0) === 0),
     [readiness]
@@ -145,10 +161,10 @@ export default function ModeratorOverviewTab({
             <Warning className="w-4 h-4 text-[#D92D20]" weight="bold" />
           </div>
           <div className="mt-2 text-2xl sm:text-[28px] font-bold text-[#111317]">
-            <HairlineNumberRoll value={stuckAttackers.length + unpatchedLabs.length + trapHeavyLabs.length} />
+            <HairlineNumberRoll value={stuckAttackers.length + guidanceDefenders.length + unpatchedLabs.length + trapHeavyLabs.length} />
           </div>
           <p className="text-xs text-[#4B5260] mt-1">
-            {stuckAttackers.length} stuck · {unpatchedLabs.length} unpatched · {trapHeavyLabs.length} traps
+            {stuckAttackers.length + guidanceDefenders.length} coaching · {unpatchedLabs.length} unpatched · {trapHeavyLabs.length} traps
           </p>
         </SpotlightSurface>
 
@@ -235,24 +251,54 @@ export default function ModeratorOverviewTab({
                 </div>
               )}
 
-              {stuckAttackers.length > 0 && (
-                <div className="p-3.5 rounded-md bg-[#F3EFE6] border border-[#111317]/20 flex items-center justify-between gap-3">
+              {(stuckAttackers.length > 0 || guidanceDefenders.length > 0) && (
+                <div className="p-3.5 rounded-md bg-[#F3EFE6] border border-[#111317]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-[14px] font-semibold text-[#111317]">
-                      {stuckAttackers.length} Red Team Student{stuckAttackers.length === 1 ? '' : 's'} Stuck (5+ Attempts, 0 Score)
+                      {stuckAttackers.length > 0 && guidanceDefenders.length > 0
+                        ? `${stuckAttackers.length} Red & ${guidanceDefenders.length} Blue Students Need Check-In`
+                        : stuckAttackers.length > 0
+                          ? `${stuckAttackers.length} Red Team Student${stuckAttackers.length === 1 ? '' : 's'} Stuck (5+ Attempts, 0 Score)`
+                          : `${guidanceDefenders.length} Blue Team Student${guidanceDefenders.length === 1 ? '' : 's'} Need Patch Guidance`}
                     </div>
                     <p className="text-xs text-[#4B5260] mt-0.5 truncate">
-                      Coach via Student Dossier: {stuckAttackers[0]?.username}
+                      {stuckAttackers.length > 0
+                        ? `Red: ${stuckAttackers[0]?.username}`
+                        : `Blue: ${guidanceDefenders[0]?.username}`}
+                      {stuckAttackers.length > 0 && guidanceDefenders.length > 0
+                        ? ` · Blue: ${guidanceDefenders[0]?.username}`
+                        : ''}
                     </p>
                   </div>
-                  <Button variant="secondary" size="sm" onClick={() => onNavigateTab('attackers')}>
-                    <span>Coach Students</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    {stuckAttackers.length > 0 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => (onCoachRed ? onCoachRed() : onNavigateTab('attackers'))}
+                      >
+                        <span>Coach Red ({stuckAttackers.length})</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                    {guidanceDefenders.length > 0 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => (onCoachBlue ? onCoachBlue() : onNavigateTab('defenders'))}
+                      >
+                        <span>Coach Blue ({guidanceDefenders.length})</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               )}
 
-              {unpatchedLabs.length === 0 && trapHeavyLabs.length === 0 && stuckAttackers.length === 0 && (
+              {unpatchedLabs.length === 0 &&
+                trapHeavyLabs.length === 0 &&
+                stuckAttackers.length === 0 &&
+                guidanceDefenders.length === 0 && (
                 <div className="p-3.5 rounded-md bg-[#047857]/[0.07] border border-[#047857]/30 flex items-center gap-2.5">
                   <Lightning className="w-4 h-4 text-[#047857] shrink-0" weight="bold" />
                   <p className="text-xs text-[#111317]">
@@ -300,20 +346,28 @@ export default function ModeratorOverviewTab({
               activity.slice(0, 7).map((item) => {
                 const kind = getActivityKindMeta(item.kind);
                 return (
-                  <div key={item.id} className="px-5 py-3 space-y-1">
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      onOpenTelemetryItem ? onOpenTelemetryItem(item) : onNavigateTab('activity')
+                    }
+                    className="w-full text-left px-5 py-3 space-y-1 hover:bg-[#EAE4D7]/55 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#B45309] group"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         <Badge variant={kind.variant}>{kind.label}</Badge>
                         <Badge variant={getActivityStatusVariant(item.status)}>{item.status}</Badge>
                       </div>
-                      <span className="text-xs font-mono text-[#4B5260] tabular-nums">
-                        {formatUtcTimestamp(item.timestamp)}
-                      </span>
+                      <div className="flex items-center gap-1.5 text-xs font-mono text-[#4B5260] tabular-nums">
+                        <span>{formatUtcTimestamp(item.timestamp)}</span>
+                        <ArrowRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                      </div>
                     </div>
                     <div className="text-[13px] font-medium text-[#111317] truncate">
                       {item.actor} · {item.title}
                     </div>
-                  </div>
+                  </button>
                 );
               })
             )}

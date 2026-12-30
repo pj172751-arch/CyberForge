@@ -17,7 +17,7 @@ import { RouteFeedback } from '../../components/ui/RouteFeedback';
 import { AlertBanner, SkeletonRows } from '../../components/ui/primitives';
 import { TactileToast } from '../../components/ui/spells';
 import OpsSidebarShell from '../layout/OpsSidebarShell';
-import { useOpsToasts } from '../opsUtils';
+import { parseAuditFilterParam, useOpsToasts } from '../opsUtils';
 
 const OpsAccountPanel = lazy(() => import('../components/OpsAccountPanel'));
 const AdminOverviewTab = lazy(() => import('./AdminOverviewTab'));
@@ -252,10 +252,16 @@ export default function AdminWorkspace({ user, onSignOut, onOpenOverview }) {
             recentActivity={activity}
             dbHealth={dbHealth}
             rangesHealth={rangesHealth}
+            ragStatus={ragStatus}
             loading={loading}
             refreshing={refreshing}
             onSyncNow={() => syncAdminData({ notify: true, forceProbe: true })}
             onNavigateTab={setActiveTab}
+            onNavigateAudit={(filter) => {
+              const safe = parseAuditFilterParam(filter);
+              const qs = safe === 'all' ? '' : `?filter=${encodeURIComponent(safe)}`;
+              navigate(`${adminPathForTab('audit')}${qs}`);
+            }}
             onDeployInstructor={() => {
               setActiveTab('moderators');
               setDeploySignal((n) => n + 1);

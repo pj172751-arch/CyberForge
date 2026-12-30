@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   ArrowLeft,
   ArrowRight,
@@ -120,7 +120,22 @@ const ATTACKER_STAGES = [
   { id: 'high', label: 'High' },
 ];
 const VALID_REPLAY_TIERS = new Set(['low', 'medium', 'high']);
+const VALID_ATTEMPT_STATUSES = new Set(['all', 'success', 'failed']);
 const ALLOWED_ATTACKER_RETURNS = new Set(['/attempts']);
+const formatTierWord = (t) => {
+  const s = String(t || 'low').toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+const parsePositiveChallengeParam = (raw) => {
+  const s = String(raw ?? '').trim();
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+};
+const resolveReplayTier = (attempt) => {
+  const raw = String(attempt?.target_security_level || attempt?.dvwa_security_level || 'low').toLowerCase();
+  return VALID_REPLAY_TIERS.has(raw) ? raw : 'low';
+};
 const PAGE_SIZE = 8;
 
 function getPointsForDifficulty(difficulty) {
@@ -163,6 +178,7 @@ export default function AttackerConsole({
   const attackerId = user?.id;
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const routeInfo = useMemo(
     () => classifyPublicPath(location.pathname, 'attacker'),
@@ -178,8 +194,6 @@ export default function AttackerConsole({
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [difficultyFilter, setDifficultyFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [attemptStatusFilter, setAttemptStatusFilter] = useState('all');
-  const [attemptChallengeFilter, setAttemptChallengeFilter] = useState('all');
   const [attemptsPage, setAttemptsPage] = useState(1);
 
   const [tracks, setTracks] = useState([]);
@@ -189,6 +203,43 @@ export default function AttackerConsole({
   const [loading, setLoading] = useState(() => Boolean(attackerId));
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
+
+  const rawAttemptStatus =
+    activeTab === 'attempts' ? String(searchParams.get('status') || '').trim().toLowerCase() : '';
+  const attemptStatusFilter = VALID_ATTEMPT_STATUSES.has(rawAttemptStatus)
+    ? rawAttemptStatus
+    : 'all';
+  const isChallengeCatalogAuthoritative = !loading && !refreshing && !loadError;
+  const rawAttemptChallenge =
+    activeTab === 'attempts' ? parsePositiveChallengeParam(searchParams.get('challenge')) : null;
+  const attemptChallengeFilter =
+    rawAttemptChallenge &&
+    (!isChallengeCatalogAuthoritative ||
+      challenges.some((ch) => ch.challenge_id === rawAttemptChallenge))
+      ? String(rawAttemptChallenge)
+      : 'all';
+
+  const setAttemptStatusFilter = useCallback(
+    (nextStatus) => {
+      const safe = VALID_ATTEMPT_STATUSES.has(nextStatus) ? nextStatus : 'all';
+      const next = new URLSearchParams(searchParams);
+      if (safe === 'all') next.delete('status');
+      else next.set('status', safe);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const setAttemptChallengeFilter = useCallback(
+    (nextId) => {
+      const safe = nextId === 'all' ? null : parsePositiveChallengeParam(nextId);
+      const next = new URLSearchParams(searchParams);
+      if (!safe) next.delete('challenge');
+      else next.set('challenge', String(safe));
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
 
   const [selectedChallengeId, setSelectedChallengeId] = useState(null);
   const [targetStage, setTargetStage] = useState(() => readInitialAttackerTier(location.search));
@@ -337,7 +388,42 @@ export default function AttackerConsole({
     return () => window.clearTimeout(timer);
   }, [user, selectedChallengeId, payloadText, httpMethod, sourceState, rememberDrafts]);
 
-  const { courses: focusCatalog } = useCourseCatalog(activeTab === 'studio');
+  const { courses: focusCatalog } = useCourseCatalog(
+    activeTab === 'studio' || activeTab === 'attempts'
+  );
+
+  useEffect(() => {
+    if (activeTab !== 'attempts' || loading || refreshing) return;
+    const next = new URLSearchParams(searchParams);
+    let dirty = false;
+    if (searchParams.has('status')) {
+      const raw = String(searchParams.get('status') || '').trim().toLowerCase();
+      if (!VALID_ATTEMPT_STATUSES.has(raw) || raw === 'all') {
+        next.delete('status');
+        dirty = true;
+      }
+    }
+    if (searchParams.has('challenge')) {
+      const parsed = parsePositiveChallengeParam(searchParams.get('challenge'));
+      if (
+        !parsed ||
+        (isChallengeCatalogAuthoritative &&
+          !challenges.some((ch) => ch.challenge_id === parsed))
+      ) {
+        next.delete('challenge');
+        dirty = true;
+      }
+    }
+    if (dirty) setSearchParams(next, { replace: true });
+  }, [
+    activeTab,
+    loading,
+    refreshing,
+    isChallengeCatalogAuthoritative,
+    challenges,
+    searchParams,
+    setSearchParams,
+  ]);
   const activeCourseId = useMemo(
     () =>
       urlCourseId ||
@@ -510,7 +596,7 @@ export default function AttackerConsole({
                 (l) => String(l.challenge_id) === String(challenge.challenge_id)
               )
             ? activeCourseId
-            : null;
+            : inferCourseIdForChallenge(focusCatalog, challenge) || null;
       const draft =
         !clampedPayload && !replayContext && rememberDrafts
           ? getWorkbenchDraft(user, challenge.challenge_id)
@@ -543,25 +629,34 @@ export default function AttackerConsole({
       const targetPath = `/studio/${challenge.challenge_id}${buildAttackerLabSearch(safeTier, resolvedCourseId)}`;
       if (`${location.pathname}${location.search}` !== targetPath) navigate(targetPath);
     },
-    [navigate, location.pathname, location.search, activeCourseId, focusCourseDetail, user, rememberDrafts, resetWorkbenchFields]
+    [navigate, location.pathname, location.search, activeCourseId, focusCourseDetail, focusCatalog, user, rememberDrafts, resetWorkbenchFields]
   );
 
   const openAttemptReplay = useCallback(
     (challenge, attempt) => {
       if (!challenge || !attempt) return;
       const rawTier = String(attempt.target_security_level || attempt.dvwa_security_level || 'low').toLowerCase();
+      const safeParams = new URLSearchParams();
+      if (attemptStatusFilter !== 'all' && VALID_ATTEMPT_STATUSES.has(attemptStatusFilter)) {
+        safeParams.set('status', attemptStatusFilter);
+      }
+      if (attemptChallengeFilter !== 'all' && parsePositiveChallengeParam(attemptChallengeFilter)) {
+        safeParams.set('challenge', attemptChallengeFilter);
+      }
+      const returnSearch = safeParams.toString() ? `?${safeParams.toString()}` : '';
       selectChallenge(challenge, {
         initialPayload: attempt.payload_used,
         initialTier: rawTier,
         focusEditor: true,
         replayContext: {
           returnFrom: '/attempts',
+          returnSearch,
           badge: `Attempt #${attempt.attempt_id}`,
           draftNotice: `Draft loaded from Attempt #${attempt.attempt_id}`,
         },
       });
     },
-    [selectChallenge]
+    [selectChallenge, attemptStatusFilter, attemptChallengeFilter]
   );
 
   const isInvalidChallengeRoute = useMemo(
@@ -1388,8 +1483,9 @@ export default function AttackerConsole({
                       type="button"
                       onClick={() => {
                         const dest = jumpContext.returnFrom;
+                        const backSearch = jumpContext.returnSearch || '';
                         setJumpContext(null);
-                        if (ALLOWED_ATTACKER_RETURNS.has(dest)) navigate(dest);
+                        if (ALLOWED_ATTACKER_RETURNS.has(dest)) navigate(`${dest}${backSearch}`);
                       }}
                       className="inline-flex items-center gap-1 h-6 px-2 rounded border border-[#B42318]/30 bg-[#FAF8F3] hover:bg-[#EAE4D7] text-[#111317] font-mono font-semibold cursor-pointer"
                     >
@@ -2315,6 +2411,12 @@ export default function AttackerConsole({
                 }}
               >
                 <option value="all">All Challenges</option>
+                {attemptChallengeFilter !== 'all' &&
+                  !challenges.some((ch) => String(ch.challenge_id) === attemptChallengeFilter) && (
+                    <option value={attemptChallengeFilter}>
+                      Challenge #{attemptChallengeFilter}
+                    </option>
+                  )}
                 {challenges.map((ch) => (
                   <option key={ch.challenge_id} value={String(ch.challenge_id)}>
                     {ch.title}
@@ -2418,7 +2520,12 @@ export default function AttackerConsole({
                                     openAttemptReplay(targetChallenge, item);
                                   }}
                                 >
-                                  <span>Replay</span>
+                                  <span>
+                                    {(() => {
+                                      const safe = resolveReplayTier(item);
+                                      return safe === 'low' ? 'Replay' : `Replay · ${formatTierWord(safe)}`;
+                                    })()}
+                                  </span>
                                   <ArrowRight className="w-3.5 h-3.5" weight="bold" />
                                 </Button>
                               )}
@@ -2482,7 +2589,7 @@ export default function AttackerConsole({
                       openAttemptReplay(inspectedTarget, snapshot);
                     }}
                   >
-                    <span>Open &amp; Load in Studio</span>
+                    <span>{`Replay on ${formatTierWord(resolveReplayTier(inspectedAttempt))}`}</span>
                     <ArrowRight className="w-3.5 h-3.5" weight="bold" />
                   </Button>
                 )}

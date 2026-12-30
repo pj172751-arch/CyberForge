@@ -1,11 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { DownloadSimple, MagnifyingGlass, ShieldWarning } from '@phosphor-icons/react';
 import { downloadAuthenticatedCsv, exportActivityCsvUrl } from '../api/opsApi';
 import { formatUtcTimestamp } from '../../shared/utils/formatters';
 import { AlertBanner, Badge, Button, EmptyState, SkeletonRows } from '../../components/ui/primitives';
 import { PaginationBar, SlideOverInspector } from '../../components/ui/spells';
 import { TabPillGlide } from '../../components/ui/microSpells';
-import { OPS_PAGE_SIZE, getActivityKindMeta, getActivityStatusVariant } from '../opsUtils';
+import {
+  OPS_PAGE_SIZE,
+  getActivityKindMeta,
+  getActivityStatusVariant,
+  parseAuditFilterParam,
+} from '../opsUtils';
 
 const AUDIT_FILTERS = [
   { id: 'all', label: 'All Events' },
@@ -22,7 +28,27 @@ export default function AdminAuditTab({
   compactTables = false,
   pushToast,
 }) {
-  const [filterId, setFilterId] = useState('all');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawFilterParam = searchParams.get('filter');
+  const filterId = parseAuditFilterParam(rawFilterParam);
+
+  useEffect(() => {
+    if (!searchParams.has('filter')) return;
+    if (filterId === 'all' || rawFilterParam !== filterId) {
+      const next = new URLSearchParams(searchParams);
+      if (filterId === 'all') next.delete('filter');
+      else next.set('filter', filterId);
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, filterId, rawFilterParam, setSearchParams]);
+
+  const setFilterId = (nextVal) => {
+    const safe = parseAuditFilterParam(nextVal);
+    const next = new URLSearchParams(searchParams);
+    if (safe === 'all') next.delete('filter');
+    else next.set('filter', safe);
+    setSearchParams(next, { replace: true });
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);

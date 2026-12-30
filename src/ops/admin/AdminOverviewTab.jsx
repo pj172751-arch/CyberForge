@@ -22,6 +22,7 @@ import {
   deriveRangeStatus,
   getActivityStatusVariant,
   getRangeStatusBadge,
+  isRagStatusDegraded,
 } from '../opsUtils';
 
 export default function AdminOverviewTab({
@@ -30,10 +31,12 @@ export default function AdminOverviewTab({
   recentActivity = [],
   dbHealth,
   rangesHealth,
+  ragStatus = null,
   loading,
   refreshing,
   onSyncNow,
   onNavigateTab,
+  onNavigateAudit,
   onDeployInstructor,
   onInspectInstructor,
 }) {
@@ -46,6 +49,7 @@ export default function AdminOverviewTab({
     { ...ENGINE_META.ai, status: deriveRangeStatus(rangesHealth?.ai) },
   ];
   const anyEngineDegraded = !dbOk || engineCards.some((e) => e.status !== 'ok');
+  const ragDegraded = isRagStatusDegraded(ragStatus);
 
   const unassignedCount = stats?.unassigned_trainees_count ?? 0;
   const auditCount = stats?.governance_audits_count ?? 0;
@@ -102,8 +106,20 @@ export default function AdminOverviewTab({
       </div>
 
       {/* Proactive Health & Staffing Advisors */}
-      {(anyEngineDegraded || unassignedCount > 0) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {(() => {
+        const advisorCount =
+          Number(Boolean(anyEngineDegraded)) +
+          Number(Boolean(ragDegraded)) +
+          Number(unassignedCount > 0);
+        if (advisorCount === 0) return null;
+        const advisorGridClass =
+          advisorCount === 1
+            ? 'grid grid-cols-1 gap-3'
+            : advisorCount === 3
+              ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3'
+              : 'grid grid-cols-1 md:grid-cols-2 gap-3';
+        return (
+          <div className={advisorGridClass}>
           {anyEngineDegraded && (
             <div className="rounded-lg border border-[#B45309]/40 bg-[#B45309]/[0.08] px-4 py-3 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">
@@ -117,6 +133,30 @@ export default function AdminOverviewTab({
               </div>
               <Button variant="secondary" size="sm" onClick={() => onNavigateTab('infrastructure')}>
                 <span>Inspect</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          )}
+
+          {ragDegraded && (
+            <div className="rounded-lg border border-[#B45309]/40 bg-[#B45309]/[0.08] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Warning className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" weight="bold" />
+                <div className="min-w-0">
+                  <div className="text-[14px] font-semibold text-[#111317]">
+                    {ragStatus?.status === 'bm25_only'
+                      ? 'AI Tutor in Keyword Mode (BM25)'
+                      : `AI Tutor RAG Index Needs Sync (${String(ragStatus?.status || 'degraded').toUpperCase()})`}
+                  </div>
+                  <p className="text-xs text-[#4B5260] mt-0.5">
+                    {ragStatus?.status === 'bm25_only'
+                      ? 'Configure GEMINI_API_KEY on the backend to enable vector embeddings.'
+                      : `${ragStatus?.indexed_chunks ?? 0} / ${ragStatus?.total_chunks ?? 0} chunks indexed. Sync in Servers & Health.`}
+                  </p>
+                </div>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => onNavigateTab('infrastructure')}>
+                <span>Inspect RAG</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             </div>
@@ -141,8 +181,9 @@ export default function AdminOverviewTab({
               </Button>
             </div>
           )}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* 4 Hairline Executive KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -324,19 +365,30 @@ export default function AdminOverviewTab({
                   className="border-0 rounded-none py-8"
                 />
               ) : (
-                auditHighlights.map((item) => (
-                  <div key={item.id} className="px-5 py-3 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant={getActivityStatusVariant(item.status)}>{item.status}</Badge>
-                      <span className="text-xs font-mono text-[#4B5260] tabular-nums">
-                        {formatUtcTimestamp(item.timestamp)}
-                      </span>
-                    </div>
-                    <p className="text-[13px] text-[#111317] font-medium leading-snug break-words">
-                      {item.subtitle}
-                    </p>
-                  </div>
-                ))
+                auditHighlights.map((item) => {
+                  const targetFilter = item.status === 'RECON_BLOCKED' ? 'recon' : 'governance';
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        onNavigateAudit ? onNavigateAudit(targetFilter) : onNavigateTab('audit')
+                      }
+                      className="w-full text-left px-5 py-3 space-y-1 hover:bg-[#EAE4D7]/55 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#047857] group"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge variant={getActivityStatusVariant(item.status)}>{item.status}</Badge>
+                        <div className="flex items-center gap-1.5 text-xs font-mono text-[#4B5260] tabular-nums">
+                          <span>{formatUtcTimestamp(item.timestamp)}</span>
+                          <ArrowRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                        </div>
+                      </div>
+                      <p className="text-[13px] text-[#111317] font-medium leading-snug break-words">
+                        {item.subtitle}
+                      </p>
+                    </button>
+                  );
+                })
               )}
             </div>
           </HairlineCard>

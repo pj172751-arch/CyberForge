@@ -15,6 +15,7 @@ import {
   getUserPrefs,
   subscribeAuthSync,
 } from './shared/api/sessionSync';
+import { formatLabRoute } from './public/learning/learningUtils';
 import {
   clearCurrentUser,
   fetchSessionUser,
@@ -543,7 +544,7 @@ export default function App() {
         title: challenge?.title || 'Role Dashboard',
         subtitle: challenge?.vulnerability_type || 'Topic Courses & Live Labs',
         trackLabel: challenge
-          ? challenge.dvwa_page_ref || 'DIRECT LAB LAUNCH'
+          ? formatLabRoute(challenge.dvwa_page_ref) || 'DIRECT LAB LAUNCH'
           : 'LEARNING DASHBOARD',
         onMidpoint: () => {
           if (locationRef.current !== targetPath) {

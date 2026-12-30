@@ -311,6 +311,19 @@ export default function ModeratorWorkspace({ user, onSignOut, onOpenOverview }) 
             syncing={syncing}
             onSyncNow={() => syncModeratorData({ notify: true })}
             onNavigateTab={setActiveTab}
+            onCoachRed={() => navigate(`${moderatorPathForTab('attackers')}?triage=stuck`)}
+            onCoachBlue={() => navigate(`${moderatorPathForTab('defenders')}?triage=guidance`)}
+            onOpenTelemetryItem={(item) => {
+              const qs = new URLSearchParams();
+              const safeCid = parsePositiveIntParam(item?.challenge_id);
+              if (safeCid && challenges.some((c) => c.challenge_id === safeCid)) {
+                qs.set('challenge', String(safeCid));
+              }
+              const safeType = parseActivityTypeParam(item?.kind);
+              if (safeType !== 'all') qs.set('type', safeType);
+              const suffix = qs.toString() ? `?${qs.toString()}` : '';
+              navigate(`${moderatorPathForTab('activity')}${suffix}`);
+            }}
             onDrillReadiness={(preset) => {
               const qs = new URLSearchParams();
               if (preset?.engine && preset.engine !== 'all') qs.set('engine', preset.engine);

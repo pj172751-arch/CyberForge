@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { MagnifyingGlass, Plus, ShieldCheck } from '@phosphor-icons/react';
 import { apiFetch } from '../../shared/api/client';
 import { formatShortDate, formatUtcTimestamp, getInitials } from '../../shared/utils/formatters';
 import { Badge, Button, EmptyState, SkeletonRows } from '../../components/ui/primitives';
 import { PaginationBar } from '../../components/ui/spells';
 import { TabPillGlide } from '../../components/ui/microSpells';
-import { OPS_PAGE_SIZE } from '../opsUtils';
+import { OPS_PAGE_SIZE, parseBlueTriageParam } from '../opsUtils';
 import StudentRosterDrawer from './StudentRosterDrawer';
 
 const EMPTY_FORM = { username: '', email: '', password: '' };
@@ -34,7 +35,27 @@ export default function ModeratorDefendersTab({
   onRefresh,
   pushToast,
 }) {
-  const [triage, setTriage] = useState('all');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTriageParam = searchParams.get('triage');
+  const triage = parseBlueTriageParam(rawTriageParam);
+
+  useEffect(() => {
+    if (!searchParams.has('triage')) return;
+    if (triage === 'all' || rawTriageParam !== triage) {
+      const next = new URLSearchParams(searchParams);
+      if (triage === 'all') next.delete('triage');
+      else next.set('triage', triage);
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, triage, rawTriageParam, setSearchParams]);
+
+  const setTriage = (nextVal) => {
+    const safe = parseBlueTriageParam(nextVal);
+    const next = new URLSearchParams(searchParams);
+    if (safe === 'all') next.delete('triage');
+    else next.set('triage', safe);
+    setSearchParams(next, { replace: true });
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
 
@@ -50,7 +71,7 @@ export default function ModeratorDefendersTab({
   const [dossierError, setDossierError] = useState('');
 
   const verificationStatsByUser = useMemo(() => {
-    const map = {};
+    const map = Object.create(null);
     for (const item of activity) {
       if (item.kind !== 'defense') continue;
       const entry = (map[item.actor] ||= { verified: 0, unverified: 0, traps: 0 });

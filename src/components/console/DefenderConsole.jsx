@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   ArrowLeft,
   ArrowRight,
@@ -102,6 +102,18 @@ const HARDENING_STATUS_FILTERS = [
   { id: 'verified', label: 'Verified' },
 ];
 const ALLOWED_DEFENDER_RETURNS = new Set(['/alerts', '/defenses']);
+const VALID_DEFENSE_VERIFIED = new Set(['all', 'verified', 'unverified']);
+const VALID_DEFENSE_LEVELS = new Set(['all', 'low', 'medium', 'high', 'impossible']);
+const VALID_ALERT_TYPES = new Set(['all', 'EXPLOIT', 'DEFENSE']);
+const formatTierWord = (t) => {
+  const s = String(t || 'low').toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+const clampDefenderReplayTier = (rawTier, allowImpossible = false) => {
+  const raw = String(rawTier || 'low').trim().toLowerCase();
+  if (!DEFENDER_TIER_SET.has(raw)) return 'low';
+  return raw === 'impossible' && !allowImpossible ? 'high' : raw;
+};
 const DEFENSE_VERIFIED_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'verified', label: 'Verified' },
@@ -144,6 +156,7 @@ export default function DefenderConsole({
   const defenderId = user?.id;
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const routeInfo = useMemo(
     () => classifyPublicPath(location.pathname, 'defender'),
@@ -160,11 +173,54 @@ export default function DefenderConsole({
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [levelFilter, setLevelFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [defenseVerifiedFilter, setDefenseVerifiedFilter] = useState('all');
-  const [defenseLevelFilter, setDefenseLevelFilter] = useState('all');
-  const [alertTypeFilter, setAlertTypeFilter] = useState('all');
   const [defensesPage, setDefensesPage] = useState(1);
   const [alertsPage, setAlertsPage] = useState(1);
+
+  const rawDefVerified =
+    activeTab === 'defenses' ? String(searchParams.get('verified') || '').trim().toLowerCase() : '';
+  const defenseVerifiedFilter = VALID_DEFENSE_VERIFIED.has(rawDefVerified)
+    ? rawDefVerified
+    : 'all';
+  const rawDefLevel =
+    activeTab === 'defenses' ? String(searchParams.get('level') || '').trim().toLowerCase() : '';
+  const defenseLevelFilter = VALID_DEFENSE_LEVELS.has(rawDefLevel) ? rawDefLevel : 'all';
+  const rawAlertType =
+    activeTab === 'alerts' ? String(searchParams.get('type') || '').trim().toUpperCase() : '';
+  const alertTypeFilter = VALID_ALERT_TYPES.has(rawAlertType) ? rawAlertType : 'all';
+
+  const setDefenseVerifiedFilter = useCallback(
+    (nextVal) => {
+      const safe = VALID_DEFENSE_VERIFIED.has(nextVal) ? nextVal : 'all';
+      const next = new URLSearchParams(searchParams);
+      if (safe === 'all') next.delete('verified');
+      else next.set('verified', safe);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const setDefenseLevelFilter = useCallback(
+    (nextVal) => {
+      const safe = VALID_DEFENSE_LEVELS.has(nextVal) ? nextVal : 'all';
+      const next = new URLSearchParams(searchParams);
+      if (safe === 'all') next.delete('level');
+      else next.set('level', safe);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const setAlertTypeFilter = useCallback(
+    (nextVal) => {
+      const safe = nextVal === 'all' ? 'all' : String(nextVal || '').toUpperCase();
+      const valid = VALID_ALERT_TYPES.has(safe) ? safe : 'all';
+      const next = new URLSearchParams(searchParams);
+      if (valid === 'all') next.delete('type');
+      else next.set('type', valid);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
 
   const [tracks, setTracks] = useState([]);
   const [roadmap, setRoadmap] = useState(null);
@@ -204,7 +260,38 @@ export default function DefenderConsole({
   const [locatingLine, setLocatingLine] = useState(false);
   const [locateFeedback, setLocateFeedback] = useState(null);
 
-  const { courses: focusCatalog } = useCourseCatalog(activeTab === 'remediate');
+  const { courses: focusCatalog } = useCourseCatalog(
+    activeTab === 'remediate' || activeTab === 'defenses' || activeTab === 'alerts'
+  );
+
+  useEffect(() => {
+    if (loading || (activeTab !== 'defenses' && activeTab !== 'alerts')) return;
+    const next = new URLSearchParams(searchParams);
+    let dirty = false;
+    if (activeTab === 'defenses') {
+      if (searchParams.has('verified')) {
+        const raw = String(searchParams.get('verified') || '').trim().toLowerCase();
+        if (!VALID_DEFENSE_VERIFIED.has(raw) || raw === 'all') {
+          next.delete('verified');
+          dirty = true;
+        }
+      }
+      if (searchParams.has('level')) {
+        const raw = String(searchParams.get('level') || '').trim().toLowerCase();
+        if (!VALID_DEFENSE_LEVELS.has(raw) || raw === 'all') {
+          next.delete('level');
+          dirty = true;
+        }
+      }
+    } else if (activeTab === 'alerts' && searchParams.has('type')) {
+      const raw = String(searchParams.get('type') || '').trim().toUpperCase();
+      if (!VALID_ALERT_TYPES.has(raw) || raw === 'ALL') {
+        next.delete('type');
+        dirty = true;
+      }
+    }
+    if (dirty) setSearchParams(next, { replace: true });
+  }, [activeTab, loading, searchParams, setSearchParams]);
   const activeCourseId = useMemo(
     () =>
       urlCourseId ||
@@ -421,7 +508,7 @@ export default function DefenderConsole({
   );
 
   const selectChallenge = useCallback(
-    (challenge, { courseId, incidentContext = null } = {}) => {
+    (challenge, { courseId, initialTier, initialSubTab, incidentContext = null } = {}) => {
       if (!challenge) return;
       const resolvedCourseId =
         courseId !== undefined
@@ -431,20 +518,78 @@ export default function DefenderConsole({
                 (l) => String(l.challenge_id) === String(challenge.challenge_id)
               )
             ? activeCourseId
-            : null;
+            : inferCourseIdForChallenge(focusCatalog, challenge) || null;
       const summary = defenseSummaryByChallenge.get(challenge.challenge_id);
-      const current = summary?.latest?.security_level_applied || 'low';
-      resetTargetViewState(challenge.challenge_id, current, 'low');
+      const isVerified = Boolean(incidentContext?.allowImpossible ?? summary?.verified);
+      const nextTier = clampDefenderReplayTier(
+        initialTier || summary?.latest?.security_level_applied || 'low',
+        isVerified
+      );
+      const nextSourceTier = isVerified || nextTier !== 'impossible' ? nextTier : 'low';
+      resetTargetViewState(challenge.challenge_id, nextTier, nextSourceTier);
+      if (initialSubTab === 'remediate') {
+        setLeftSubTab('remediate');
+      }
       setJumpContext(
         incidentContext && ALLOWED_DEFENDER_RETURNS.has(incidentContext.returnFrom)
           ? { ...incidentContext, challengeId: challenge.challenge_id }
           : null
       );
       skipNextUrlResetRef.current = String(challenge.challenge_id);
-      const targetPath = `/remediate/${challenge.challenge_id}${buildDefenderLabSearch(current, resolvedCourseId)}`;
+      const targetPath = `/remediate/${challenge.challenge_id}${buildDefenderLabSearch(nextTier, resolvedCourseId)}`;
       if (`${location.pathname}${location.search}` !== targetPath) navigate(targetPath);
     },
-    [defenseSummaryByChallenge, navigate, location.pathname, location.search, activeCourseId, focusCourseDetail, resetTargetViewState]
+    [defenseSummaryByChallenge, navigate, location.pathname, location.search, activeCourseId, focusCourseDetail, focusCatalog, resetTargetViewState]
+  );
+
+  const openDefenseReverify = useCallback(
+    (challenge, defense) => {
+      if (!challenge || !defense) return;
+      const safeTier = clampDefenderReplayTier(
+        defense.security_level_applied,
+        Boolean(defense.verified)
+      );
+      const qs = new URLSearchParams();
+      if (defenseVerifiedFilter !== 'all' && VALID_DEFENSE_VERIFIED.has(defenseVerifiedFilter)) {
+        qs.set('verified', defenseVerifiedFilter);
+      }
+      if (defenseLevelFilter !== 'all' && VALID_DEFENSE_LEVELS.has(defenseLevelFilter)) {
+        qs.set('level', defenseLevelFilter);
+      }
+      const returnSearch = qs.toString() ? `?${qs.toString()}` : '';
+      selectChallenge(challenge, {
+        initialTier: safeTier,
+        initialSubTab: 'remediate',
+        incidentContext: {
+          returnFrom: '/defenses',
+          returnSearch,
+          allowImpossible: Boolean(defense.verified),
+          badge: `Defense #${defense.defense_id}`,
+          summary: `Loaded ${safeTier.toUpperCase()} tier · verify when ready`,
+        },
+      });
+    },
+    [selectChallenge, defenseVerifiedFilter, defenseLevelFilter]
+  );
+
+  const openAlertInvestigate = useCallback(
+    (challenge, alert) => {
+      if (!challenge || !alert) return;
+      const qs = new URLSearchParams();
+      if (alertTypeFilter !== 'all' && VALID_ALERT_TYPES.has(alertTypeFilter)) {
+        qs.set('type', alertTypeFilter);
+      }
+      const returnSearch = qs.toString() ? `?${qs.toString()}` : '';
+      selectChallenge(challenge, {
+        incidentContext: {
+          returnFrom: '/alerts',
+          returnSearch,
+          badge: `Investigating Alert #${alert.alert_id}`,
+          summary: String(alert.message || alert.alert_type || '').slice(0, 110),
+        },
+      });
+    },
+    [selectChallenge, alertTypeFilter]
   );
 
   const isInvalidChallengeRoute = useMemo(
@@ -1188,8 +1333,9 @@ export default function DefenderConsole({
                       type="button"
                       onClick={() => {
                         const dest = jumpContext.returnFrom;
+                        const backSearch = jumpContext.returnSearch || '';
                         setJumpContext(null);
-                        if (ALLOWED_DEFENDER_RETURNS.has(dest)) navigate(dest);
+                        if (ALLOWED_DEFENDER_RETURNS.has(dest)) navigate(`${dest}${backSearch}`);
                       }}
                       className="inline-flex items-center gap-1 h-6 px-2 rounded border border-[#1E40AF]/30 bg-[#FAF8F3] hover:bg-[#EAE4D7] text-[#111317] font-mono font-semibold cursor-pointer"
                     >
@@ -2131,16 +2277,18 @@ export default function DefenderConsole({
                                   size="sm"
                                   onClick={(event) => {
                                     event.stopPropagation();
-                                    selectChallenge(targetChallenge, {
-                                      incidentContext: {
-                                        returnFrom: '/defenses',
-                                        badge: `Defense #${item.defense_id}`,
-                                        summary: `Recorded at ${String(item.security_level_applied || 'low').toUpperCase()} tier · reviewing latest config`,
-                                      },
-                                    });
+                                    openDefenseReverify(targetChallenge, item);
                                   }}
                                 >
-                                  <span>Configure</span>
+                                  <span>
+                                    Re-Verify ·{' '}
+                                    {formatTierWord(
+                                      clampDefenderReplayTier(
+                                        item.security_level_applied,
+                                        Boolean(item.verified)
+                                      )
+                                    )}
+                                  </span>
                                   <ArrowRight className="w-3.5 h-3.5" weight="bold" />
                                 </Button>
                               )}
@@ -2199,19 +2347,20 @@ export default function DefenderConsole({
                     variant="defender"
                     size="sm"
                     onClick={() => {
-                      const did = inspectedDefense.defense_id;
-                      const lvl = String(inspectedDefense.security_level_applied || 'low').toUpperCase();
+                      const snapshot = inspectedDefense;
                       setInspectedDefense(null);
-                      selectChallenge(inspectedTarget, {
-                        incidentContext: {
-                          returnFrom: '/defenses',
-                          badge: `Defense #${did}`,
-                          summary: `Recorded at ${lvl} tier · reviewing latest config`,
-                        },
-                      });
+                      openDefenseReverify(inspectedTarget, snapshot);
                     }}
                   >
-                    <span>Open in Remediate Studio</span>
+                    <span>
+                      Re-Verify ·{' '}
+                      {formatTierWord(
+                        clampDefenderReplayTier(
+                          inspectedDefense.security_level_applied,
+                          Boolean(inspectedDefense.verified)
+                        )
+                      )}
+                    </span>
                     <ArrowRight className="w-3.5 h-3.5" weight="bold" />
                   </Button>
                 )}
@@ -2423,16 +2572,10 @@ export default function DefenderConsole({
                                   size="sm"
                                   onClick={(event) => {
                                     event.stopPropagation();
-                                    selectChallenge(targetCh, {
-                                      incidentContext: {
-                                        returnFrom: '/alerts',
-                                        badge: `Investigating Alert #${al.alert_id}`,
-                                        summary: String(al.message || al.alert_type || '').slice(0, 110),
-                                      },
-                                    });
+                                    openAlertInvestigate(targetCh, al);
                                   }}
                                 >
-                                  <span>Remediate</span>
+                                  <span>Investigate &amp; Harden</span>
                                   <ArrowRight className="w-3.5 h-3.5" weight="bold" />
                                 </Button>
                               )}
@@ -2485,19 +2628,12 @@ export default function DefenderConsole({
                     variant="defender"
                     size="sm"
                     onClick={() => {
-                      const aid = inspectedAlert.alert_id;
-                      const summary = String(inspectedAlert.message || inspectedAlert.alert_type || '').slice(0, 110);
+                      const snapshot = inspectedAlert;
                       setInspectedAlert(null);
-                      selectChallenge(inspectedTarget, {
-                        incidentContext: {
-                          returnFrom: '/alerts',
-                          badge: `Investigating Alert #${aid}`,
-                          summary,
-                        },
-                      });
+                      openAlertInvestigate(inspectedTarget, snapshot);
                     }}
                   >
-                    <span>Remediate Target</span>
+                    <span>Investigate &amp; Harden</span>
                     <ArrowRight className="w-3.5 h-3.5" weight="bold" />
                   </Button>
                 )}

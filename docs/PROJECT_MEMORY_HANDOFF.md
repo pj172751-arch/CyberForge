@@ -1,27 +1,27 @@
 # CyberForge — Master Project Memory & Continuity Handoff (`M3C-V2 Active · 24 Labs / 25 Courses / 4 Paths`)
 
 > **Purpose of This File:** Complete, self-contained engineering memory so the founder and future sessions can resume immediately with zero lost architectural context, zero lost product ideas, exact verification telemetry, and detailed blueprints through **Milestone 4**.  
-> **Updated:** `2026-12-30` | **Active Milestone:** **`FLOW-V2 · Wave 4 + Wave 5`** (`VERIFIED_LOCAL`, uncommitted — Learner `Replay · {Tier}` / `Re-Verify · {Tier}` / `Investigate & Harden`, inferred `?course=`, filter-preserving `returnSearch`, `App.jsx` `formatLabRoute` curtain, Admin RAG advisor + dynamic 1/2/3-card grid + clickable Governance Events → `/admin/audit?filter=`, Moderator side-by-side `Coach Red (N)`/`Coach Blue (N)` + clickable telemetry → `/moderator/activity?challenge=&type=` + `?triage=` sync, **plus 4 rough-edge fixes**: unified `AttackerConsole` `!loading && !refreshing && !loadError` guard + fallback `<option>`, `OpsSidebarShell` isolated mobile/desktop `OriginAwareMenu` refs + `lg` resize reset, `AdminOverviewTab` dynamic 1/2/3-card grid, legacy synthetic Postgres purge; `71/71` unittest OK, `oxlint 0/0` `88` files, `ZERO_LEAKS_OK`, `detect.mjs` exit `0`, CodeRabbit CLI `0` major, live `:8443` mobile mouse-click `Sign Out (:8443)` `200` + `Escape` ordering + Admin Overview `1440x900` PASS, `remaining_synthetic: 0`) · **`FLOW-V2 · Wave 3`** (`48c0203`) · **`FLOW-V2 · Wave 2`** (`2d73458`) · **`FLOW-V2 · Wave 1`** (`69ff73a`)  
-> **Completed Milestones:** **`M1` (`b8a410b`)** · **`M2A` (`693b9bb`)** · **`M3A` (`e9ac709`)** · **`Side Quest` (`076e4a5`)** · **`DOCS-SYNC` (`33e04a2`)** · **`REV-1..5` + `UX-1..5` (`9d86b77`)** · **`M3B` (`e8b16ea`)** · **`OPS-V2` + `OPS-V2.1` (`c615fb8`)** · **`M2B`** (`209f968`) · **`M3C-V2` + `M2B-v3` (`8e08538`)** · **`FLOW-V1` (`874e439`)** · **`FLOW-V2 · W1`** (`69ff73a`) · **`FLOW-V2 · W2`** (`2d73458`) · **`FLOW-V2 · W3`** (`48c0203`)  
-> **Next Active Candidate:** Commit/push **`FLOW-V2 · Wave 4 + Wave 5`** on founder approval (plan archived at [2026-12-30-flow-v2-wave-4-5-plan.md](plans/2026-12-30-flow-v2-wave-4-5-plan.md)), then release-freeze QA (`MANUAL_QA_CHECKLIST.md` / `DEMO_RUNBOOK.md`) or `M4` (`ssrf_meta` + `ssti_jinja`)
+> **Updated:** `2026-12-30` | **HEAD:** **`1d522ad`** (`FLOW-V2 · Waves 1–5` ALL `DONE` & pushed to `origin/main`)  
+> **Completed Milestones:** **`M1` (`b8a410b`)** · **`M2A` (`693b9bb`)** · **`M3A` (`e9ac709`)** · **`Side Quest` (`076e4a5`)** · **`DOCS-SYNC` (`33e04a2`)** · **`REV-1..5` + `UX-1..5` (`9d86b77`)** · **`M3B` (`e8b16ea`)** · **`OPS-V2` + `OPS-V2.1` (`c615fb8`)** · **`M2B` (`209f968`)** · **`M3C-V2` + `M2B-v3` (`8e08538`)** · **`FLOW-V1` (`874e439`)** · **`FLOW-V2 · W1` (`69ff73a`)** · **`FLOW-V2 · W2` (`2d73458`)** · **`FLOW-V2 · W3` (`48c0203`)** · **`FLOW-V2 · W4+W5` (`1d522ad`)**  
+> **Next Active Candidate:** Release-freeze QA (`MANUAL_QA_CHECKLIST.md` / `DEMO_RUNBOOK.md`) or `M4` (`ssrf_meta` + `ssti_jinja`, post-Project-I V2 schema/Ops hubs/`FORGE-01`)
 
 ---
 
-## Executive Snapshot (`2026-12-26` Post-M2B)
+## Executive Snapshot (`2026-12-30` · `HEAD 1d522ad`)
 
 | Dimension | Exact Current State |
 | :--- | :--- |
-| **Database Schema (`backend/models.py`)** | **Strictly Frozen at 8 Tables** (`git diff --name-only backend/models.py` = empty `''`, `126` LOC): `admin`, `moderator`, `attacker`, `defender`, `challenges`, `attempts`, `defenses`, `alerts` |
-| **Completed Milestones** | **`M1`** Dual-Origin Zero-Trust · **`M2A`** Modular Curriculum & 4-Beat Studio · **`M3A`** Modern REST/GraphQL (`:8082`) · **`Side Quest`** Session Persistence & Flow Cohesion · **`REV-1..5 + UX-1..5` (`9d86b77`)** Role-Native Courses, Headerless App Rail & Resizable Split · **`M3B` (`e8b16ea`)** Engine 3 AI/RAG/MCP (`:8083`) + V2 Interactive AI X-Ray · **`OPS-V2` / `OPS-V2.1` (`c615fb8`)** Ops Governance + 6 Recharts · **`M2B`** Multi-Page Public Site (`src/public/site/*`) + Signup Terms Guard + Priority 1 Docs/Security Sync |
+| **Database Schema (`backend/models.py`)** | **Permanently Re-Frozen at 8 Tables (v2):** `admin`, `moderator`, `attacker`, `defender`, `challenges`, `attempts`, `defenses`, `alerts` (`age` `13..120`, `accepted_terms_*`, `attempts.target_security_level`, FK/query indexes; locked by `test_frozen_8_table_schema_contract`) |
+| **Completed Milestones** | **`M1`** Dual-Origin Zero-Trust · **`M2A`** Modular Curriculum & 4-Beat Studio · **`M3A`** Modern REST/GraphQL (`:8082`) · **`Side Quest`** Session Persistence & Flow Cohesion · **`REV-1..5 + UX-1..5`** Role Courses, Headerless App Rail & Resizable Split · **`M3B`** Engine 3 AI/RAG/MCP (`:8083`) + `GlassBoxTraceView` · **`OPS-V2` / `OPS-V2.1`** Ops Governance + 6 Recharts · **`M2B` / `M2B-v3`** Public Site + Retro Auth + Schema v2 · **`M3C-V2`** Hybrid RAG Socratic Tutor (`378/378` chunks w/ `:plain`) · **`FLOW-V1` + `FLOW-V2 · W1–W5`** Beginner-First Lessons, `LabStepRail`, Zero `:8080` Infra Leaks, Replay/Alert & Ops Deep Links |
 | **Docker & Live Stack (`9` Containers)** | `app_db` (Postgres 16 on `app_internal`), `dvwa_db` + `dvwa` + `range_proxy :8081` (`range_isolated`), `modern_range` + `modern_range_proxy :8082` (`modern_range_isolated`), `ai_range` + `ai_range_proxy :8083` (`ai_range_isolated`), `gateway` (`:8080` Public / `:8443` Ops) + FastAPI `:8000` |
-| **Backend & Frontend Verification** | `8` test files / **`63/63` unittest OK** (`test_ai_sandbox_safety`, `test_ai_range`, `test_curriculum_integrity`, `test_modern_range`, `test_pedagogy_engine`, `test_policy_gateway`, `test_route_auth_audit`, `test_target_sandbox_safety`); `npm run verify` (`oxlint 0/0` `83` files, `dist/public` max `344.3 KB`, `dist/ops` max `454.5 KB`, `ZERO_LEAKS_OK`); `3x internal:true` + zero egress verified; Gate 7 dual-origin E2E PASS (`remaining_synthetic: 0`) |
-| **Extensible Curriculum Scope** | **`Paths -> Courses -> Modules` + `27` Role Courses (`A00..A13`, `D00..D12`):** `24` live verified labs (`14` DVWA `:8081` + `5` Modern REST/GraphQL `:8082` + `5` AI/RAG/MCP/SOC `:8083`) + `4` Path 0 client micro-labs + 3-engine Blind Mystery Capstones |
-| **Visual / Brand State** | `Split Aperture Hex` `<BrandMark />`, Nano Banana archival plates, `GlassBoxTraceView`, `OPS-V2.1` Hairline UI + Recharts, and `M2B` multi-page public site (`/`, `/curriculum`, `/ranges`, `/terms`, `/privacy`, `/acceptable-use`) live |
-| **Next Blueprint (`DO NOT DELETE`)** | Original `M2B` concept archive preserved at [2026-12-09-ux-flow-and-m2b-showcase-concept.md](plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md) · Live demo guide at [DEMO_RUNBOOK.md](qa/DEMO_RUNBOOK.md) · Post-Project-I concept at [FORGE_01_COMPANION_CONCEPT.md](FORGE_01_COMPANION_CONCEPT.md) |
+| **Backend & Frontend Verification** | `9` test files / **`71/71` unittest OK** (incl. `test_rag_mentor.py`); `npm run verify` (`oxlint 0/0` `88` files, `dist/public` max `344.3 KB`, `dist/ops` max `454.5 KB`, `ZERO_LEAKS_OK`); `detect.mjs` exit `0`; `3x internal:true` + zero egress; CodeRabbit CLI `0` major; live `:8080`/`:8443` E2E PASS (`remaining_synthetic: 0`) |
+| **Extensible Curriculum Scope** | **`Paths -> Courses -> Modules` + `25` Role Courses (`A00..A12`, `D00..D11`) across `4` paths:** `24` live verified labs (`14` DVWA `:8081` + `5` Modern REST/GraphQL `:8082` + `5` AI/RAG/MCP/SOC `:8083`) + `4` Path 0 interactive micro-labs (`Blind Mystery Mode` removed in `M3C-V2`) |
+| **Visual / Brand State** | `Split Aperture Hex` `<BrandMark />`, Nano Banana archival plates, `GlassBoxTraceView`, `LessonConceptView`, `OPS-V2.1` Hairline UI + Recharts, and `M2B` multi-page public site (`/`, `/curriculum`, `/ranges`, `/terms`, `/privacy`, `/acceptable-use`) live |
+| **Preserved Blueprints (`DO NOT DELETE`)** | `M2B` concept archive at [2026-12-09-ux-flow-and-m2b-showcase-concept.md](plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md) · Live demo guide at [DEMO_RUNBOOK.md](qa/DEMO_RUNBOOK.md) · Wave 2–5 plans in `docs/plans/2026-12-30-flow-v2-*.md` · Post-Project-I concept at [FORGE_01_COMPANION_CONCEPT.md](FORGE_01_COMPANION_CONCEPT.md) |
 
 ---
 
-## 1. Active Resume Playbook (`2026-12-26` Post-M2B)
+## 1. Active Resume Playbook (`2026-12-30` · `HEAD 1d522ad`)
 
 Follow these exact steps at the start of any session before writing new feature code:
 
@@ -45,7 +45,7 @@ Follow these exact steps at the start of any session before writing new feature 
    (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8082/health" -TimeoutSec 5).Content
    (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8083/health" -TimeoutSec 5).Content
    ```
-4. Verify all automated offline gates (`63/63` across `8` backend test files, `ZERO_LEAKS_OK`, empty `backend/models.py` diff):
+4. Verify all automated offline gates (`71/71` across `9` backend test files, `ZERO_LEAKS_OK`, empty `backend/models.py` diff):
    ```powershell
    $env:TESTING = "1"
    .\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v
@@ -58,9 +58,8 @@ Follow these exact steps at the start of any session before writing new feature 
    ```
 
 ### Step 1.3 — Select Next Active Workstream
-1. **Ahead-of-Schedule Pre-Dec-31 Polish:** Choose between **`modern/ssrf_meta` + `modern/ssti_jinja`** (Path 2 completion inside `:8082`), **Studio Flow / `FORGE-01` companion**, or **Offline Socratic Mentor Lite**.
-2. **Release Freeze (`Dec 30`):** Run [MANUAL_QA_CHECKLIST.md](qa/MANUAL_QA_CHECKLIST.md) and rehearse [DEMO_RUNBOOK.md](qa/DEMO_RUNBOOK.md).
-3. **Post-Project-I (`M4`):** Optional V2 Alembic schema expansion and `--profile ollama` stay deferred past Dec 31.
+1. **Release-Freeze QA (`Dec 30`):** Walk through [MANUAL_QA_CHECKLIST.md](qa/MANUAL_QA_CHECKLIST.md) and rehearse the 5-minute viva script in [DEMO_RUNBOOK.md](qa/DEMO_RUNBOOK.md).
+2. **Optional Pre-Post-Project-I Expansion (`M4`):** `modern/ssrf_meta` + `modern/ssti_jinja` (inside `:8082`), optional V2 Alembic schema expansion, bespoke Ops Hubs, `FORGE-01` companion, and `--profile ollama` stay deferred past Dec 31.
 
 ---
 
@@ -171,12 +170,12 @@ These constraints are binding across all future sessions and are codified in `AG
 - **CI Guardrails (`scripts/check_bundle_isolation.mjs`):** Enforces `Cache-Control "no-store"` on Nginx SPA fallback blocks and blocks `localStorage.setItem` / `sessionStorage.setItem` from persisting sensitive token/CSRF keys across `src/**/*.{js,jsx}`.
 - **Status:** Spec + CI checks in flight; **frontend React UI & brand vector components are queued** to be visually upgraded to this North Star in a dedicated UI wave.
 
-### Milestone 3B (`NEXT_ACTIVE_CANDIDATE`) — Engine 3 (`cf-ai-range :8083` OWASP LLM 2025 + Agentic `ASI01–ASI10` + MCP)
+### Milestone 3B (`DONE` — Pushed `e8b16ea`) — Engine 3 (`cf-ai-range :8083` OWASP LLM 2025 + Agentic `ASI01–ASI10` + MCP)
 - Dedicated `ai_range` + `ai_range_proxy` on `ai_range_isolated` (`internal: true`), `0` API keys, **100% deterministic local Glass-Box Prompt / BM25-RAG / JSON-RPC-2.0-MCP execution pipeline by default** (`<15ms`, reproducible Defender replay) + optional `docker compose --profile ollama`.
 - **5 stateless 4-tier Python modules** adapting MIT `AI-PT-Lab` & `DVMCP` (`ai/prompt_inject/`, `ai/rag_poison/`, `ai/mcp_tool_poison/`, `ai/agent_excessive_agency/`, `ai/ai_triage_evasion/`) enforced by an AST sandbox gate banning `subprocess`/`socket`/outbound HTTP.
 
-### Milestone 2B (`PARKED_CONCEPT` — `DO NOT DELETE`) — Public `/` Editorial Landing Page & Option B Polish
-- Full architectural & visual design dossier preserved at [docs/plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md](plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md) with Nano Banana concept renders in `docs/plans/assets/ux-flow-concept/` (`01-public-editorial-landing.jpg`, `02-hub-3d-runway.jpg`, `03-studio-4beat-tier-sync.jpg`) covering lazy `<100 KB` gzip `/` editorial showcase, optional `/home` Runway Strip, Studio 4-Beat Momentum & Tier-Sync, Blind-Safe `Ctrl+K`, and Ops `:8443` Quick-Actions.
+### Milestone 2B (`DONE` — Pushed `209f968` · `M2B-v3` Schema v2 `8e08538`) — Public `/` Editorial Landing Page & Option B Polish
+- Original concept & visual design dossier preserved at [docs/plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md](plans/2026-12-09-ux-flow-and-m2b-showcase-concept.md) with Nano Banana concept renders in `docs/plans/assets/ux-flow-concept/` (`01-public-editorial-landing.jpg`, `02-hub-3d-runway.jpg`, `03-studio-4beat-tier-sync.jpg`) covering lazy `<100 KB` gzip `/` editorial showcase, optional `/home` Runway Strip, Studio 4-Beat Momentum & Tier-Sync, and Ops `:8443` Quick-Actions.
 
 ### Milestone 4 (`DEFERRED_POST_PROJECT_I`) — High-Risk Modern Ranges, V2 Pedagogy Persistence & Bespoke Ops Hubs
 **Gate:** Only execute after Sem-5 Project-I grading / frozen-schema requirement is lifted (if touching DB) AND `internal: true` + `read_only: true` containment is verified live:
@@ -233,7 +232,7 @@ node "C:\Users\shahj\.gemini\config\skills\impeccable\scripts\detect.mjs" --json
 git diff --name-only backend/models.py
 ```
 
-### Live Container & Backend Startup (All 7 Containers)
+### Live Container & Backend Startup (All 9 Containers)
 ```powershell
 docker compose up -d --remove-orphans
 docker compose ps
@@ -242,6 +241,7 @@ docker exec cyberforge-dvwa curl -sI -m 3 https://1.1.1.1
 # Host proxy reachability checks (expect 200):
 (Invoke-WebRequest -Uri "http://127.0.0.1:8081/login.php" -TimeoutSec 5).StatusCode
 (Invoke-WebRequest -Uri "http://127.0.0.1:8082/health" -TimeoutSec 5).Content
+(Invoke-WebRequest -Uri "http://127.0.0.1:8083/health" -TimeoutSec 5).Content
 # Start backend ASGI server:
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
@@ -446,7 +446,7 @@ Replaced shallow form-matching with deep source-grounded security mastery across
 
 ---
 
-## 16. `M3C-V2` AI-First Simplification & Hardened Hybrid RAG Socratic Tutor (`2026-12-26` — `VERIFIED_LOCAL`)
+## 16. `M3C-V2` AI-First Simplification & Hardened Hybrid RAG Socratic Tutor (`2026-12-26` — `DONE · 8e08538`)
 
 - **Scope (`backend/models.py` 100% Untouched — Permanently Re-Frozen 8-Table Schema v2):**
   1. **Cut Blind Mystery Mode + `assessmentMode` + `OnboardingDojoModal.jsx`:** Deleted `A13`/`D12`, `path_4_capstones`, `track_9_mystery_capstone`, `POST /api/challenges/{id}/classify-mystery`, redaction shims (`sanitize_mystery_evidence`, `sanitize_ai_trace_for_mystery`, `grade_mystery_cwe`), and `src/components/console/OnboardingDojoModal.jsx`. Active curriculum is now **`25` role-native courses (`A00..A12`, `D00..D11`) across `4` paths** (`24` live range labs + `4` Path 0 micro-labs).
@@ -463,7 +463,7 @@ Replaced shallow form-matching with deep source-grounded security mastery across
 
 ---
 
-## 17. `FLOW-V1` Website Flow & Progression Upgrade (`2026-12-26` — `VERIFIED_LOCAL`, Base `8e08538`)
+## 17. `FLOW-V1` Website Flow & Progression Upgrade (`2026-12-26` — `DONE · 874e439`, Base `8e08538`)
 
 - **Founder A1–A4 Decisions Implemented (Zero `backend/*`, `models.py`, `gateway.conf.template`, `index.html`, or `package.json` Changes):**
   1. **Smart Routing & `?next=` Auto-Bridge (`src/utils/publicRoutes.js`, `src/App.jsx`, `src/components/RoleLandingPage.jsx`):** Course prefix guards (`a\d+` vs `d\d+`), `resolvePostAuthPublicNext()` auto-bridging `/studio/:id <-> /remediate/:id` and falling back opposite-role courses to `/courses`, all **25 course labels** in `DESTINATION_LABELS`, single canonical `/dashboard` home, dead `/` branch deleted, `/tracks` redirected to `/courses`.
@@ -471,3 +471,13 @@ Replaced shallow form-matching with deep source-grounded security mastery across
   3. **Focused `/dashboard` (`src/public/learning/RoleDashboardView.jsx`, `CourseHub.jsx`, `AccountHubView.jsx`):** Removed duplicated embedded course grid & `Default Post-Login Landing` toggle; added **First 10 Minutes · Quickstart Path** 3-step strip for fresh learners (hiding AI Spotlight distraction until active) and compact **Curriculum Directory** (`4` path pills + `Browse All {N} Courses`).
   4. **Closed-Loop Post-Solve Momentum Bar (`src/public/learning/learningUtils.js`, `AttackerConsole.jsx`, `DefenderConsole.jsx`, `TopicCourseRoom.jsx`):** Added `inferCourseIdForChallenge` (direct `/studio/:id` URLs keep course context) and pure `computePostSolveNext` (`Next in {CODE}: {Title}` -> `Take {CODE} Mini-Exam` -> `Next Course: {CODE}` -> fallback), plus **`Cross-Stack Fix & AI Debrief`** pill on verified solves/patches and `Back to Dashboard` final-exam fallback.
 - **Verified Evidence (7/7 Gates + 4/4 `/swarm` Sign-Off):** `70/70` unittest OK (`63.686s`); `npm run verify` (`oxlint 0/0` `84` files, `ZERO_LEAKS_OK`); `detect.mjs []`; `motion_check.mjs 0` hard `✗`; Gate 7 dual-origin E2E 5/5 PASS (`0` console/page errors, `0` HTTP `>=500`, `0px` H-scroll, `remaining_synthetic=0`); unanimous `/swarm` (`[cto-ship-approved]` `#483`, `[bar-raised-pass]` `#484`, `[psych-pass]` `#485`, `[edtech-pass]` `#486`).
+
+---
+
+## 18. `FLOW-V2 · Waves 1–5` Beginner-First Learning, Zero Infra Leaks & Closed-Loop Flows (`2026-12-30` — `DONE · 69ff73a -> 1d522ad`)
+
+- **Wave 1 (`69ff73a`) — Beginner-First Curriculum & Interactive Concept Engine:** Humanized all `25` courses (`plain_english_analogy`, `story_compare`, `key_terms`, `real_world_example`, `code_translation`), added `A00`/`D00` Day-0 concepts + `4` hydrated `foundation_labs` (`L0.1`–`L0.4`), `LessonConceptView` + `FoundationSandboxUnit` (`?unit=` sync, `Explain this simpler`), `378/378` RAG chunks w/ `:plain` companions.
+- **Wave 2 (`2d73458`) — Guided Onboarding & `:8080` Infra Leak Removal:** Option A `LabStepRail.jsx`, `lessonPrimitives.jsx`, full removal of `:8080` Docker/egress/health polling (`LearnerSidebarShell` `-162` LOC, masked `http://web-lab.local`), `SocraticMentorDrawer` `AbortController` + Tab trap, `rag_indexer.py` `WinError 5` retry + `space_changed` guard.
+- **Wave 3 (`48c0203`) — Replay/Alert Loops, Ops Deep Links & SPA Remount Fix:** `AttackerConsole`/`DefenderConsole` replay & alert return strips, `:8443` Moderator URL deep links (`?challenge=`/`?type=` + drawer sync), final `:8080` scrub (`formatLabRoute()`, `CyberForge-LabClient/1.0`, wire `/web/sqli`), and root-cause `App.jsx`/`OpsApp.jsx` `navigateRef` fix eliminating route-change remounts.
+- **Wave 4 + Wave 5 (`1d522ad`) — Launchpads, Cross-Tab Ops Deep Links & 4 Rough-Edge Fixes:** Learner `Replay · {Tier}`, `Re-Verify · {Tier}` (`clampDefenderReplayTier`), `Investigate & Harden`, inferred `?course=`, filter-preserving `returnSearch`, `App.jsx` `formatLabRoute` curtain; Admin RAG advisor (`bm25_only` copy) + dynamic 1/2/3-card grid + clickable Governance Events -> `/admin/audit?filter=`; Moderator side-by-side `Coach Red (N)`/`Coach Blue (N)` + clickable telemetry -> `/moderator/activity?challenge=&type=` + `?triage=` sync; `AttackerConsole` unified `!loading && !refreshing && !loadError` guard + fallback `<option>`; `OpsSidebarShell` isolated mobile/desktop `OriginAwareMenu` refs + `lg` resize reset; legacy synthetic Postgres purge (`remaining_synthetic=0`).
+- **Final Verified Evidence (`HEAD 1d522ad`):** `71/71` unittest OK (`98.748s`), `npm run verify` (`oxlint 0/0` `88` files, `dist/public` max `344.3 KB`, `dist/ops` max `454.5 KB`, `ZERO_LEAKS_OK`), `detect.mjs` exit `0`, CodeRabbit CLI `0` major, frozen files untouched, live `:8080`/`:8443` E2E PASS (`8c22c91d` + `f5e03d3f`).

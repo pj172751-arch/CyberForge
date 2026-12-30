@@ -41,7 +41,7 @@ In a separate terminal:
 # Zero-egress containment proof (MUST FAIL / TIME OUT):
 docker exec cyberforge-dvwa curl -sI -m 3 https://1.1.1.1
 
-# Offline test & schema freeze proof (run before demo):
+# Offline test & schema freeze proof (run before demo — expect 71/71 across 9 test files; RAG index 378/378 chunks when GEMINI_API_KEY is configured):
 $env:TESTING = "1"
 .\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v
 git diff --name-only backend/models.py
@@ -68,9 +68,9 @@ git diff --name-only backend/models.py
 3. Sign in as **Attacker** -> land on `/dashboard` showing role-native courses (`A00..A12`, `25` total across both learner roles and `4` paths) inside the headerless `LearnerSidebarShell`.
 
 ### `1:00–2:00` · Engine 1 (`:8081` Classic Web DVWA — SQL Injection)
-1. Open **Broken Login** (`vulnerabilities/sqli/`).
-2. Point out the `.cf-darkroom` 4-tier PHP source viewer (`low` / `medium` / `high`) inside `ResizableSplitPane` (`32%–68%`).
-3. Click the vulnerable sink line (**Blind Sink Locate**), send a non-scoring **Probe** in `HttpWorkbench` (unlocking Hint Tier 2 cleanly), click **Ask AI Tutor why this failed** if a probe misses to show grounded Socratic coaching with live line citations, then execute `' OR '1'='1` on `low` -> show the octagonal **`EXPLOIT VERIFIED`** stamp and live HTTP wire trace.
+1. Highlight a beginner-first visual concept lesson (`LessonConceptView` / `FoundationSandboxUnit` with `Explain this simpler (AI Tutor)`), then open **Broken Login** (`Web Lab`, masked wire `/web/sqli` + `http://web-lab.local` with zero Docker/infra exposure on `:8080`).
+2. Point out the `.cf-darkroom` 4-tier PHP source viewer (`low` / `medium` / `high`) inside `ResizableSplitPane` (`32%–68%`) and the guided **`LabStepRail`** step tracker.
+3. Click the vulnerable sink line (**Blind Sink Locate**), send a non-scoring **Probe** in `HttpWorkbench` (unlocking Hint Tier 2 cleanly), click **Ask AI Tutor why this failed** if a probe misses to show grounded Socratic coaching with live line citations, then execute `' OR '1'='1` on `low` -> show the octagonal **`EXPLOIT VERIFIED`** stamp, live HTTP wire trace, and 1-click **`Replay · {Tier}`** from `/attempts`.
 
 ### `2:00–3:00` · Engine 2 (`:8082` Modern API) + Engine 3 (`:8083` AI/RAG/MCP X-Ray)
 1. Briefly open a Modern REST/GraphQL lab (`modern/idor_bola/` or `modern/jwt_auth/`) to show `v1..v4` Python handlers and JSON/JWT inspection.
@@ -84,12 +84,12 @@ git diff --name-only backend/models.py
    - **Gate 1:** Blind Sink Locate in `.cf-darkroom`.
    - **Gate 2:** Root-Cause Patch Audit Quiz (exposes naive blocklist / AI-Copilot traps without leaking answer keys).
    - **Gate 3:** Replay `medium` (naive blocklist **fails**) vs `impossible` / `v4` (**`PATCH VERIFIED`** + `Normal Traffic OK` benign regression check on AI labs).
-3. Show **Cross-Stack Transfer** (`PHP` / `Python` / `Node` side-by-side fixes + PR review checklist).
+3. Show **Cross-Stack Transfer** (`PHP` / `Python` / `Node` side-by-side fixes + PR review checklist) plus 1-click **`Re-Verify · {Tier}`** from `/defenses` and **`Investigate & Harden`** from `/alerts`.
 
 ### `4:00–5:00` · Isolated Ops Plane (`:8443`) & Frozen Schema Proof
 1. Open `http://127.0.0.1:8443` — point out the split-screen Ops login (`12h` TTL, isolated `cyberforge_ops_*` cookies) and zero Recharts preload on `/login`.
-2. **Moderator:** Show `OpsSidebarShell`, Cohort Readiness charts, URL bar drilldowns (`?inspect=` / `?engine=`), and DDE-safe authenticated CSV export.
-3. **Admin:** Open **Infrastructure / Ranges** (`/health/ranges`) showing all 3 zero-egress engines (`:8081`, `:8082`, `:8083`) healthy with `8s` singleflight cache + `?force=1` refresh, plus the **RAG Tutor Knowledge Index** card (`GET /api/admin/rag/status` + **Sync RAG Index**).
+2. **Moderator:** Show `OpsSidebarShell`, Cohort Readiness charts, side-by-side **`Coach Red (N)` / `Coach Blue (N)`** triage buttons, clickable telemetry rows -> `/moderator/activity?challenge=&type=`, URL bar drilldowns (`?inspect=` / `?engine=`), and DDE-safe authenticated CSV export.
+3. **Admin:** Show Overview dynamic advisor cards + clickable Governance Events -> `/admin/audit?filter=`, open **Infrastructure / Ranges** (`/health/ranges`) showing all 3 zero-egress engines (`:8081`, `:8082`, `:8083`) healthy with `8s` singleflight cache + `?force=1` refresh, plus the **RAG Tutor Knowledge Index** card (`GET /api/admin/rag/status` + **Sync RAG Index**).
 4. Close with the permanently re-frozen 8-table schema v2 proof (`backend/models.py`: `admin`, `moderator`, `attacker`, `defender`, `challenges`, `attempts`, `defenses`, `alerts`, including `age` `13..120` cohort privacy & `target_security_level`).
 
 ---

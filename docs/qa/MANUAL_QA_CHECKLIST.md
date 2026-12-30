@@ -3,7 +3,7 @@
 Run before tagging, demoing, or submitting any milestone:
 
 ## 1. Automated Verification Gates
-- [ ] Backend unit, pedagogy, sandbox, AI-range & policy suite passes (`61+` tests across `8` test files):
+- [ ] Backend unit, pedagogy, sandbox, AI-range, RAG & policy suite passes (`71` tests across `9` test files):
   `$env:TESTING = "1"; .\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v`
 - [ ] Python bytecode compile passes cleanly: `.\.venv\Scripts\python.exe -m compileall -q backend targets`
 - [ ] Frontend lint, dual builds & bundle isolation pass: `npm run verify` (`oxlint 0/0`, `<500KB` max chunk, `ZERO_LEAKS_OK`, zero chart preload in `dist/ops/index.html`)
@@ -28,14 +28,16 @@ Run before tagging, demoing, or submitting any milestone:
   - [ ] Multi-tab session sync (`sessionSync.js`): concurrent tab reloads / token refresh succeed without false reuse logout; logging out in one tab logs out sibling tabs cleanly and resets sibling refresh window
   - [ ] Headerless `LearnerSidebarShell` (`240px <-> 64px` collapse + `[` shortcut), `ResizableSplitPane` (`32%–68%`), and unified `AccountHubView` (`Profile`, `Workspace Settings`, `Account Lifecycle` hold-to-confirm) work cleanly
   - [ ] `25` role-native courses (`A00..A12`, `D00..D11`) across `4` paths (`/dashboard`, `/courses/:courseId`) enforce cross-role `403` isolation and rate-limited Mini-Exams
-  - [ ] Inline 2-click `Sign Out -> Confirm?` clears cookies and displays clean sign-out confirmation; browser Back after sign-out does not resurrect stale pages (`no-store` + `bfcache` check)
-  - [ ] `/home` 3D Hub (`All` / `Classic Web` / `Modern API` / `AI & Agentic` filters, range status popover, `Resume` CTA) loads cleanly
-  - [ ] Attacker: Blind Sink Locate, `HttpWorkbench` probe + draft recovery, **Ask AI Tutor why this failed** (`SocraticMentorDrawer` skeleton -> `AI Tutor · Grounded` / `Local Fallback`, `Jump to L<line>`), exploit execution (`low` -> `high` -> `impossible` / `v1`..`v4`) across DVWA (`:8081`), Modern API (`:8082`), and AI Range (`:8083` with `GlassBoxTraceView` X-Ray), `429` warning banner preserves payload input, `?tier=` preserved across reload
-  - [ ] Defender: 3-Gate remediation (Blind Sink Locate -> Root-Cause Patch Audit Quiz -> Multi-Tier + Cohort Exploit Replay with `Normal Traffic OK` benign regression check on AI labs), **Ask AI Tutor why this failed** on failed defense checks, Cross-Stack Transfer (`PHP`/`Python`/`Node`), no dead `RECON` filter chip
-- [ ] **Ops Origin (`http://localhost:8443` — Ops Governance V2 / V2.1):**
+  - [ ] Beginner-first `LessonConceptView` + `FoundationSandboxUnit` (`A00`/`D00`, `?unit=` URL sync, `Explain this simpler (AI Tutor)`) and `LabStepRail` guided onboarding work cleanly
+  - [ ] Zero internal Docker/infra/egress wording or `/health/*` polling appears on `:8080`; wire previews use masked learner labels (`Web Lab`, `/web/sqli`, `http://web-lab.local`)
+  - [ ] **1-click desktop popover `Sign Out`** (mobile header icon retains 2-click `Sign Out -> Confirm?`) clears cookies and displays clean sign-out confirmation; browser Back after sign-out does not resurrect stale pages (`no-store` + `bfcache` check)
+  - [ ] `/home` 3D Hub (`All` / `Classic Web` / `Modern API` / `AI & Agentic` filters, `Resume` CTA) loads cleanly
+  - [ ] Attacker: Blind Sink Locate, `HttpWorkbench` probe + draft recovery, **Ask AI Tutor why this failed** (`SocraticMentorDrawer` skeleton -> `AI Tutor · Grounded` / `Local Fallback`, `Jump to L<line>`), exploit execution (`low` -> `high` -> `impossible` / `v1`..`v4`) across DVWA (`:8081`), Modern API (`:8082`), and AI Range (`:8083` with `GlassBoxTraceView` X-Ray), `/attempts` **`Replay · {Tier}`** (preserves exact tier + `?status=`/`?challenge=` `returnSearch` recovery), `429` warning banner preserves payload input, `?tier=` preserved across reload
+  - [ ] Defender: 3-Gate remediation (Blind Sink Locate -> Root-Cause Patch Audit Quiz -> Multi-Tier + Cohort Exploit Replay with `Normal Traffic OK` benign regression check on AI labs), **Ask AI Tutor why this failed** on failed defense checks, `/defenses` **`Re-Verify · {Tier}`** + `/alerts` **`Investigate & Harden`** (with `returnSearch` filter recovery), Cross-Stack Transfer (`PHP`/`Python`/`Node`), no dead `RECON` filter chip
+- [ ] **Ops Origin (`http://localhost:8443` — Ops Governance V2 / V2.1 + FLOW-V2):**
   - [ ] Split-screen `/login` loads `0` Recharts preload bytes; 12h Ops refresh TTL enforced
-  - [ ] `OpsSidebarShell` navigates cleanly across modular Admin (4-page) & Moderator (6-page) workspaces with single `<Select>` carets and `0px` overflow
+  - [ ] `OpsSidebarShell` navigates cleanly across modular Admin (4-page) & Moderator (6-page) workspaces with single `<Select>` carets and `0px` overflow; mobile drawer `Escape` closes the open popover menu first and the drawer second; **1-click mouse-click `Sign Out (:8443)`** works on both desktop and mobile drawer (and resizing across `lg` resets drawer/menu state)
   - [ ] All 6 real-data Recharts visualizations render with `0` console/CSP/Recharts warnings; URL bar drilldowns (`?inspect=` / `?engine=`) work
-  - [ ] Admin: Moderator management, Infrastructure Ledger `/health/ranges` (`:8081` + `:8082` + `:8083`) cached age badge + forced refresh (`?force=1`), **RAG Tutor Knowledge Index** card (`GET /api/admin/rag/status` + `POST /api/admin/rag/reindex` `ADMIN_RAG_REINDEX` with `409` lock handling)
-  - [ ] Moderator: Challenge CRUD, Cohort Readiness matrix, cohort monitoring, DDE-safe authenticated CSV export (`/api/reports/export`), 2-click Sign Out confirms clean cookie clearing
+  - [ ] Admin: dynamic 1/2/3-card Overview advisor grid (Engine Health, RAG Index w/ `bm25_only` copy, Unassigned Students), clickable Governance Events -> `/admin/audit?filter=`, Moderator management, Infrastructure Ledger `/health/ranges` (`:8081` + `:8082` + `:8083`) cached age badge + forced refresh (`?force=1`), **RAG Tutor Knowledge Index** card (`GET /api/admin/rag/status` + `POST /api/admin/rag/reindex` `ADMIN_RAG_REINDEX` with `409` lock handling)
+  - [ ] Moderator: side-by-side `Coach Red (N)` / `Coach Blue (N)` -> `?triage=stuck`, clickable Overview telemetry -> `/moderator/activity?challenge=&type=`, Skill Gaps `Edit Lab` -> `/moderator/challenges?inspect=<id>` drawer sync, Challenge CRUD, Cohort Readiness matrix, cohort monitoring, DDE-safe authenticated CSV export (`/api/reports/export`)
 - [ ] Zero uncaught browser console errors, zero HTTP `>=500`, zero failed critical assets, and all synthetic test accounts purged from Postgres

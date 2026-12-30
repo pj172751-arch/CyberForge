@@ -368,17 +368,27 @@ export default function App() {
       document.title = 'Verifying Session | CyberForge';
       return;
     }
-    if (!currentUser) {
-      document.title = getPublicDocumentTitle(location.pathname, null);
-      return;
-    }
-    if (
-      location.pathname === '/home' ||
+    const isSeoManagedRoute =
       isPublicMarketingPath(location.pathname) ||
       location.pathname === '/login' ||
-      location.pathname === '/signup'
-    ) {
+      location.pathname === '/signup';
+    if (!currentUser) {
+      if (!isSeoManagedRoute) {
+        document.title = getPublicDocumentTitle(location.pathname, null);
+      }
+      return;
+    }
+    if (location.pathname === '/home') {
       document.title = getPublicDocumentTitle(location.pathname, currentUser.role);
+    }
+    if (!isSeoManagedRoute) {
+      let robotsTag = document.head.querySelector('meta[name="robots"]');
+      if (!robotsTag) {
+        robotsTag = document.createElement('meta');
+        robotsTag.setAttribute('name', 'robots');
+        document.head.appendChild(robotsTag);
+      }
+      robotsTag.setAttribute('content', 'noindex, nofollow');
     }
   }, [sessionStatus, currentUser, location.pathname]);
 

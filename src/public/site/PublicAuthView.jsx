@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ArrowLeft, CheckCircle, Clock, Eye, EyeSlash, WarningCircle, X } from '@phosphor-icons/react';
 import CyberForgeWordmark from './CyberForgeWordmark';
 import { RogueDroneSprite, ShieldWardSprite } from './CyberSprites';
+import { usePageSeo } from './usePageSeo';
 import './site.css';
 
 const FallingPhysics = lazy(() => import('../../components/FallingPhysics'));
@@ -37,6 +38,13 @@ export default function PublicAuthView({
   onSelectMode,
 }) {
   const isAttackerRole = role === 'attacker';
+
+  usePageSeo({
+    title: isSignUp ? 'Create Account | CyberForge' : 'Sign In | CyberForge',
+    description: 'Sign in or create a learner account to access CyberForge cybersecurity labs.',
+    path: isSignUp ? '/signup' : '/login',
+    noIndex: true,
+  });
 
   return (
     <div className="cf-site-surface min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full flex flex-col lg:flex-row">

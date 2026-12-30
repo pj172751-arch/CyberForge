@@ -1,0 +1,28 @@
+# CyberForge Public Crawler Policy
+# AI/LLM summary: /llms.txt
+# Note: Replace /sitemap.xml with your full https://<domain>/sitemap.xml on production deploy.
+
+User-agent: *
+Allow: /
+Allow: /curriculum
+Allow: /ranges
+Allow: /terms
+Allow: /privacy
+Allow: /acceptable-use
+
+Disallow: /api/
+Disallow: /studio
+Disallow: /remediate
+Disallow: /dashboard
+Disallow: /courses
+Disallow: /tracks
+Disallow: /profile
+Disallow: /settings
+Disallow: /attempts
+Disallow: /defenses
+Disallow: /alerts
+Disallow: /home
+Disallow: /login
+Disallow: /signup
+
+Sitemap: /sitemap.xml

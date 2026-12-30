@@ -1,11 +1,32 @@
-import React, { Suspense, lazy, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, CheckCircle, Lock } from '@phosphor-icons/react';
+import { ArrowRight, CheckCircle } from '@phosphor-icons/react';
 import PublicSiteLayout from './PublicSiteLayout';
-import { RogueDroneSprite, ShieldWardSprite } from './CyberSprites';
+import HeroDuneWordmark from './HeroDuneWordmark';
+import SandIntroVeil from './SandIntroVeil';
+import { usePageSeo } from './usePageSeo';
 
 const OrbitalCompass = lazy(() => import('./OrbitalCompass'));
 const RetroWorkbench = lazy(() => import('./RetroWorkbench'));
+
+const HERO_STANCES = [
+  {
+    id: 'breach',
+    code: '01',
+    label: 'Defend Under Fire',
+    subheader: 'FORGE YOUR DEFENSE.',
+    alt: 'Illustrated desert-citadel defense scene: a young defender projects a cyan hexagonal shield against incoming drone and spider-bot fire below an orbital rift',
+    objectClass: 'object-[36%_65%] lg:object-center',
+  },
+  {
+    id: 'sanctuary',
+    code: '02',
+    label: 'Audit the Source',
+    subheader: 'MASTER THE SOURCE.',
+    alt: 'Sunlit marble and emerald stained-glass sanctuary overlooking desert dunes and a distant citadel as a learner inspects source code on a holographic console',
+    objectClass: 'object-[42%_60%] lg:object-center',
+  },
+];
 
 export default function PublicHomePage({
   currentUser = null,
@@ -13,6 +34,38 @@ export default function PublicHomePage({
   onPrefetchApp,
 }) {
   const pageRef = useRef(null);
+  const tabRefs = useRef([]);
+  const [heroReady, setHeroReady] = useState(false);
+  const [stance, setStance] = useState('breach');
+  const [sanctuaryRequested, setSanctuaryRequested] = useState(false);
+  const [sanctuaryLoaded, setSanctuaryLoaded] = useState(false);
+
+  usePageSeo({
+    title: 'CyberForge — Interactive Red & Blue Team Cybersecurity Labs',
+    description:
+      'Break live PHP, REST/GraphQL API, and AI apps from the source. Patch the bug and verify real attacks fail inside isolated offline sandboxes.',
+    path: '/',
+  });
+
+  const activeStance = HERO_STANCES.find((item) => item.id === stance) || HERO_STANCES[0];
+
+  const activateStance = (id) => {
+    if (id === 'sanctuary') setSanctuaryRequested(true);
+    setStance(id);
+  };
+
+  const handleStanceKeyDown = (event, idx) => {
+    let nextIdx = -1;
+    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % HERO_STANCES.length;
+    else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + HERO_STANCES.length) % HERO_STANCES.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = HERO_STANCES.length - 1;
+    if (nextIdx < 0) return;
+    event.preventDefault();
+    const nextStance = HERO_STANCES[nextIdx];
+    activateStance(nextStance.id);
+    tabRefs.current[nextIdx]?.focus();
+  };
 
   // Lazy-load GSAP 3.15 + ScrollTrigger + Lenis ONLY on / with full reduced-motion parity & teardown
   useEffect(() => {
@@ -44,31 +97,35 @@ export default function PublicHomePage({
           gsap.ticker.add(tickerFn);
           gsap.ticker.lagSmoothing(0);
 
-          // Beat 1: Hero poster scrubbed depth parallax (transform only, starts at opacity: 1)
+          // Beat 1: Gentle zoomed-out parallax (scale 1.035 keeps 100% panoramic frame while sealing +/-1.5% drift)
           const heroArt = pageRef.current?.querySelector('[data-cf-hero-art]');
           if (heroArt) {
-            gsap.to(heroArt, {
-              yPercent: 6,
-              scale: 1.04,
-              ease: 'none',
-              scrollTrigger: {
-                trigger: '[data-cf-hero-stage]',
-                start: 'top top',
-                end: 'bottom top',
-                scrub: 0.6,
-              },
-            });
+            gsap.fromTo(
+              heroArt,
+              { yPercent: -1.5, scale: 1.035 },
+              {
+                yPercent: 1.5,
+                scale: 1.035,
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: '[data-cf-hero-stage]',
+                  start: 'top top',
+                  end: 'bottom top',
+                  scrub: 0.6,
+                },
+              }
+            );
           }
 
-          // Beat 2: Containment portal subtle scrubbed vertical drift
+          // Beat 2: Containment portal subtle scrubbed vertical drift (scale 1.10 keeps edges sealed)
           const portalImg = pageRef.current?.querySelector('[data-cf-portal-art]');
           if (portalImg) {
             gsap.fromTo(
               portalImg,
-              { yPercent: -4, scale: 1.04 },
+              { yPercent: -4, scale: 1.1 },
               {
                 yPercent: 4,
-                scale: 1.0,
+                scale: 1.1,
                 ease: 'none',
                 scrollTrigger: {
                   trigger: '[data-cf-portal-stage]',
@@ -98,6 +155,13 @@ export default function PublicHomePage({
               }
             );
           }
+
+          return () => {
+            if (tickerFn) gsap.ticker.remove(tickerFn);
+            if (lenis) lenis.destroy();
+            tickerFn = null;
+            lenis = null;
+          };
         });
 
         if (typeof ResizeObserver !== 'undefined' && pageRef.current) {
@@ -128,95 +192,187 @@ export default function PublicHomePage({
     };
   }, []);
 
-  const primaryCtaHref = currentUser ? defaultAuthLanding : '/signup?role=attacker';
-  const secondaryCtaHref = currentUser ? '/ranges' : '/signup?role=defender';
+  const primaryCtaHref = currentUser ? defaultAuthLanding : '/signup';
+  const primaryCtaLabel = currentUser ? 'Resume Workspace' : 'Start Training Free';
+  const showSanctuary = stance === 'sanctuary' && sanctuaryLoaded;
 
   return (
     <PublicSiteLayout
+      transparentHeader
       currentUser={currentUser}
       defaultAuthLanding={defaultAuthLanding}
       onPrefetchApp={onPrefetchApp}
     >
+      <SandIntroVeil ready={heroReady} />
+
       <div ref={pageRef} className="cf-riso-paper">
-        {/* BEAT 1: FULL-WIDTH EDGE-TO-EDGE POSTER HERO (TRUE 12-COL GRID, ZERO TEXT/ART COLLISION) */}
+        {/* BEAT 1: FULL-BLEED ZOOMED-OUT DUAL-STANCE HERO (SEAMLESS TRANSITION INTO COMPASS) */}
         <section
           data-cf-hero-stage
           aria-labelledby="hero-heading"
-          className="relative w-full overflow-hidden bg-[#FFF3E6] border-b-2 border-[#004437]"
+          className="relative w-full min-h-[100dvh] overflow-hidden bg-[#FFF3E6] flex flex-col justify-between"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch lg:min-h-[calc(100dvh-68px)]">
-            <div className="lg:col-span-5 relative z-10 flex flex-col justify-center px-5 sm:px-8 lg:pl-[max(2rem,calc((100vw-1360px)/2+2rem))] lg:pr-8 pt-10 pb-8 lg:py-16 bg-[#FFF3E6]">
-              <div className="max-w-[520px] space-y-6">
-                <div className="inline-flex flex-wrap items-center gap-4">
-                  <span className="cf-stamp-seal cf-mono text-[12px] font-semibold tracking-[0.06em] uppercase">
-                    <Lock className="w-3.5 h-3.5 text-[#004437]" weight="bold" />
-                    <span>Verified · Safe Sandbox</span>
-                  </span>
-                </div>
-
-                <h1
-                  id="hero-heading"
-                  className="cf-display text-[clamp(34px,3.8vw,62px)] leading-[1.03] text-[#004437] text-balance"
-                >
-                  AI agents are breaking real web stacks.
-                </h1>
-
-                <p className="text-[17px] sm:text-[19px] leading-[1.5] text-[#0B2620] max-w-[38ch] text-pretty">
-                  Break live PHP, API, and AI apps from the source. Patch the bug and watch real attacks fail.
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3.5 pt-2">
-                  <Link
-                    to={primaryCtaHref}
-                    onMouseEnter={onPrefetchApp}
-                    onFocus={onPrefetchApp}
-                    className="cf-btn-primary px-5 py-3 text-[15px] font-semibold rounded-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]"
-                  >
-                    <RogueDroneSprite size={20} />
-                    <span>{currentUser ? 'Resume Workspace' : 'Start as Attacker'}</span>
-                    <ArrowRight className="w-4 h-4" weight="bold" />
-                  </Link>
-
-                  <Link
-                    to={secondaryCtaHref}
-                    onMouseEnter={onPrefetchApp}
-                    onFocus={onPrefetchApp}
-                    className="cf-btn-secondary px-5 py-3 text-[15px] font-semibold rounded-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#381932] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]"
-                  >
-                    <ShieldWardSprite size={20} />
-                    <span>{currentUser ? 'Explore Live Ranges' : 'Start as Defender'}</span>
-                  </Link>
-                </div>
-
-                <div className="pt-5 border-t border-[#004437]/20 flex flex-wrap items-center gap-x-5 gap-y-2 cf-mono text-[12px] font-semibold text-[#004437]">
-                  <span>24 Live Labs</span>
-                  <span aria-hidden="true">·</span>
-                  <span>96 Code States</span>
-                  <span aria-hidden="true">·</span>
-                  <span>25 Role Courses</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 relative overflow-hidden bg-[#FFF3E6] min-h-[240px] sm:min-h-[340px] lg:min-h-0">
+          {/* Full-bleed dual-slot artwork stage (hero-1 eager LCP, hero-2 lazy-mounted on demand) */}
+          <div data-cf-hero-art className="absolute inset-0 will-change-transform">
+            <picture
+              aria-hidden={showSanctuary}
+              className={[
+                'block w-full h-full transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                showSanctuary ? 'opacity-0' : 'opacity-100',
+              ].join(' ')}
+            >
+              <source
+                type="image/webp"
+                srcSet="/assets/art/hero-1-mobile.webp 960w, /assets/art/hero-1-desktop.webp 1920w"
+                sizes="100vw"
+              />
               <img
-                data-cf-hero-art
-                src="/assets/art/retro-hero-ai-breach.jpg"
-                alt="Retro-futuristic risograph illustration of a rogue AI automaton breaching browser windows, API grids, and firewall panes"
-                width="1440"
-                height="810"
+                src="/assets/art/hero-1-desktop.jpg"
+                alt={HERO_STANCES[0].alt}
+                width="1920"
+                height="1080"
                 decoding="async"
                 fetchPriority="high"
-                className="w-full h-full object-cover object-right will-change-transform"
+                onLoad={() => setHeroReady(true)}
+                onError={() => setHeroReady(true)}
+                className={`w-full h-full object-cover ${HERO_STANCES[0].objectClass}`}
               />
-              <div
-                aria-hidden="true"
-                className="hidden lg:block absolute inset-y-0 left-0 w-24 pointer-events-none"
-                style={{
-                  background:
-                    'linear-gradient(90deg, #FFF3E6 0%, rgba(255, 243, 230, 0.55) 45%, rgba(255, 243, 230, 0) 100%)',
-                }}
-              />
+            </picture>
+
+            {sanctuaryRequested && (
+              <picture
+                aria-hidden={!showSanctuary}
+                className={[
+                  'block w-full h-full absolute inset-0 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                  showSanctuary ? 'opacity-100' : 'opacity-0',
+                ].join(' ')}
+              >
+                <source
+                  type="image/webp"
+                  srcSet="/assets/art/hero-2-mobile.webp 960w, /assets/art/hero-2-desktop.webp 1920w"
+                  sizes="100vw"
+                />
+                <img
+                  src="/assets/art/hero-2-desktop.jpg"
+                  alt={HERO_STANCES[1].alt}
+                  width="1920"
+                  height="1080"
+                  decoding="async"
+                  onLoad={() => setSanctuaryLoaded(true)}
+                  className={`w-full h-full object-cover ${HERO_STANCES[1].objectClass}`}
+                />
+              </picture>
+            )}
+          </div>
+
+          {/* Soft sunlit sky mist scrims for >= 7:1 ink legibility (incl. top-edge header veil) */}
+          <div
+            aria-hidden="true"
+            className="hidden lg:block absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(ellipse 68% 48% at 50% 24%, rgba(253, 247, 236, 0.88) 0%, rgba(253, 247, 236, 0.5) 56%, rgba(253, 247, 236, 0) 86%)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="hidden md:block absolute inset-x-0 top-0 h-28 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(253, 247, 236, 0.82) 0%, rgba(253, 247, 236, 0.36) 55%, rgba(253, 247, 236, 0) 100%)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="lg:hidden absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(250, 243, 230, 0.94) 0%, rgba(250, 243, 230, 0.58) 42%, rgba(250, 243, 230, 0) 74%)',
+            }}
+          />
+
+          {/* Seamless multi-stop mist bridge leveraging built-in bottom cream fade of hero artwork */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-40 sm:h-52 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(255, 243, 230, 0) 0%, rgba(255, 246, 236, 0.42) 38%, rgba(255, 243, 230, 0.88) 76%, #FFF3E6 100%)',
+            }}
+          />
+
+          {/* Upper-center sunlit sky typography & Liquid Glass primary action */}
+          <div className="relative z-10 w-full max-w-[760px] mx-auto px-5 sm:px-8 pt-24 sm:pt-28 lg:pt-28 text-center">
+            <HeroDuneWordmark />
+
+            <p
+              aria-live="polite"
+              className="cf-imperial mt-4 sm:mt-5 text-[14px] sm:text-[18px] lg:text-[20px] text-[#14202C] transition-opacity duration-300"
+            >
+              {activeStance.subheader}
+            </p>
+
+            <p className="mt-3 mx-auto max-w-[44ch] text-[14px] sm:text-[15px] leading-[1.55] text-[#1E2E3A] font-medium">
+              Hands-on Red &amp; Blue Team security labs. Exploit live targets, inspect real source code, and verify your fix.
+            </p>
+
+            <div className="mt-6 sm:mt-7 flex flex-col items-center gap-3.5">
+              <Link
+                to={primaryCtaHref}
+                onMouseEnter={onPrefetchApp}
+                onFocus={onPrefetchApp}
+                className="cf-liquid-glass-btn whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E1726] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF3E6]"
+              >
+                <span>{primaryCtaLabel}</span>
+                <ArrowRight className="w-4 h-4" weight="bold" />
+              </Link>
+
+              <Link
+                to="/curriculum"
+                className="inline-flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.14em] uppercase text-[#14202C]/90 hover:text-[#004437] transition-colors rounded-sm px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E1726]"
+              >
+                <span>Explore 25 Courses &amp; 24 Live Labs</span>
+                <ArrowRight className="w-3.5 h-3.5" weight="bold" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Whisper-quiet bottom Liquid Obsidian stance switcher */}
+          <div className="relative z-20 flex justify-center px-4 pb-8 sm:pb-10 pt-16 sm:pt-20">
+            <div
+              role="tablist"
+              aria-label="Hero scene stance"
+              className="cf-stance-glass inline-flex items-center p-1 rounded-full"
+            >
+              {HERO_STANCES.map((item, idx) => {
+                const isSelected = stance === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    ref={(el) => {
+                      tabRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    tabIndex={isSelected ? 0 : -1}
+                    onMouseEnter={item.id === 'sanctuary' ? () => setSanctuaryRequested(true) : undefined}
+                    onFocus={item.id === 'sanctuary' ? () => setSanctuaryRequested(true) : undefined}
+                    onClick={() => activateStance(item.id)}
+                    onKeyDown={(event) => handleStanceKeyDown(event, idx)}
+                    className={[
+                      'px-3.5 sm:px-4 py-1.5 rounded-full text-[12px] font-medium tracking-[0.06em] whitespace-nowrap transition-colors duration-200',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E7CFA8]',
+                      isSelected
+                        ? 'bg-[#FFFBF4] text-[#0E1726]'
+                        : 'text-[#FFF8EC]/90 hover:text-[#FFFFFF]',
+                    ].join(' ')}
+                  >
+                    <span className="cf-mono mr-1.5 opacity-75">{item.code}</span>
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -224,12 +380,14 @@ export default function PublicHomePage({
         {/* SECTION 2: LAZY INTERACTIVE 0-360° ORBITAL CURRICULUM COMPASS */}
         <Suspense
           fallback={
-            <div className="mx-auto max-w-[1360px] px-5 sm:px-8 py-12 sm:py-16 min-h-[440px]">
-              <div className="h-6 w-48 bg-[#004437]/10 mb-3" />
-              <div className="h-10 w-80 bg-[#004437]/10 mb-8" />
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                <div className="lg:col-span-5 h-[300px] bg-[#004437]/5 border border-[#004437]/15" />
-                <div className="lg:col-span-7 h-[300px] bg-[#004437]/5 border border-[#004437]/15" />
+            <div className="bg-gradient-to-b from-[#FFF3E6] via-[#FFF3E6]/75 to-transparent">
+              <div className="mx-auto max-w-[1360px] px-5 sm:px-8 pt-10 pb-14 sm:pt-14 sm:pb-20 min-h-[440px]">
+                <div className="h-6 w-48 bg-[#004437]/10 mb-3" />
+                <div className="h-10 w-80 bg-[#004437]/10 mb-8" />
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                  <div className="lg:col-span-5 h-[300px] bg-[#004437]/5 border border-[#004437]/15" />
+                  <div className="lg:col-span-7 h-[300px] bg-[#004437]/5 border border-[#004437]/15" />
+                </div>
               </div>
             </div>
           }
@@ -282,7 +440,7 @@ export default function PublicHomePage({
             </div>
 
             <div className="lg:col-span-6 space-y-6">
-              <p className="cf-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#381932]">
+              <p className="cf-imperial text-[12px] text-[#381932]">
                 Containment &amp; Campus Readiness
               </p>
               <h2
@@ -340,7 +498,7 @@ export default function PublicHomePage({
                 />
               </div>
               <div className="lg:col-span-6 p-8 sm:p-12 lg:p-14 space-y-5 bg-[#381932]">
-                <p className="cf-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B7F2E0]">
+                <p className="cf-imperial text-[12px] text-[#B7F2E0]">
                   Built-In Hybrid RAG · Zero Spoilers
                 </p>
                 <h2

@@ -1,6 +1,81 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+function normalizeSiteOrigin(raw) {
+  const fallback = 'http://localhost:8080';
+  const candidate = (raw || '').trim().replace(/\/+$/, '');
+  if (!candidate) return fallback;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return fallback;
+    return parsed.origin;
+  } catch {
+    return fallback;
+  }
+}
+
+function publicSeoAndAssetHygienePlugin(siteOrigin) {
+  const origin = normalizeSiteOrigin(siteOrigin);
+
+  return {
+    name: 'cyberforge-public-seo-and-asset-hygiene',
+    closeBundle() {
+      const outDir = resolve(__dirname, 'dist/public');
+      if (!fs.existsSync(outDir)) return;
+
+      // Strip Ops-only artwork copied from shared public/assets/art/
+      const artDir = resolve(outDir, 'assets', 'art');
+      if (fs.existsSync(artDir)) {
+        for (const f of fs.readdirSync(artDir)) {
+          if (f.startsWith('ops-')) {
+            fs.unlinkSync(resolve(artDir, f));
+          }
+        }
+      }
+
+      // Inject build-time absolute origin into public SEO artifacts
+      const robotsPath = resolve(outDir, 'robots.txt');
+      if (fs.existsSync(robotsPath)) {
+        const robots = fs
+          .readFileSync(robotsPath, 'utf8')
+          .replace(/^# Note: Replace \/sitemap\.xml.*$/m, `# Canonical origin: ${origin}`)
+          .replace(/^# AI\/LLM summary: \//m, `# AI/LLM summary: ${origin}/`)
+          .replace(/^Sitemap: \//m, `Sitemap: ${origin}/`);
+        fs.writeFileSync(robotsPath, robots, 'utf8');
+      }
+
+      const sitemapPath = resolve(outDir, 'sitemap.xml');
+      if (fs.existsSync(sitemapPath)) {
+        const sitemap = fs
+          .readFileSync(sitemapPath, 'utf8')
+          .replace(/<loc>\/([^<]*)<\/loc>/g, `<loc>${origin}/$1</loc>`);
+        fs.writeFileSync(sitemapPath, sitemap, 'utf8');
+      }
+
+      const llmsPath = resolve(outDir, 'llms.txt');
+      if (fs.existsSync(llmsPath)) {
+        const llms = fs.readFileSync(llmsPath, 'utf8').replace(/\]\(\/([^)]*)\)/g, `](${origin}/$1)`);
+        fs.writeFileSync(llmsPath, llms, 'utf8');
+      }
+
+      const indexPath = resolve(outDir, 'index.html');
+      if (fs.existsSync(indexPath)) {
+        const html = fs
+          .readFileSync(indexPath, 'utf8')
+          .replace(/(property="og:image"\s+content=")\//g, `$1${origin}/`)
+          .replace(/(name="twitter:image"\s+content=")\//g, `$1${origin}/`)
+          .replace(/(href=")\/llms\.txt(")/g, `$1${origin}/llms.txt$2`);
+        fs.writeFileSync(indexPath, html, 'utf8');
+      }
+    },
+  };
+}
 
 function computePublicPlaneSig(env) {
   const gatewaySecret = (env.CYBERFORGE_GATEWAY_SECRET || '').trim();
@@ -84,7 +159,7 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [react(), publicPlaneDevGuard()],
+    plugins: [react(), publicPlaneDevGuard(), publicSeoAndAssetHygienePlugin(env.VITE_PUBLIC_SITE_URL)],
     define: {
       __CF_PLANE__: JSON.stringify('public'),
     },

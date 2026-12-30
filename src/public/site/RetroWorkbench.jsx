@@ -82,7 +82,7 @@ export default function RetroWorkbench({ currentUser = null }) {
       <div className="mx-auto max-w-[1360px] px-5 sm:px-8 space-y-8">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-[60ch] space-y-2.5">
-            <p className="cf-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B7F2E0]">
+            <p className="cf-imperial text-[12px] text-[#B7F2E0]">
               Interactive Specimen · Three Live Engines
             </p>
             <h2

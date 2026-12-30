@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ShieldCheck } from '@phosphor-icons/react';
 import PublicSiteLayout from './PublicSiteLayout';
 import { LEGAL_DOCS } from './siteData';
+import { usePageSeo } from './usePageSeo';
 
 const LEGAL_NAV = [
   { key: 'terms', to: '/terms', label: 'Terms of Service' },
@@ -17,6 +18,12 @@ export default function LegalPage({
   onPrefetchApp,
 }) {
   const doc = LEGAL_DOCS[docType] || LEGAL_DOCS.terms;
+
+  usePageSeo({
+    title: `${doc.title} | CyberForge`,
+    description: `${doc.title} for CyberForge cybersecurity training sandboxes.`,
+    path: `/${docType}`,
+  });
 
   return (
     <PublicSiteLayout

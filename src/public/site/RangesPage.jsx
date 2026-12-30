@@ -4,12 +4,20 @@ import { ArrowRight, CheckCircle, Lock } from '@phosphor-icons/react';
 import PublicSiteLayout from './PublicSiteLayout';
 import { ENGINE_CARDS, ESCALATION_TIERS } from './siteData';
 import { PacketInterceptorSprite, RogueDroneSprite, ShieldWardSprite } from './CyberSprites';
+import { usePageSeo } from './usePageSeo';
 
 export default function RangesPage({
   currentUser = null,
   defaultAuthLanding = '/dashboard',
   onPrefetchApp,
 }) {
+  usePageSeo({
+    title: 'Live Target Ranges — 24 Isolated Security Labs | CyberForge',
+    description:
+      'Inspect CyberForge’s three isolated practice environments spanning Classic Web PHP, Modern REST/GraphQL APIs, and deterministic AI & Agentic security.',
+    path: '/ranges',
+  });
+
   return (
     <PublicSiteLayout
       currentUser={currentUser}

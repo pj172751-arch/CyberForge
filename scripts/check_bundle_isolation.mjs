@@ -79,6 +79,16 @@ const FORBIDDEN_OPS_TOKENS = [
   'OrbitalCompass',
   'RetroWorkbench',
   'CyberForgeWordmark',
+  'HeroDuneWordmark',
+  'SandIntroVeil',
+  'cf_sand_intro_seen',
+  'cf-sand-grain-tile',
+  'cf-dune-header',
+  'cf-liquid-glass-btn',
+  'hero-1-desktop',
+  'hero-1-mobile',
+  'hero-2-desktop',
+  'hero-2-mobile',
   'CyberSprites',
 ];
 
@@ -292,8 +302,76 @@ function checkStorageTokenHygiene() {
   }
 }
 
+function checkPlaneSeoAndArtIsolation() {
+  const opsRoot = path.join(ROOT, 'dist', 'ops');
+  const opsRobotsPath = path.join(opsRoot, 'robots.txt');
+  if (!fs.existsSync(opsRobotsPath)) {
+    fail('dist/ops/robots.txt missing (Ops must deny crawlers)');
+  } else {
+    const robotsText = fs.readFileSync(opsRobotsPath, 'utf8');
+    if (!robotsText.includes('Disallow: /')) {
+      fail('dist/ops/robots.txt must contain "Disallow: /"');
+    }
+  }
+  for (const forbidden of ['sitemap.xml', 'llms.txt']) {
+    if (fs.existsSync(path.join(opsRoot, forbidden))) {
+      fail(`dist/ops must not contain public SEO file "${forbidden}"`);
+    }
+  }
+  const opsArtDir = path.join(opsRoot, 'assets', 'art');
+  if (fs.existsSync(opsArtDir)) {
+    for (const file of fs.readdirSync(opsArtDir)) {
+      if (file.startsWith('hero-') || file.startsWith('retro-') || file.startsWith('ai-')) {
+        fail(`dist/ops/assets/art must not contain public-only artwork "${file}"`);
+      }
+    }
+  }
+
+  const pubRoot = path.join(ROOT, 'dist', 'public');
+  const pubArtDir = path.join(pubRoot, 'assets', 'art');
+  if (fs.existsSync(pubArtDir)) {
+    for (const file of fs.readdirSync(pubArtDir)) {
+      if (file.startsWith('ops-')) {
+        fail(`dist/public/assets/art must not contain ops-only artwork "${file}"`);
+      }
+    }
+  }
+  const pubRobotsPath = path.join(pubRoot, 'robots.txt');
+  if (!fs.existsSync(pubRobotsPath)) {
+    fail('dist/public/robots.txt missing');
+  } else {
+    const pubRobots = fs.readFileSync(pubRobotsPath, 'utf8');
+    if (!/^Sitemap:\s+https?:\/\//m.test(pubRobots)) {
+      fail('dist/public/robots.txt must contain an absolute "Sitemap: http..." URL');
+    }
+  }
+  const pubSitemapPath = path.join(pubRoot, 'sitemap.xml');
+  if (!fs.existsSync(pubSitemapPath)) {
+    fail('dist/public/sitemap.xml missing');
+  } else {
+    const pubSitemap = fs.readFileSync(pubSitemapPath, 'utf8');
+    const locs = [...pubSitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    if (locs.length === 0 || locs.some((u) => !/^https?:\/\//.test(u))) {
+      fail('dist/public/sitemap.xml <loc> entries must all be absolute http(s) URLs');
+    }
+  }
+  const pubIndexPath = path.join(pubRoot, 'index.html');
+  if (!fs.existsSync(pubIndexPath)) {
+    fail('dist/public/index.html missing');
+  } else {
+    const pubIndex = fs.readFileSync(pubIndexPath, 'utf8');
+    if (!/property="og:image"\s+content="https?:\/\//.test(pubIndex)) {
+      fail('dist/public/index.html og:image must use an absolute http(s) URL');
+    }
+    if (!/name="twitter:image"\s+content="https?:\/\//.test(pubIndex)) {
+      fail('dist/public/index.html twitter:image must use an absolute http(s) URL');
+    }
+  }
+}
+
 scanAssets(PUBLIC_ASSETS_DIR, 'dist/public', FORBIDDEN_PUBLIC_TOKENS);
 scanAssets(OPS_ASSETS_DIR, 'dist/ops', FORBIDDEN_OPS_TOKENS);
+checkPlaneSeoAndArtIsolation();
 checkEdgeOpsRegexParity();
 checkStaticPlaneImports();
 checkNginxSpaNoStore();

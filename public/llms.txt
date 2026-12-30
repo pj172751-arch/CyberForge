@@ -1,0 +1,24 @@
+# CyberForge
+
+> CyberForge is an interactive, white-box cybersecurity training platform where learners exploit live web, API, and AI apps, inspect real source code, and verify root-cause fixes inside isolated offline sandboxes.
+
+CyberForge provides structured Red Team (Attacker) and Blue Team (Defender) learning paths across 25 role-native courses and 24 hands-on labs. Every lab runs inside an isolated practice environment with no external internet egress and no real user data.
+
+## Public Pages
+- [Home](/): Overview of the CyberForge learning platform, dual-role Red and Blue Team stances, and interactive curriculum compass.
+- [Curriculum](/curriculum): Browse all 25 role-native courses across Beginner, Intermediate, Advanced, and Specialist levels (13 Attacker, 12 Defender).
+- [Live Target Ranges](/ranges): Overview of the three isolated practice environments covering Classic Web, Modern REST/GraphQL APIs, and AI/Agentic security.
+- [Terms of Service](/terms): Demo terms of service for learner accounts and authorized practice environments.
+- [Privacy Policy](/privacy): Privacy principles covering learner account data and cohort aggregation.
+- [Acceptable Use Policy](/acceptable-use): Rules restricting security testing strictly to authorized CyberForge sandbox targets.
+
+## Learning Tracks & Practice Environments
+- [Foundations (Beginner)](/curriculum): Interactive Day-0 security concepts covering HTTP requests, client vs. server trust, and reading real source code.
+- [Classic Web Security](/ranges): Live PHP web security labs covering SQL injection, XSS, file inclusion, command injection, CSRF, and broken workflows.
+- [Modern API Security](/ranges): Live REST and GraphQL labs covering BOLA/IDOR, JWT authentication flaws, mass assignment, and query batching abuse.
+- [AI & Agentic Security](/ranges): Deterministic local labs covering prompt injection, RAG poisoning, MCP tool poisoning, excessive agency, and alert evasion.
+
+## Pedagogy Highlights
+- Source-First Learning: Learners read real vulnerable and patched code side by side across four escalating hardening tiers.
+- Benign Traffic Verification: Defender fixes are replayed against both attack vectors and normal user requests before passing.
+- Grounded Socratic AI Tutor: Guides learners with line-level citations from live lab handlers without spoiling final answers.

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ArrowRight, List, X } from '@phosphor-icons/react';
 import CyberForgeWordmark from './CyberForgeWordmark';
@@ -16,64 +16,127 @@ export default function PublicSiteLayout({
   currentUser = null,
   defaultAuthLanding = '/dashboard',
   onPrefetchApp,
+  transparentHeader = false,
 }) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const mobileToggleRef = useRef(null);
+  const firstMobileLinkRef = useRef(null);
+  const wasMobileOpenRef = useRef(false);
+
+  const closeMobileDrawer = () => {
+    setMobileOpen(false);
+  };
 
   useEffect(() => {
     ensurePublicSiteFonts();
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (event) => {
+      if (event.matches) setMobileOpen(false);
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) {
+      if (wasMobileOpenRef.current) {
+        wasMobileOpenRef.current = false;
+        mobileToggleRef.current?.focus();
+      }
+      return undefined;
+    }
+
+    wasMobileOpenRef.current = true;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const rafId = window.requestAnimationFrame(() => {
+      firstMobileLinkRef.current?.focus({ preventScroll: true });
+    });
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileOpen]);
+
   const isActive = (path) => location.pathname === path;
+
+  const isFloatingTransparent = transparentHeader && !scrolled && !mobileOpen;
 
   return (
     <div className="cf-site-surface min-h-[100dvh] flex flex-col">
-      {/* Stepped progressive-blur sticky header (ogfolio.com-inspired, 3 GPU-safe layers max) */}
-      <header className="cf-stepped-header shrink-0">
-        <div className="cf-stepped-header-blur cf-blur-layer-1" aria-hidden="true" />
-        <div className="cf-stepped-header-blur cf-blur-layer-2" aria-hidden="true" />
-        <div className="cf-stepped-header-blur cf-blur-layer-3" aria-hidden="true" />
-
+      {/* Elevated header: fully transparent over the hero at scrollY=0, opaque frosted sunlit-vellum on scroll */}
+      <header
+        className={[
+          'cf-dune-header shrink-0',
+          transparentHeader ? 'cf-dune-header-overlay' : 'cf-dune-header-sticky',
+          isFloatingTransparent ? 'cf-dune-header-transparent' : 'cf-dune-header-scrolled',
+        ].join(' ')}
+      >
         <div className="relative z-10 mx-auto max-w-[1360px] h-full px-5 sm:px-8 flex items-center justify-between gap-4">
           <Link
             to="/"
             onClick={() => setMobileOpen(false)}
-            className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]"
+            className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E1726] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FCF6EC]"
           >
             <CyberForgeWordmark size={34} surface="light" />
           </Link>
 
-          {/* Desktop nav: Ranges & Curriculum only */}
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1.5">
-            {HEADER_LINKS.map((item) => {
+          {/* Centered wide-tracked editorial nav */}
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7">
+            {HEADER_LINKS.map((item, idx) => {
               const active = isActive(item.to);
               return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  onMouseEnter={item.prefetch}
-                  onFocus={item.prefetch}
-                  className={[
-                    'px-4 py-2 text-[14px] font-semibold tracking-[0.01em] transition-colors rounded-sm',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]',
-                    active
-                      ? 'bg-[#004437] text-[#FFF3E6]'
-                      : 'text-[#0B2620] hover:bg-[#004437]/10',
-                  ].join(' ')}
-                >
-                  {item.label}
-                </Link>
+                <React.Fragment key={item.to}>
+                  {idx > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-[#B88746]/80"
+                    />
+                  )}
+                  <Link
+                    to={item.to}
+                    aria-current={active ? 'page' : undefined}
+                    onMouseEnter={item.prefetch}
+                    onFocus={item.prefetch}
+                    className="cf-nav-link rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E1726] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FCF6EC]"
+                  >
+                    {item.label}
+                  </Link>
+                </React.Fragment>
               );
             })}
           </nav>
 
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-5">
             {currentUser ? (
               <Link
                 to={defaultAuthLanding}
                 onMouseEnter={onPrefetchApp}
                 onFocus={onPrefetchApp}
-                className="cf-btn-primary px-5 py-2 text-[14px] font-semibold rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]"
+                className="cf-header-cta whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E1726] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FCF6EC]"
               >
                 <span>Resume Workspace</span>
                 <ArrowRight className="w-4 h-4" weight="bold" />
@@ -82,7 +145,7 @@ export default function PublicSiteLayout({
               <>
                 <Link
                   to="/login"
-                  className="px-4 py-2 text-[14px] font-semibold text-[#004437] hover:underline underline-offset-4 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]"
+                  className="text-[14px] font-semibold tracking-[0.12em] uppercase text-[#16222E] hover:text-[#7A5527] transition-colors whitespace-nowrap rounded-sm px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E1726]"
                 >
                   Sign In
                 </Link>
@@ -90,7 +153,7 @@ export default function PublicSiteLayout({
                   to="/signup"
                   onMouseEnter={onPrefetchApp}
                   onFocus={onPrefetchApp}
-                  className="cf-btn-primary px-5 py-2 text-[14px] font-semibold rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF3E6]"
+                  className="cf-header-cta whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E1726] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FCF6EC]"
                 >
                   <span>Start Free</span>
                   <ArrowRight className="w-4 h-4" weight="bold" />
@@ -100,73 +163,90 @@ export default function PublicSiteLayout({
           </div>
 
           <button
+            ref={mobileToggleRef}
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
+            aria-controls="cf-mobile-drawer"
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="md:hidden inline-flex items-center justify-center w-10 h-10 border border-[#004437]/25 bg-[#FFF3E6] text-[#004437] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004437]"
+            className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#B88746]/45 bg-[#FFFBF4]/90 text-[#0E1726] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E1726]"
           >
             {mobileOpen ? <X className="w-5 h-5" weight="bold" /> : <List className="w-5 h-5" weight="bold" />}
           </button>
         </div>
 
-        {mobileOpen && (
-          <div className="md:hidden absolute top-[68px] inset-x-0 bg-[#FFF3E6] border-b-2 border-[#004437] px-5 py-5 space-y-3 shadow-lg z-50">
-            <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
-              {HEADER_LINKS.map((item) => (
+        <div
+          id="cf-mobile-drawer"
+          aria-hidden={!mobileOpen}
+          data-open={mobileOpen ? 'true' : 'false'}
+          className={[
+            'cf-mobile-drawer md:hidden absolute top-[80px] inset-x-0 max-h-[calc(100dvh-80px)] overflow-y-auto bg-[#FCF6EC]/[0.98] backdrop-blur-md border-b border-[#B88746]/40 px-5 py-5 space-y-4 shadow-xl z-50',
+            mobileOpen ? 'cf-mobile-drawer-open' : '',
+          ].join(' ')}
+        >
+          <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
+            {HEADER_LINKS.map((item, idx) => {
+              const active = isActive(item.to);
+              return (
                 <Link
                   key={item.to}
+                  ref={idx === 0 ? firstMobileLinkRef : undefined}
                   to={item.to}
-                  onClick={() => setMobileOpen(false)}
+                  tabIndex={mobileOpen ? 0 : -1}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => closeMobileDrawer()}
                   className={[
-                    'px-3 py-2.5 text-[15px] font-semibold rounded-sm',
-                    isActive(item.to)
-                      ? 'bg-[#004437] text-[#FFF3E6]'
-                      : 'text-[#0B2620] hover:bg-[#004437]/10',
+                    'px-3 py-2.5 text-[13px] font-medium tracking-[0.16em] uppercase rounded-sm',
+                    active
+                      ? 'bg-[#0F1A24] text-[#FFF8EE]'
+                      : 'text-[#16222E] hover:bg-[#B88746]/[0.12]',
                   ].join(' ')}
                 >
                   {item.label}
                 </Link>
-              ))}
-            </nav>
-            <div className="pt-3 border-t border-[#004437]/15 flex flex-col gap-2.5">
-              {currentUser ? (
+              );
+            })}
+          </nav>
+          <div className="pt-3 border-t border-[#B88746]/25 flex flex-col gap-2.5">
+            {currentUser ? (
+              <Link
+                to={defaultAuthLanding}
+                tabIndex={mobileOpen ? 0 : -1}
+                onClick={() => closeMobileDrawer()}
+                className="cf-header-cta w-full py-3"
+              >
+                <span>Resume Workspace</span>
+                <ArrowRight className="w-4 h-4" weight="bold" />
+              </Link>
+            ) : (
+              <>
                 <Link
-                  to={defaultAuthLanding}
-                  onClick={() => setMobileOpen(false)}
-                  className="cf-btn-primary w-full py-2.5 text-[14px] font-semibold rounded-sm"
+                  to="/login"
+                  tabIndex={mobileOpen ? 0 : -1}
+                  onClick={() => closeMobileDrawer()}
+                  className="w-full py-2.5 rounded-full border border-[#0F1A24]/25 text-center text-[13px] font-medium tracking-[0.1em] uppercase text-[#0E1726] hover:bg-[#0F1A24]/5"
                 >
-                  <span>Resume Workspace</span>
+                  Sign In
+                </Link>
+                <Link
+                  to="/signup"
+                  tabIndex={mobileOpen ? 0 : -1}
+                  onClick={() => closeMobileDrawer()}
+                  className="cf-header-cta w-full py-3"
+                >
+                  <span>Start Free</span>
                   <ArrowRight className="w-4 h-4" weight="bold" />
                 </Link>
-              ) : (
-                <>
-                  <Link
-                    to="/login"
-                    onClick={() => setMobileOpen(false)}
-                    className="cf-btn-secondary w-full py-2.5 text-[14px] font-semibold rounded-sm"
-                  >
-                    Sign In
-                  </Link>
-                  <Link
-                    to="/signup"
-                    onClick={() => setMobileOpen(false)}
-                    className="cf-btn-primary w-full py-2.5 text-[14px] font-semibold rounded-sm"
-                  >
-                    <span>Start Free</span>
-                    <ArrowRight className="w-4 h-4" weight="bold" />
-                  </Link>
-                </>
-              )}
-            </div>
+              </>
+            )}
           </div>
-        )}
+        </div>
       </header>
 
-      <main className="flex-1 w-full">{children}</main>
+      <main inert={mobileOpen} className="flex-1 w-full">{children}</main>
 
       {/* Monumental footer.design-inspired footer (Heron AI Swiss grid + Baseten telemetry bar + Atmos scale contrast) */}
-      <footer className="cf-pine-surface relative overflow-x-clip border-t-2 border-[#381932]">
+      <footer inert={mobileOpen} className="cf-pine-surface relative overflow-x-clip border-t-2 border-[#381932]">
         {/* TOP MONUMENTAL PRE-FOOTER WORDMARK BAND */}
         <div className="relative border-b border-[#B7F2E0]/20">
           <div className="mx-auto max-w-[1360px] px-5 sm:px-8 pt-11 pb-11 sm:pt-14 sm:pb-12 relative">

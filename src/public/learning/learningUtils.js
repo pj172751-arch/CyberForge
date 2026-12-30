@@ -23,7 +23,7 @@ export function isUpcomingCourse(course) {
   return course?.status === 'upcoming' || course?.status === 'upcoming_m3b';
 }
 
-export const LEARNER_ENGINE_META = {
+const LEARNER_ENGINE_META = {
   client: 'Interactive Sandbox',
   dvwa: 'Web Security Lab',
   modern: 'API Security Lab',

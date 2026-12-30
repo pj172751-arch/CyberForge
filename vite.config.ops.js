@@ -51,11 +51,26 @@ function opsSpaPlugin() {
     },
     closeBundle() {
       const outDir = resolve(__dirname, 'dist/ops');
+      if (!fs.existsSync(outDir)) return;
       const opsHtmlPath = resolve(outDir, 'ops.html');
       const indexHtmlPath = resolve(outDir, 'index.html');
       if (fs.existsSync(opsHtmlPath)) {
         fs.copyFileSync(opsHtmlPath, indexHtmlPath);
         fs.unlinkSync(opsHtmlPath);
+      }
+      // Enforce Ops-plane crawler denial & strip public-only SEO/hero files copied from public/
+      fs.writeFileSync(resolve(outDir, 'robots.txt'), 'User-agent: *\nDisallow: /\n', 'utf8');
+      for (const pubOnly of ['sitemap.xml', 'llms.txt']) {
+        const p = resolve(outDir, pubOnly);
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
+      const artDir = resolve(outDir, 'assets', 'art');
+      if (fs.existsSync(artDir)) {
+        for (const f of fs.readdirSync(artDir)) {
+          if (f.startsWith('hero-') || f.startsWith('retro-') || f.startsWith('ai-')) {
+            fs.unlinkSync(resolve(artDir, f));
+          }
+        }
       }
     },
   };

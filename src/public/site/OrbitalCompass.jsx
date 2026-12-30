@@ -29,11 +29,12 @@ export default function OrbitalCompass({ currentUser = null }) {
   return (
     <section
       aria-labelledby="orbital-compass-heading"
-      className="mx-auto max-w-[1360px] px-5 sm:px-8 py-12 sm:py-16"
+      className="relative bg-gradient-to-b from-[#FFF3E6] via-[#FFF3E6]/75 to-transparent"
     >
+      <div className="mx-auto max-w-[1360px] px-5 sm:px-8 pt-10 pb-14 sm:pt-14 sm:pb-20">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div className="space-y-1.5">
-          <p className="cf-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#381932]">
+          <p className="cf-imperial text-[12px] text-[#381932]">
             Curriculum Compass · 25 Courses
           </p>
           <h2
@@ -277,6 +278,7 @@ export default function OrbitalCompass({ currentUser = null }) {
             </div>
           </div>
         </div>
+      </div>
       </div>
     </section>
   );

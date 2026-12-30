@@ -4,6 +4,7 @@ import { ArrowRight } from '@phosphor-icons/react';
 import PublicSiteLayout from './PublicSiteLayout';
 import { COURSES, OPEN_STANDARDS, START_LENSES } from './siteData';
 import { RogueDroneSprite, ShieldWardSprite } from './CyberSprites';
+import { usePageSeo } from './usePageSeo';
 
 const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced', 'Specialist'];
 const ROLES = [
@@ -20,6 +21,13 @@ export default function CurriculumPage({
   const [activeLens, setActiveLens] = useState(null);
   const [roleFilter, setRoleFilter] = useState('all');
   const [levelFilter, setLevelFilter] = useState('All');
+
+  usePageSeo({
+    title: 'Curriculum — 25 Red & Blue Team Courses | CyberForge',
+    description:
+      'Explore all 25 role-native cybersecurity courses across Beginner, Intermediate, Advanced, and Specialist tracks covering web, API, and AI security.',
+    path: '/curriculum',
+  });
 
   const handleSelectLens = (lensId) => {
     setActiveLens((prev) => (prev === lensId ? null : lensId));

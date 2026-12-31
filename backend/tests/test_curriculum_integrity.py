@@ -199,11 +199,15 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
 
         self.assertEqual(len(paths_cat.experience_lenses), 3)
         self.assertEqual(len(paths_cat.paths), 4)
-        self.assertEqual(len(foundations_cat.labs), 4)
+        self.assertEqual(len(foundations_cat.labs), 14)
         self.assertEqual(len(foundations_cat.placement_check.questions), 4)
         self.assertEqual(
-            [lab.interaction_type for lab in foundations_cat.labs],
+            [lab.interaction_type for lab in foundations_cat.labs[:4]],
             ["wire_inspect", "taint_trace", "filter_bypass", "diff_audit"],
+        )
+        self.assertEqual(
+            [lab.id for lab in foundations_cat.labs[4:]],
+            [f"D0.{i}" for i in range(1, 11)],
         )
 
         live_modules = [m for tr in LEARNING_TRACKS for m in tr["modules"]]
@@ -466,8 +470,8 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
 
     def test_role_courses_catalog_coverage_and_module_parity(self):
         catalog = get_role_courses_catalog()
-        self.assertEqual(len(catalog.courses), 25)
-        found_ids = [lab.id for lab in get_foundations_catalog().labs]
+        self.assertEqual(len(catalog.courses), 28)
+        shared_found_ids = [lab.id for lab in get_foundations_catalog().labs if lab.id.startswith("L0.")]
         expected_live = {m for tr in LEARNING_TRACKS for m in tr["modules"]}
         self.assertEqual(len(expected_live), 24)
 
@@ -495,6 +499,9 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             [c["course_id"] for c in def_courses],
             [
                 "d00_threat_triage",
+                "d00b_soc_triage",
+                "d00c_validation_guards",
+                "d00d_patch_craft",
                 "d01_soc_injection",
                 "d02_session_entropy",
                 "d03_xss_encoding",
@@ -509,13 +516,24 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             ],
         )
 
+        academy_expected = {
+            "d00_threat_triage": ["D0.1", "D0.2"],
+            "d00b_soc_triage": ["D0.3", "D0.4"],
+            "d00c_validation_guards": ["D0.5", "D0.6"],
+            "d00d_patch_craft": ["D0.7", "D0.8"],
+        }
         for role, summary_list in (("attacker", att_courses), ("defender", def_courses)):
             covered_live: list[str] = []
             for summary in summary_list:
                 for hidden_key in ("lesson_sections", "mini_exam", "correct_id", "explanation", "highlight_reason"):
                     self.assertNotIn(hidden_key, summary)
                 if summary["status"] == "foundation":
-                    self.assertEqual(summary["foundation_ids"], found_ids)
+                    if role == "attacker":
+                        self.assertEqual(summary["foundation_ids"], shared_found_ids)
+                        self.assertEqual(summary["course_format"], "classic")
+                    else:
+                        self.assertEqual(summary["foundation_ids"], academy_expected[summary["course_id"]])
+                        self.assertEqual(summary["course_format"], "academy_v2")
                     self.assertEqual(summary["modules"], [])
                 elif summary["status"] == "live":
                     covered_live.extend(summary["modules"])
@@ -523,7 +541,12 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             self.assertEqual(len(covered_live), 24, f"Expected 24 unique live labs for {role}")
             self.assertEqual(set(covered_live), expected_live)
 
-        # Verify highlight_line bounds on every code_walkthrough across all 25 courses
+        # Verify warmup sandboxes attached to D01 and D02
+        by_id = {c["course_id"]: c for c in def_courses}
+        self.assertEqual(by_id["d01_soc_injection"]["foundation_ids"], ["D0.9"])
+        self.assertEqual(by_id["d02_session_entropy"]["foundation_ids"], ["D0.10"])
+
+        # Verify highlight_line bounds on every code_walkthrough across all 28 courses
         for course in catalog.courses:
             for sec in course.lesson_sections:
                 if sec.kind == "code_walkthrough":
@@ -579,16 +602,19 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
                 for q in detail["mini_exam"]["questions"]:
                     self.assertNotIn("correct_id", q)
                     self.assertNotIn("explanation", q)
-            # Only ungraded Path 0 practice sandboxes (L0.*) may hydrate into foundation_labs
+            # Only ungraded practice sandboxes (L0.* or D0.*) may hydrate into foundation_labs
             for flab in detail.get("foundation_labs", []):
-                self.assertRegex(flab["id"], r"^L0\.[1-4]$")
+                self.assertRegex(flab["id"], r"^(?:L0\.[1-4]|D0\.(?:[1-9]|10))$")
 
-            # Wave 1 Beginner-First enrichment invariants across all 25 courses
+            # Beginner-First enrichment invariants across all 28 courses
             concept_sections = [s for s in detail.get("lesson_sections", []) if s.get("kind") == "concept"]
             self.assertGreaterEqual(len(concept_sections), 1, f"{course.course_id} missing concept section")
-            if course.course_id in ("a00_foundations", "d00_threat_triage"):
+            if course.course_id == "a00_foundations":
                 self.assertGreaterEqual(len(concept_sections), 2, f"{course.course_id} should have 2 Day-0 concepts")
                 self.assertEqual(len(detail.get("foundation_labs", [])), 4, f"{course.course_id} should hydrate 4 sandboxes")
+            elif course.course_id in ("d00_threat_triage", "d00b_soc_triage", "d00c_validation_guards", "d00d_patch_craft"):
+                self.assertEqual(len(concept_sections), 2, f"{course.course_id} should have 2 academy concepts")
+                self.assertEqual(len(detail.get("foundation_labs", [])), 2, f"{course.course_id} should hydrate 2 drills")
             for csec in concept_sections:
                 self.assertTrue((csec.get("plain_english_analogy") or "").strip(), f"{course.course_id}/{csec['id']} missing analogy")
                 sc = csec.get("story_compare")
@@ -620,6 +646,9 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
             get_role_course_detail("a01_sqli", "defender")
         with self.assertRaises(PermissionError):
             get_role_course_detail("d01_soc_injection", "attacker")
+        for cid in ("d00b_soc_triage", "d00c_validation_guards", "d00d_patch_craft"):
+            with self.assertRaises(PermissionError):
+                get_role_course_detail(cid, "attacker")
         with self.assertRaises(PermissionError):
             get_role_courses_for_role("admin")
         with self.assertRaises(PermissionError):
@@ -723,6 +752,119 @@ class CurriculumIntegrityTestCase(unittest.TestCase):
                 ),
                 success_explanation="ok",
             )
+
+    def test_patch_workbench_anti_spoiler_and_server_slot_tier_derivation(self):
+        from backend.curriculum import get_public_guide, grade_patch_workbench_slots
+        from backend.curriculum.loader import LAB_GUIDES
+
+        # Verify ALL 24 live labs (D01-D11) carry patch_workbench, full 9/9 slot_tier_map & strip secret keys
+        workbench_mods = tuple(m for tr in LEARNING_TRACKS for m in tr["modules"])
+        self.assertEqual(len(workbench_mods), 24)
+        for mod in workbench_mods:
+            raw_pw = LAB_GUIDES[mod].get("patch_workbench")
+            self.assertIsInstance(raw_pw, dict, f"Missing patch_workbench on {mod}")
+            slots = raw_pw["slots"]
+            tier_map = raw_pw["slot_tier_map"]
+            expected_keys = {
+                "|".join(sorted([f"{slots[0]['id']}={c0['id']}", f"{slots[1]['id']}={c1['id']}"]))
+                for c0 in slots[0]["choices"]
+                for c1 in slots[1]["choices"]
+            }
+            self.assertEqual(set(tier_map.keys()), expected_keys, f"Incomplete slot_tier_map on {mod}")
+            pub = get_public_guide(mod, role="defender")
+            pub_pw = pub["patch_workbench"]
+            self.assertIsInstance(pub_pw, dict)
+            blob = json.dumps(pub_pw)
+            for secret_k in ("correct_slot_ids", "slot_tier_map", "trap_type", "explanation"):
+                self.assertNotIn(f'"{secret_k}"', blob, f"Secret key {secret_k} leaked on {mod}")
+            # Also verify predict_check strips correct_id
+            if pub.get("predict_check") is not None:
+                self.assertNotIn("correct_id", pub["predict_check"])
+
+        # Server-side slot grading derives tier and ignores spoofed impossible client tier
+        def_client, def_login = self._login("def_m2a", "public", client_ip="10.77.0.19")
+        headers = {
+            **self._plane_headers("public", client_ip="10.77.0.19"),
+            "Origin": "http://127.0.0.1:8080",
+            "Sec-Fetch-Site": "same-origin",
+            "X-CyberForge-CSRF": def_login["csrf_token"],
+        }
+        ch_sqli = self.challenges[0]
+        raw_sqli_pw = LAB_GUIDES["sqli"]["patch_workbench"]
+        weak_slots = {
+            s["id"]: next(c["id"] for c in s["choices"] if c["id"] != raw_sqli_pw["correct_slot_ids"][s["id"]])
+            for s in raw_sqli_pw["slots"]
+        }
+        strong_slots = dict(raw_sqli_pw["correct_slot_ids"])
+
+        mock_sources = {"low": SAMPLE_PHP_LOW, "medium": SAMPLE_PHP_MED, "impossible": SAMPLE_PHP_IMP}
+        with (
+            patch.object(main_mod, "fetch_all_dvwa_sources", return_value=mock_sources),
+            patch.object(
+                main_mod,
+                "verify_defense",
+                side_effect=lambda _ch, lvl, cohort_payloads=None: (
+                    DvwaCheckResult(lvl != "impossible", "dvwa_live", 200, lvl, f"replayed {lvl}", {"response_status": 200}),
+                    {"exploited": True, "http_status": 200, "evidence": "low exploited"},
+                    [{"id": "legitimate_check", "label": "Normal user", "exploited": False, "passed": True, "http_status": 200}],
+                ),
+            ),
+        ):
+            # Attacker source endpoint must NOT expose patch_workbench
+            att_client, _ = self._login("att_m2a", "public", client_ip="10.77.0.20")
+            att_src = att_client.get(
+                f"/api/challenges/{ch_sqli.challenge_id}/source",
+                headers=self._plane_headers("public", client_ip="10.77.0.20"),
+            ).json()
+            self.assertIsNone(att_src.get("patch_workbench"))
+
+            # Defender source endpoint exposes stripped patch_workbench
+            def_src = def_client.get(
+                f"/api/challenges/{ch_sqli.challenge_id}/source",
+                headers=headers,
+            ).json()
+            self.assertIsNotNone(def_src.get("patch_workbench"))
+            self.assertNotIn("correct_slot_ids", json.dumps(def_src["patch_workbench"]))
+
+            # Weak slots with spoofed security_level_applied="impossible" MUST derive non-impossible tier & fail
+            weak_res = def_client.post(
+                "/api/defenses",
+                json={
+                    "challenge_id": ch_sqli.challenge_id,
+                    "security_level_applied": "impossible",
+                    "located_line": 5,
+                    "slot_ids": weak_slots,
+                },
+                headers=headers,
+            )
+            self.assertEqual(weak_res.status_code, 201, weak_res.text)
+            weak_body = weak_res.json()
+            self.assertFalse(weak_body["verified"])
+            self.assertNotEqual(weak_body["security_level_applied"], "impossible")
+            self.assertNotEqual(weak_body["mapped_tier"], "impossible")
+            self.assertEqual(len(weak_body["slot_results"]), len(raw_sqli_pw["slots"]))
+
+            # Strong slots derive impossible tier & verify
+            strong_res = def_client.post(
+                "/api/defenses",
+                json={
+                    "challenge_id": ch_sqli.challenge_id,
+                    "security_level_applied": "low",
+                    "located_line": 5,
+                    "slot_ids": strong_slots,
+                },
+                headers=headers,
+            )
+            self.assertEqual(strong_res.status_code, 201, strong_res.text)
+            strong_body = strong_res.json()
+            self.assertTrue(strong_body["verified"])
+            self.assertEqual(strong_body["security_level_applied"], "impossible")
+            self.assertEqual(strong_body["mapped_tier"], "impossible")
+
+            # Verify direct helper never returns impossible on wrong slots
+            ok, mapped, _, _, _ = grade_patch_workbench_slots("sqli", weak_slots)
+            self.assertFalse(ok)
+            self.assertNotEqual(mapped, "impossible")
 
 
 if __name__ == "__main__":

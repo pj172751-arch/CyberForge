@@ -58,6 +58,11 @@ const FORBIDDEN_OPS_TOKENS = [
   'RoleDashboardView',
   'CourseCatalogView',
   'TopicCourseRoom',
+  'DefenseAcademyCourseRoom',
+  'DefenderPatchWorkbench',
+  'PatchSlotDrill',
+  'SocTriageDrill',
+  'DefenseLayerDrill',
   'LessonConceptView',
   'FoundationSandboxUnit',
   'LabStepRail',
@@ -321,9 +326,23 @@ function checkPlaneSeoAndArtIsolation() {
   const opsArtDir = path.join(opsRoot, 'assets', 'art');
   if (fs.existsSync(opsArtDir)) {
     for (const file of fs.readdirSync(opsArtDir)) {
-      if (file.startsWith('hero-') || file.startsWith('retro-') || file.startsWith('ai-')) {
+      if (
+        file.startsWith('hero-') ||
+        file.startsWith('retro-') ||
+        file.startsWith('ai-') ||
+        file.startsWith('bg-') ||
+        file.startsWith('archival-') ||
+        file.startsWith('darkroom-')
+      ) {
         fail(`dist/ops/assets/art must not contain public-only artwork "${file}"`);
       }
+    }
+  }
+  const opsIndexPath = path.join(opsRoot, 'index.html');
+  if (fs.existsSync(opsIndexPath)) {
+    const opsHtml = fs.readFileSync(opsIndexPath, 'utf8');
+    if (opsHtml.includes('fonts.googleapis.com') || opsHtml.includes('fonts.gstatic.com')) {
+      fail('dist/ops/index.html must not reference external Google Fonts');
     }
   }
 
@@ -365,6 +384,23 @@ function checkPlaneSeoAndArtIsolation() {
     }
     if (!/name="twitter:image"\s+content="https?:\/\//.test(pubIndex)) {
       fail('dist/public/index.html twitter:image must use an absolute http(s) URL');
+    }
+    if (pubIndex.includes('fonts.googleapis.com') || pubIndex.includes('fonts.gstatic.com')) {
+      fail('dist/public/index.html must not reference external Google Fonts');
+    }
+  }
+  for (const pageFile of ['index.html', 'curriculum.html', 'ranges.html', 'terms.html', 'privacy.html', 'acceptable-use.html']) {
+    const pagePath = path.join(pubRoot, pageFile);
+    if (!fs.existsSync(pagePath)) {
+      fail(`dist/public/${pageFile} prerendered HTML missing`);
+      continue;
+    }
+    const html = fs.readFileSync(pagePath, 'utf8');
+    if (!/<link rel="canonical" href="https?:\/\//.test(html)) {
+      fail(`dist/public/${pageFile} missing absolute <link rel="canonical">`);
+    }
+    if (html.includes('</script></script>')) {
+      fail(`dist/public/${pageFile} contains malformed JSON-LD script terminator`);
     }
   }
 }

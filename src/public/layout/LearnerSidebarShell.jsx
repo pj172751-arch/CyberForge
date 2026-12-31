@@ -233,11 +233,17 @@ export default function LearnerSidebarShell({
 
   return (
     <div className="cf-archival-canvas min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden bg-[#F3EFE6] text-[#111317] flex flex-col lg:flex-row w-full max-w-full overflow-x-clip">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded focus:bg-[#111317] focus:text-[#FAF8F3] focus:text-xs focus:font-mono focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Headerless App Rail (lg+) */}
       <aside
         aria-label="Learner workspace navigation"
         className={[
-          'hidden lg:flex flex-col shrink-0 bg-[#FAF8F3] border-r border-[#111317]/15 transition-[width] duration-200 motion-reduce:transition-none z-30',
+          'hidden lg:flex flex-col shrink-0 bg-[#FAF8F3] border-r border-[#111317]/15 z-30',
           effectiveCollapsed ? 'w-[64px]' : 'w-[240px]',
         ].join(' ')}
       >
@@ -487,7 +493,7 @@ export default function LearnerSidebarShell({
       </header>
 
       {/* Main Content Canvas — Flush at y:0 on desktop */}
-      <main className="flex-1 min-w-0 lg:min-h-0 lg:overflow-hidden flex flex-col px-4 lg:px-6 py-4 overflow-x-clip">
+      <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 lg:min-h-0 lg:overflow-hidden flex flex-col px-4 lg:px-6 py-4 overflow-x-clip focus:outline-none">
         <div className="flex-1 lg:min-h-0 flex flex-col min-w-0 max-w-full">{children}</div>
       </main>
 

@@ -10,6 +10,7 @@ import {
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
+import { useFocusTrap } from '../../shared/hooks/useFocusTrap';
 
 const SPOTLIGHT_RGB = {
   amber: '180, 83, 9',
@@ -79,39 +80,21 @@ export function SlideOverInspector({
   footer,
   children,
 }) {
-  const triggerRef = useRef(null);
+  const dialogRef = useRef(null);
   const closeBtnRef = useRef(null);
 
-  useEffect(() => {
-    if (open) {
-      triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const frame = window.requestAnimationFrame(() => {
-        closeBtnRef.current?.focus?.();
-      });
-      const handleKeyDown = (event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onClose?.();
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        window.cancelAnimationFrame(frame);
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    }
-    const prev = triggerRef.current;
-    if (prev && prev.isConnected) {
-      triggerRef.current = null;
-      prev.focus?.();
-    }
-    return undefined;
-  }, [open, onClose]);
+  useFocusTrap({
+    open,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+  });
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex justify-end bg-[#111317]/50"
       role="dialog"
       aria-modal="true"
@@ -170,11 +153,15 @@ function CommandPaletteInner({
 }) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const dialogRef = useRef(null);
   const inputRef = useRef(null);
 
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+  useFocusTrap({
+    open: true,
+    containerRef: dialogRef,
+    initialFocusRef: inputRef,
+    onClose,
+  });
 
   const { filteredGroups, flatItems } = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -238,6 +225,7 @@ function CommandPaletteInner({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-[#111317]/50"
       role="dialog"
       aria-modal="true"

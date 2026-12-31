@@ -2,11 +2,11 @@
 
 > CyberForge is an interactive, white-box cybersecurity training platform where learners exploit live web, API, and AI apps, inspect real source code, and verify root-cause fixes inside isolated offline sandboxes.
 
-CyberForge provides structured Red Team (Attacker) and Blue Team (Defender) learning paths across 25 role-native courses and 24 hands-on labs. Every lab runs inside an isolated practice environment with no external internet egress and no real user data.
+CyberForge provides structured Red Team (Attacker) and Blue Team (Defender) learning paths across 28 role-native courses and 24 hands-on labs. Every lab runs inside an isolated practice environment with no external internet egress and no real user data.
 
 ## Public Pages
 - [Home](/): Overview of the CyberForge learning platform, dual-role Red and Blue Team stances, and interactive curriculum compass.
-- [Curriculum](/curriculum): Browse all 25 role-native courses across Beginner, Intermediate, Advanced, and Specialist levels (13 Attacker, 12 Defender).
+- [Curriculum](/curriculum): Browse all 28 role-native courses across Beginner, Intermediate, Advanced, and Specialist levels (13 Attacker, 15 Defender, including the 4-course Beginner Defense Academy).
 - [Live Target Ranges](/ranges): Overview of the three isolated practice environments covering Classic Web, Modern REST/GraphQL APIs, and AI/Agentic security.
 - [Terms of Service](/terms): Demo terms of service for learner accounts and authorized practice environments.
 - [Privacy Policy](/privacy): Privacy principles covering learner account data and cohort aggregation.

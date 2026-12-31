@@ -333,7 +333,10 @@ const DESTINATION_LABELS = {
   '/courses/a10_graphql': 'Course A10 · GraphQL API Flaws: Hidden Schemas & Batching Tricks',
   '/courses/a11_ai_chat_docs': 'Course A11 · Breaking AI Chatbots & Document Search (Prompt Injection & RAG)',
   '/courses/a12_ai_agents_plugins': 'Course A12 · Exploiting AI Agents, Plugins & Security Bots',
-  '/courses/d00_threat_triage': 'Course D00 · Cybersecurity 101: How Websites Work & How Defenders Protect Them',
+  '/courses/d00_threat_triage': 'Course D00 · Academy 1: Web Trust Boundaries & Defense-in-Depth',
+  '/courses/d00b_soc_triage': 'Course D00B · Academy 2: SOC Alert Triage & Reading Attack Evidence',
+  '/courses/d00c_validation_guards': 'Course D00C · Academy 3: Input Validation, Blocklist Traps & Allowlists',
+  '/courses/d00d_patch_craft': 'Course D00D · Academy 4: Secure Code Reading & Patch-Slot Construction',
   '/courses/d01_soc_injection': 'Course D01 · Stopping SQL & Command Injection at the Root',
   '/courses/d02_session_entropy': 'Course D02 · Hardening Logins & Generating Unpredictable Sessions',
   '/courses/d03_xss_encoding': 'Course D03 · Blocking XSS With Smart Output Encoding',
@@ -361,7 +364,7 @@ export function getPublicDocumentTitle(pathname, role, challengeTitle = '') {
   const path = normalizePath(pathname);
   if (path === '/') return 'CyberForge | White-Box Cybersecurity Range';
   if (path === '/ranges') return 'Live Ranges | CyberForge';
-  if (path === '/curriculum') return 'Curriculum (25 Courses) | CyberForge';
+  if (path === '/curriculum') return 'Curriculum (28 Courses) | CyberForge';
   if (path === '/terms') return 'Terms of Service | CyberForge';
   if (path === '/privacy') return 'Privacy Policy | CyberForge';
   if (path === '/acceptable-use') return 'Acceptable Use Policy | CyberForge';

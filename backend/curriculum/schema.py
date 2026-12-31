@@ -49,13 +49,121 @@ class FoundationFilterTestCase(_StrictModel):
     note: str = Field(min_length=1)
 
 
+class FoundationFilterAllowlist(_StrictModel):
+    function_name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    allowed_regex: str = Field(min_length=1)
+    example_valid: str = Field(min_length=1)
+    example_blocked: str = Field(min_length=1)
+
+
 class FoundationFilterSandbox(_StrictModel):
     function_name: str = Field(min_length=1)
     blocked_tokens: List[str] = Field(min_length=1)
     preset_inputs: List[str] = Field(min_length=1)
-    pattern_type: Literal["str_replace_once", "regex_script"]
+    pattern_type: Literal["str_replace_once", "regex_script", "space_padded_replace"]
     expected_bypass_hint: str = Field(min_length=1)
+    honest_inputs: List[str] = Field(default_factory=list)
+    allowlist_mode: Optional[FoundationFilterAllowlist] = None
     test_cases: List[FoundationFilterTestCase] = Field(default_factory=list)
+
+
+class SocTriageLineSpec(_StrictModel):
+    id: str = Field(min_length=1)
+    text: str = Field(min_length=1)
+    is_clue: bool = False
+
+
+class SocTriageCaseSpec(_StrictModel):
+    id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    source_label: str = Field(min_length=1)
+    baseline_note: str = Field(min_length=1)
+    log_lines: List[SocTriageLineSpec] = Field(min_length=2)
+    verdict: Literal["true_positive", "false_positive"]
+    containment_options: List[FoundationStepOption] = Field(min_length=2)
+    correct_containment_id: str = Field(min_length=1)
+    explanation: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_clue_and_containment(self) -> "SocTriageCaseSpec":
+        if not any(line.is_clue for line in self.log_lines):
+            raise ValueError(f"soc_triage case '{self.id}' must mark at least one clue line")
+        _validate_unique_option_target(
+            self.containment_options, self.correct_containment_id, "correct_containment_id"
+        )
+        return self
+
+
+class PatchSlotChoiceSpec(_StrictModel):
+    id: str = Field(min_length=1)
+    intent_label: str = Field(min_length=1)
+    code_snippet: str = Field(min_length=1)
+    explanation: str = Field(min_length=1)
+    trap_type: Optional[str] = None
+
+
+class PatchSlotSpec(_StrictModel):
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    prompt: str = Field(min_length=1)
+    choices: List[PatchSlotChoiceSpec] = Field(min_length=2)
+
+
+class PatchSlotDryRunSpec(_StrictModel):
+    label: str = Field(min_length=1)
+    kind: Literal["attack", "benign"]
+    payload: str = Field(min_length=1)
+    pass_with_correct: bool
+    note: str = Field(min_length=1)
+
+
+class PatchSlotSandboxSpec(_StrictModel):
+    language: str = Field(min_length=1)
+    code_lines: List[str] = Field(min_length=2)
+    vulnerable_line: int = Field(ge=1)
+    slots: List[PatchSlotSpec] = Field(min_length=1, max_length=3)
+    correct_slot_ids: Dict[str, str]
+    dry_run_cases: List[PatchSlotDryRunSpec] = Field(min_length=2)
+
+    @model_validator(mode="after")
+    def check_slots_and_lines(self) -> "PatchSlotSandboxSpec":
+        if self.vulnerable_line > len(self.code_lines):
+            raise ValueError("vulnerable_line exceeds code_lines length")
+        for slot in self.slots:
+            cid = self.correct_slot_ids.get(slot.id)
+            if not cid or cid not in {c.id for c in slot.choices}:
+                raise ValueError(f"correct_slot_ids missing valid choice for slot '{slot.id}'")
+        return self
+
+
+class DefenseLayerStopSpec(_StrictModel):
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+
+
+class DefenseLayerControlSpec(_StrictModel):
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    detail: str = Field(min_length=1)
+    correct_stop_id: str = Field(min_length=1)
+    bypass_explanation: str = Field(min_length=1)
+
+
+class DefenseLayersSandboxSpec(_StrictModel):
+    attack_title: str = Field(min_length=1)
+    attack_request: str = Field(min_length=1)
+    stops: List[DefenseLayerStopSpec] = Field(min_length=3, max_length=5)
+    controls: List[DefenseLayerControlSpec] = Field(min_length=2)
+
+    @model_validator(mode="after")
+    def check_stops(self) -> "DefenseLayersSandboxSpec":
+        stop_ids = {s.id for s in self.stops}
+        for ctrl in self.controls:
+            if ctrl.correct_stop_id not in stop_ids:
+                raise ValueError(f"control '{ctrl.id}' references unknown stop '{ctrl.correct_stop_id}'")
+        return self
 
 
 class FoundationDiffTier(_StrictModel):
@@ -74,6 +182,9 @@ class TaintNodeSpec(_StrictModel):
 class FoundationInteractiveConfig(_StrictModel):
     steps: List[FoundationStepCheck] = Field(min_length=1)
     filter_sandbox: Optional[FoundationFilterSandbox] = None
+    soc_triage_cases: List[SocTriageCaseSpec] = Field(default_factory=list)
+    patch_slot_sandbox: Optional[PatchSlotSandboxSpec] = None
+    defense_layers_sandbox: Optional[DefenseLayersSandboxSpec] = None
     taint_nodes: List[TaintNodeSpec] = Field(default_factory=list)
     diff_tiers: List[FoundationDiffTier] = Field(default_factory=list)
 
@@ -84,7 +195,15 @@ class FoundationLabSpec(_StrictModel):
     title: str = Field(min_length=1)
     badge: str = Field(min_length=1)
     estimated_mins: int = Field(ge=1)
-    interaction_type: Literal["wire_inspect", "taint_trace", "filter_bypass", "diff_audit"]
+    interaction_type: Literal[
+        "wire_inspect",
+        "taint_trace",
+        "filter_bypass",
+        "diff_audit",
+        "soc_triage",
+        "patch_slots",
+        "defense_layers",
+    ]
     summary: str = Field(min_length=1)
     prompt: str = Field(min_length=1)
     code_or_wire: str = Field(min_length=1)
@@ -95,6 +214,12 @@ class FoundationLabSpec(_StrictModel):
     def check_filter_sandbox_required(self) -> "FoundationLabSpec":
         if self.interaction_type == "filter_bypass" and self.interactive_config.filter_sandbox is None:
             raise ValueError("filter_bypass lab requires interactive_config.filter_sandbox")
+        if self.interaction_type == "soc_triage" and not self.interactive_config.soc_triage_cases:
+            raise ValueError("soc_triage lab requires interactive_config.soc_triage_cases")
+        if self.interaction_type == "patch_slots" and self.interactive_config.patch_slot_sandbox is None:
+            raise ValueError("patch_slots lab requires interactive_config.patch_slot_sandbox")
+        if self.interaction_type == "defense_layers" and self.interactive_config.defense_layers_sandbox is None:
+            raise ValueError("defense_layers lab requires interactive_config.defense_layers_sandbox")
         return self
 
 
@@ -129,7 +254,7 @@ class FoundationsCatalog(_StrictModel):
     course_id: str = Field(min_length=1)
     title: str = Field(min_length=1)
     subtitle: str = Field(min_length=1)
-    labs: List[FoundationLabSpec] = Field(min_length=4, max_length=4)
+    labs: List[FoundationLabSpec] = Field(min_length=4, max_length=20)
     placement_check: PlacementCheckSpec
 
 
@@ -282,6 +407,26 @@ class RecallDrillSpec(_StrictModel):
     explanation: str = Field(min_length=1)
 
 
+class PatchWorkbenchSpec(_StrictModel):
+    """Server-graded 2-slot live code-diff workbench mapped to live container replay tiers."""
+    prompt: str = Field(min_length=1)
+    language: str = Field(min_length=1)
+    vulnerable_snippet: str = Field(min_length=1)
+    slots: List[PatchSlotSpec] = Field(min_length=2, max_length=3)
+    correct_slot_ids: Dict[str, str]
+    # Maps canonical sorted key "slotA=valA|slotB=valB" -> "low"|"medium"|"high"|"impossible"
+    slot_tier_map: Dict[str, Literal["low", "medium", "high", "impossible"]] = Field(default_factory=dict)
+    default_tier: Literal["low", "medium", "high", "impossible"] = "medium"
+
+    @model_validator(mode="after")
+    def check_workbench_slots(self) -> "PatchWorkbenchSpec":
+        for slot in self.slots:
+            cid = self.correct_slot_ids.get(slot.id)
+            if not cid or cid not in {c.id for c in slot.choices}:
+                raise ValueError(f"patch_workbench correct_slot_ids invalid for slot '{slot.id}'")
+        return self
+
+
 class ModuleSpec(_StrictModel):
     module_key: str = Field(min_length=1)
     title: str = Field(min_length=1)
@@ -305,6 +450,7 @@ class ModuleSpec(_StrictModel):
     ai_offense_note: str = Field(min_length=1)
     debrief: DebriefSpec
     patch_quiz: PatchQuizSpec
+    patch_workbench: Optional[PatchWorkbenchSpec] = None
     cross_stack_fixes: CrossStackFixSpec
     cross_role_debrief: CrossRoleDebriefSpec
     stage_guides: Dict[str, StageGuideTierSpec] = Field(default_factory=dict)
@@ -429,6 +575,7 @@ class RoleCourseSpec(_StrictModel):
     prerequisites: List[str] = Field(default_factory=list)
     foundation_ids: List[str] = Field(default_factory=list)
     modules: List[str] = Field(default_factory=list)
+    course_format: Literal["classic", "academy_v2"] = "classic"
     lesson_sections: List[RoleCourseLessonSection] = Field(min_length=1)
     mini_exam: Optional[RoleCourseMiniExam] = None
 
@@ -450,7 +597,7 @@ class RoleCourseSpec(_StrictModel):
 
 
 class RoleCoursesCatalog(_StrictModel):
-    courses: List[RoleCourseSpec] = Field(min_length=25)
+    courses: List[RoleCourseSpec] = Field(min_length=28)
 
     @model_validator(mode="after")
     def check_unique_courses(self) -> "RoleCoursesCatalog":

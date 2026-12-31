@@ -112,9 +112,9 @@ server {
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
         add_header Cross-Origin-Resource-Policy "same-origin" always;
-        add_header Content-Security-Policy "default-src 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
+        add_header Content-Security-Policy "default-src 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
         add_header Cache-Control "no-store" always;
-        try_files $uri $uri/ /index.html;
+        try_files $uri $uri.html /index.html;
     }
 }
 
@@ -139,6 +139,30 @@ server {
         add_header X-Robots-Tag "noindex, nofollow" always;
         add_header Cross-Origin-Resource-Policy "same-origin" always;
 
+        proxy_pass http://host.docker.internal:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-CyberForge-Plane "ops";
+        proxy_set_header X-CyberForge-Gateway-Sig "${CYBERFORGE_OPS_PLANE_SIG}";
+    }
+
+    # Extended timeout for Admin-only RAG batch reindex (prevents 60s 504 while lock is held)
+    location = /api/admin/rag/reindex {
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+
+        proxy_read_timeout 180s;
+        proxy_send_timeout 180s;
         proxy_pass http://host.docker.internal:8000;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
@@ -212,7 +236,7 @@ server {
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
         add_header Cross-Origin-Resource-Policy "same-origin" always;
-        add_header Content-Security-Policy "default-src 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
+        add_header Content-Security-Policy "default-src 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
         add_header Cache-Control "no-store" always;
         try_files $uri $uri/ /index.html;
     }

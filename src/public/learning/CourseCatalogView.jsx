@@ -115,10 +115,10 @@ function CourseCard({ course, role, onSelectCourse, onLaunchLab }) {
             <div className="h-1.5 w-full rounded-full bg-[#EAE4D7] overflow-hidden">
               <div
                 className={[
-                  'h-full transition-all duration-300',
+                  'h-full w-full origin-left transition-transform duration-300 motion-reduce:transition-none',
                   completed ? 'bg-[#047857]' : palette.accentBar,
                 ].join(' ')}
-                style={{ width: `${progressPct}%` }}
+                style={{ transform: `scaleX(${Math.max(0, Math.min(100, progressPct)) / 100})` }}
               />
             </div>
           </div>
@@ -210,8 +210,19 @@ export default function CourseCatalogView({
     }
   };
 
+  const academyCourses = useMemo(() => {
+    if (role !== 'defender') return [];
+    if (activeFilter !== 'all' && activeFilter !== 'beginner') return [];
+    return (Array.isArray(courses) ? courses : []).filter(
+      (c) => c?.course_format === 'academy_v2'
+    );
+  }, [courses, role, activeFilter]);
+
   const groupedCourses = useMemo(() => {
-    const safeCourses = Array.isArray(courses) ? courses : [];
+    const academyIds = new Set(academyCourses.map((c) => c.course_id || c.track_id));
+    const safeCourses = (Array.isArray(courses) ? courses : []).filter(
+      (c) => !academyIds.has(c.course_id || c.track_id)
+    );
     const filtered =
       activeFilter === 'all'
         ? safeCourses
@@ -228,9 +239,9 @@ export default function CourseCatalogView({
       label: LEVEL_LABELS[lvl],
       items: byLevel.get(lvl),
     })).filter((group) => group.items.length > 0);
-  }, [courses, activeFilter]);
+  }, [courses, academyCourses, activeFilter]);
 
-  const totalVisible = groupedCourses.reduce((sum, g) => sum + g.items.length, 0);
+  const totalVisible = academyCourses.length + groupedCourses.reduce((sum, g) => sum + g.items.length, 0);
 
   return (
     <section aria-label="Topic course catalog" className="space-y-5">
@@ -268,6 +279,38 @@ export default function CourseCatalogView({
           />
         ) : (
           <div className="space-y-7">
+            {academyCourses.length > 0 && (
+              <section
+                aria-label="Beginner Defense Academy"
+                className="rounded-xl border border-[#1D4ED8]/25 bg-[#FAF8F3] p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
+                      Beginner Defense Academy · {academyCourses.length} Courses
+                    </div>
+                    <h3 className="text-base font-bold text-[#111317]">
+                      Interactive 6-beat defensive training before live labs
+                    </h3>
+                  </div>
+                  <span className="text-xs font-mono tabular-nums text-[#4B5260]">
+                    {academyCourses.filter((c) => isCourseCompleted(c)).length}/{academyCourses.length} complete
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                  {academyCourses.map((course) => (
+                    <CourseCard
+                      key={course.course_id || course.track_id}
+                      course={course}
+                      role={role}
+                      onSelectCourse={onSelectCourse}
+                      onLaunchLab={onLaunchLab}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
             {groupedCourses.map((group) => (
               <div key={group.level} className="space-y-3">
                 {activeFilter === 'all' && groupedCourses.length > 1 && (

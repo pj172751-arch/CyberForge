@@ -5,7 +5,6 @@ import {
   ArrowRight,
   ArrowsClockwise,
   BookOpen,
-  BookOpenText,
   CheckCircle,
   ClockCounterClockwise,
   Compass,
@@ -13,7 +12,6 @@ import {
   Gear,
   ShieldCheck,
   ShieldWarning,
-  SlidersHorizontal,
   Trophy,
   User,
   Warning,
@@ -58,19 +56,18 @@ import {
 } from '../ui/primitives';
 import {
   CopyChip,
-  PacketBeam,
   PaginationBar,
   SlideOverInspector,
   TactileToast,
-  VerdictStamp,
 } from '../ui/spells';
-import { ButtonToProgress, TabPillGlide } from '../ui/microSpells';
+import { TabPillGlide } from '../ui/microSpells';
 import { KineticTitleRoll } from '../ui/kinetic';
 import LearnerSidebarShell from '../../public/layout/LearnerSidebarShell';
 import CrossStackTransferCard from './CrossStackTransferCard';
 import StudioBriefPanel from './StudioBriefPanel';
 import CourseFocusSidebar from '../../public/learning/CourseFocusSidebar';
 import CourseHub from '../../public/learning/CourseHub';
+import DefenderPatchWorkbench from '../../public/learning/DefenderPatchWorkbench';
 import FocusBreadcrumbBar from '../../public/learning/FocusBreadcrumbBar';
 import LabStepRail from '../../public/learning/LabStepRail';
 import ResizableSplitPane from '../../public/learning/ResizableSplitPane';
@@ -95,12 +92,6 @@ import {
 } from '../../public/learning/useCourseData';
 
 const LEVEL_BADGE_VARIANT = { low: 'red', medium: 'amber', high: 'cobalt', impossible: 'green' };
-const HARDENING_STATUS_FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'pending', label: 'Pending' },
-  { id: 'unverified', label: 'Unverified' },
-  { id: 'verified', label: 'Verified' },
-];
 const ALLOWED_DEFENDER_RETURNS = new Set(['/alerts', '/defenses']);
 const VALID_DEFENSE_VERIFIED = new Set(['all', 'verified', 'unverified']);
 const VALID_DEFENSE_LEVELS = new Set(['all', 'low', 'medium', 'high', 'impossible']);
@@ -169,10 +160,8 @@ export default function DefenderConsole({
   const skipNextUrlResetRef = useRef(null);
   const initialUrlTierRef = useRef(readInitialDefenderTier(location.search));
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [levelFilter, setLevelFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [defensesSearchQuery, setDefensesSearchQuery] = useState('');
+  const [alertsSearchQuery, setAlertsSearchQuery] = useState('');
   const [defensesPage, setDefensesPage] = useState(1);
   const [alertsPage, setAlertsPage] = useState(1);
 
@@ -234,13 +223,17 @@ export default function DefenderConsole({
   const [selectedChallengeId, setSelectedChallengeId] = useState(null);
   const [leftSubTab, setLeftSubTab] = useState('brief');
   const [rightSubTab, setRightSubTab] = useState('source');
-  const [sourceTier, setSourceTier] = useState(() => readInitialDefenderTier(location.search) || 'low');
+  const [sourceTier, setSourceTier] = useState(() => {
+    const t = readInitialDefenderTier(location.search);
+    return t && t !== 'impossible' ? t : 'low';
+  });
   const [diagnosedLine, setDiagnosedLine] = useState(null);
   const [jumpContext, setJumpContext] = useState(null);
   const [transferViewedByChallenge, setTransferViewedByChallenge] = useState({});
-  const [catalogOpen, setCatalogOpen] = useState(false);
   const [sourceState, setSourceState] = useState({ challengeId: null, data: null });
   const [selectedPatchOptionId, setSelectedPatchOptionId] = useState(null);
+  const [selectedSlots, setSelectedSlots] = useState({});
+  const [submittedSlotsKey, setSubmittedSlotsKey] = useState('');
   const [selectedLevel, setSelectedLevel] = useState(() => readInitialDefenderTier(location.search) || 'low');
   const [userPrefs, setUserPrefs] = useState(() => getUserPrefs(user));
   const [dragSplitRatio, setDragSplitRatio] = useState(null);
@@ -260,7 +253,7 @@ export default function DefenderConsole({
   const [locatingLine, setLocatingLine] = useState(false);
   const [locateFeedback, setLocateFeedback] = useState(null);
 
-  const { courses: focusCatalog } = useCourseCatalog(
+  const { courses: focusCatalog, reload: reloadFocusCatalog } = useCourseCatalog(
     activeTab === 'remediate' || activeTab === 'defenses' || activeTab === 'alerts'
   );
 
@@ -302,7 +295,7 @@ export default function DefenderConsole({
     [urlCourseId, focusCatalog, challenges, selectedChallengeId]
   );
 
-  const { course: focusCourseDetail, loading: focusCourseLoading } = useCourseDetail(
+  const { course: focusCourseDetail, loading: focusCourseLoading, reload: reloadFocusCourse } = useCourseDetail(
     activeTab === 'remediate' ? activeCourseId : null
   );
 
@@ -384,17 +377,27 @@ export default function DefenderConsole({
             ? nextChallenges.find((ch) => String(ch.challenge_id) === String(deepLinkId))
             : null;
           if (deepLinkMatch) {
-            setSelectedChallengeId(deepLinkMatch.challenge_id);
-            setSelectedLevel(
-              explicitUrlTier || initialLevelForChallenge(deepLinkMatch.challenge_id, nextDefenses)
+            const nextLvl =
+              explicitUrlTier || initialLevelForChallenge(deepLinkMatch.challenge_id, nextDefenses);
+            const isVerified = nextDefenses.some(
+              (d) => d.challenge_id === deepLinkMatch.challenge_id && d.verified
             );
+            setSelectedChallengeId(deepLinkMatch.challenge_id);
+            setSelectedLevel(nextLvl);
+            setSourceTier(isVerified || nextLvl !== 'impossible' ? nextLvl : 'low');
           } else if (!deepLinkId) {
             const initialTarget = findInitialTarget(nextChallenges, nextDefenses);
             if (initialTarget) {
+              const nextLvl =
+                explicitUrlTier || initialLevelForChallenge(initialTarget.challenge_id, nextDefenses);
+              const isVerified = nextDefenses.some(
+                (d) => d.challenge_id === initialTarget.challenge_id && d.verified
+              );
               setSelectedChallengeId((prev) => prev ?? initialTarget.challenge_id);
               if (!explicitUrlTier) {
-                setSelectedLevel(initialLevelForChallenge(initialTarget.challenge_id, nextDefenses));
+                setSelectedLevel(nextLvl);
               }
+              setSourceTier(isVerified || nextLvl !== 'impossible' ? nextLvl : 'low');
             }
           }
           setLoadError('');
@@ -501,6 +504,8 @@ export default function DefenderConsole({
       setSelectedChallengeId(chId);
       setSelectedLevel(nextLvl);
       setSelectedPatchOptionId(null);
+      setSelectedSlots({});
+      setSubmittedSlotsKey('');
       setSubmitError('');
       setLastResult(null);
     },
@@ -657,8 +662,9 @@ export default function DefenderConsole({
       const current = summary?.latest?.security_level_applied;
       const urlTier = readInitialDefenderTier(location.search);
       const nextLvl = urlTier || current || 'low';
+      const nextSourceTier = summary?.verified || nextLvl !== 'impossible' ? nextLvl : 'low';
       setJumpContext(null);
-      resetTargetViewState(matched.challenge_id, nextLvl, nextLvl);
+      resetTargetViewState(matched.challenge_id, nextLvl, nextSourceTier);
     });
     return () => {
       cancelled = true;
@@ -705,35 +711,8 @@ export default function DefenderConsole({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [challenges]);
 
-  const filteredChallenges = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return challenges.filter((ch) => {
-      const summary = defenseSummaryByChallenge.get(ch.challenge_id);
-      const currentLevel = (summary?.latest?.security_level_applied || 'none').toLowerCase();
-
-      if (categoryFilter !== 'all' && (ch.vulnerability_type || '').trim() !== categoryFilter) {
-        return false;
-      }
-      if (levelFilter !== 'all' && currentLevel !== levelFilter) {
-        return false;
-      }
-      if (statusFilter === 'verified' && !summary?.verified) return false;
-      if (statusFilter === 'unverified' && (!summary || summary.verified)) return false;
-      if (statusFilter === 'pending' && summary?.count > 0) return false;
-
-      if (!q) return true;
-      return (
-        (ch.title || '').toLowerCase().includes(q) ||
-        (ch.vulnerability_type || '').toLowerCase().includes(q) ||
-        (ch.difficulty || '').toLowerCase().includes(q) ||
-        (ch.dvwa_page_ref || '').toLowerCase().includes(q) ||
-        currentLevel.includes(q)
-      );
-    });
-  }, [challenges, categoryFilter, levelFilter, statusFilter, searchQuery, defenseSummaryByChallenge]);
-
   const filteredDefenses = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = defensesSearchQuery.trim().toLowerCase();
     return defenses.filter((item) => {
       if (defenseVerifiedFilter === 'verified' && !item.verified) return false;
       if (defenseVerifiedFilter === 'unverified' && item.verified) return false;
@@ -750,10 +729,10 @@ export default function DefenderConsole({
         String(item.defense_id).includes(q)
       );
     });
-  }, [defenses, defenseVerifiedFilter, defenseLevelFilter, searchQuery]);
+  }, [defenses, defenseVerifiedFilter, defenseLevelFilter, defensesSearchQuery]);
 
   const filteredAlerts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = alertsSearchQuery.trim().toLowerCase();
     return alerts.filter((al) => {
       const typeUpper = String(al.alert_type || '').toUpperCase();
       if (alertTypeFilter !== 'all' && !typeUpper.includes(alertTypeFilter)) {
@@ -768,7 +747,7 @@ export default function DefenderConsole({
         String(al.alert_id).includes(q)
       );
     });
-  }, [alerts, alertTypeFilter, searchQuery, challenges]);
+  }, [alerts, alertTypeFilter, alertsSearchQuery, challenges]);
 
   const totalDefensePages = Math.max(1, Math.ceil(filteredDefenses.length / PAGE_SIZE));
   const safeDefensePage = Math.min(Math.max(1, defensesPage), totalDefensePages);
@@ -844,13 +823,6 @@ export default function DefenderConsole({
       }) || challenges[0];
     if (nextPending) selectChallenge(nextPending);
   }, [challenges, roadmap, tracks, user, selectedChallengeId, defenseSummaryByChallenge, selectChallenge]);
-
-  function resetTargetFilters() {
-    setCategoryFilter('all');
-    setLevelFilter('all');
-    setStatusFilter('all');
-    setSearchQuery('');
-  }
 
   async function handleLocateSink(lineNum) {
     if (!selectedChallenge) return;
@@ -932,7 +904,14 @@ export default function DefenderConsole({
 
   function handleTierChange(nextLvl) {
     setSelectedLevel(nextLvl);
-    setSourceTier(nextLvl);
+    const activeVerified = Boolean(
+      defenseSummaryByChallenge.get(selectedChallengeId)?.verified ||
+        (lastResult?.challenge_id === selectedChallengeId && lastResult?.verified)
+    );
+    // Bug #582 #4: never switch Darkroom to hidden 'impossible' source before verification.
+    if (nextLvl !== 'impossible' || activeVerified) {
+      setSourceTier(nextLvl);
+    }
     if (activeTab === 'remediate' && selectedChallengeId) {
       navigate(
         `${defenderPathForTab('remediate', selectedChallengeId)}${buildDefenderLabSearch(nextLvl, activeCourseId)}`,
@@ -943,28 +922,43 @@ export default function DefenderConsole({
 
   async function submitDefenseLevel(levelToApply) {
     if (!selectedChallenge || !defenderId || submitting) return;
+    const hasWorkbench =
+      Array.isArray(challengeSource?.patch_workbench?.slots) &&
+      challengeSource.patch_workbench.slots.length > 0;
     const targetLevel = levelToApply || selectedLevel;
 
     setSubmitting(true);
     setSubmitError('');
     setSubmitErrorVariant('error');
     try {
+      const payload = {
+        defender_id: defenderId,
+        challenge_id: selectedChallenge.challenge_id,
+        security_level_applied: hasWorkbench ? 'low' : targetLevel,
+        located_line: diagnosedLine || null,
+      };
+      const nextSlotsKey = hasWorkbench
+        ? JSON.stringify(Object.entries(selectedSlots).sort())
+        : '';
+      if (hasWorkbench) {
+        payload.slot_ids = selectedSlots;
+      } else {
+        payload.patch_option_id = selectedPatchOptionId || null;
+      }
       const response = await apiFetch('/api/defenses', {
         method: 'POST',
-        body: {
-          defender_id: defenderId,
-          challenge_id: selectedChallenge.challenge_id,
-          security_level_applied: targetLevel,
-          patch_option_id: selectedPatchOptionId || null,
-          located_line: diagnosedLine || null,
-        },
+        body: payload,
       });
+      setSubmittedSlotsKey(nextSlotsKey);
       setLastResult(response);
       setDefenses((prev) => [response, ...prev]);
       setLeftSubTab('remediate');
       setSourceFetchNonce((n) => n + 1);
       const safeLabel = selectedChallenge.title;
       if (response.verified) {
+        // Bug #582 #5: refresh course catalog & focus sidebar checkmarks right after solve.
+        reloadFocusCatalog();
+        reloadFocusCourse();
         pushToast(
           'success',
           `Patch verified (+${response.score_earned} pts)`,
@@ -989,11 +983,6 @@ export default function DefenderConsole({
     } finally {
       setSubmitting(false);
     }
-  }
-
-  function handleSubmitDefense(event) {
-    if (event) event.preventDefault();
-    submitDefenseLevel(selectedLevel);
   }
 
   const navItems = useMemo(
@@ -1094,12 +1083,6 @@ export default function DefenderConsole({
     { label: 'Total Score', value: stats.totalScore, detail: '150 pts per verified fix', icon: Trophy, accent: 'blue' },
   ];
 
-  const hasActiveTargetFilters =
-    categoryFilter !== 'all' ||
-    levelFilter !== 'all' ||
-    statusFilter !== 'all' ||
-    Boolean(searchQuery);
-
   const searchPlaceholder =
     activeTab === 'defenses'
       ? 'Filter defenses by challenge or security tier...'
@@ -1121,7 +1104,6 @@ export default function DefenderConsole({
       : [];
     const patchQuiz = challengeSource?.patch_quiz;
     const patchOptions = Array.isArray(patchQuiz?.options) ? patchQuiz.options : [];
-    const hasPatchQuiz = patchOptions.length > 0;
     const selectedPatchOption =
       patchOptions.find((opt) => opt.id === selectedPatchOptionId) || null;
     const activeLevelMeta =
@@ -1133,9 +1115,6 @@ export default function DefenderConsole({
       displayedResult?.dvwa_security_level ||
       displayedResult?.security_level_applied ||
       selectedLevel;
-    const beforeExploited = displayedResult?.baseline_before
-      ? Boolean(displayedResult.baseline_before.exploited)
-      : true;
     const targetMeta = formatTargetMeta(selectedChallenge, challengeSource);
     const tierLabels = challengeSource?.tier_labels || null;
     const activeLevelLabel = tierLabels?.[selectedLevel] || activeLevelMeta.label;
@@ -1176,27 +1155,36 @@ export default function DefenderConsole({
             selectedChallenge?.vulnerability_type ||
             ''
           }
-          tiers={SECURITY_LEVELS.map((lvl) => ({
-            id: lvl.value,
-            label: tierLabels?.[lvl.value] || lvl.label,
-          }))}
+          tiers={
+            Array.isArray(challengeSource?.patch_workbench?.slots) &&
+            challengeSource.patch_workbench.slots.length > 0 &&
+            !activeSummary?.verified
+              ? SECURITY_LEVELS.filter((lvl) => lvl.value !== 'impossible').map((lvl) => ({
+                  id: lvl.value,
+                  label: tierLabels?.[lvl.value] || lvl.label,
+                }))
+              : SECURITY_LEVELS.map((lvl) => ({
+                  id: lvl.value,
+                  label: tierLabels?.[lvl.value] || lvl.label,
+                }))
+          }
           activeTier={selectedLevel}
           onTierChange={handleTierChange}
           showSidebarToggle={Boolean(activeCourseId)}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
-          hintsOpen={leftSubTab === 'quiz'}
-          hintsLabel="Patch Audit"
-          onToggleHints={() => setLeftSubTab((prev) => (prev === 'quiz' ? 'remediate' : 'quiz'))}
+          hintsOpen={leftSubTab === 'remediate'}
+          hintsLabel="Patch Workbench"
+          onToggleHints={() => setLeftSubTab('remediate')}
           mentorOpen={mentorOpen}
           onToggleMentor={() => setMentorOpen((prev) => !prev)}
           hintsSummary={{
-            title: `3-Gate Posture · ${activeLevelLabel}`,
-            badge: selectedPatchOption ? 'Quiz Ready' : 'Quiz Pending',
+            title: `Patch Workbench · ${activeLevelLabel}`,
+            badge: activeSummary?.verified ? 'Verified' : 'Ready',
             body:
               guidance[0] ||
-              '1. Locate sink line -> 2. Select secure fix in Patch Audit -> 3. Apply & Verify live replay.',
-            actionLabel: 'Open Patch Audit',
+              '1. Locate sink line -> 2. Select root-cause fix -> 3. Apply & Verify live replay.',
+            actionLabel: 'Open Patch Workbench',
           }}
           onBack={() =>
             navigate(activeCourseId ? coursePath(activeCourseId) : '/courses')
@@ -1297,25 +1285,6 @@ export default function DefenderConsole({
                     />
                   </div>
                 </div>
-
-                {/* Apply & Verify */}
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
-                  <ButtonToProgress
-                    type="button"
-                    variant="defender"
-                    loading={submitting}
-                    success={Boolean(
-                      displayedResult?.verified &&
-                        displayedResult?.security_level_applied === selectedLevel
-                    )}
-                    onClick={() => submitDefenseLevel(selectedLevel)}
-                    icon={ShieldCheck}
-                    idleLabel="Apply & Verify"
-                    loadingLabel="Verifying..."
-                    successLabel="Patch Verified"
-                    className="h-9 px-3 text-[13px]"
-                  />
-                </div>
               </div>
 
               {jumpContext && String(jumpContext.challengeId) === String(selectedChallenge.challenge_id) && (
@@ -1381,9 +1350,7 @@ export default function DefenderConsole({
                     setRightSubTab('source');
                     if (sourceTier !== 'low') setDiagnosedLine(null);
                     setSourceTier('low');
-                  } else if (stepId === 'quiz') {
-                    setLeftSubTab('quiz');
-                  } else if (stepId === 'verify') {
+                  } else if (stepId === 'quiz' || stepId === 'verify') {
                     setLeftSubTab('remediate');
                   } else if (stepId === 'transfer') {
                     setLeftSubTab('incidents');
@@ -1397,13 +1364,12 @@ export default function DefenderConsole({
                 }}
               />
 
-              {/* 4-Beat Progressive Sub-Tabs: Brief | Remediate | Patch Audit | Transfer */}
+              {/* 3-Beat Linear Sub-Tabs: Brief | Patch & Verify | Transfer */}
               <div className="px-3 sm:px-5 py-2 border-b border-[#111317]/15 bg-[#EAE4D7]/35 flex items-center shrink-0">
                 <TabPillGlide
                   items={[
                     { id: 'brief', label: 'Brief', icon: BookOpen },
-                    { id: 'remediate', label: 'Remediate', icon: SlidersHorizontal },
-                    { id: 'quiz', label: 'Patch Audit', icon: ShieldCheck },
+                    { id: 'remediate', label: 'Patch & Verify', icon: ShieldCheck },
                     {
                       id: 'incidents',
                       label: 'Transfer',
@@ -1416,7 +1382,7 @@ export default function DefenderConsole({
                             : undefined,
                     },
                   ]}
-                  activeId={leftSubTab}
+                  activeId={leftSubTab === 'quiz' ? 'remediate' : leftSubTab}
                   onChange={(tab) => {
                     setLeftSubTab(tab);
                     if (tab === 'incidents' && (activeSummary?.verified || displayedResult?.verified)) {
@@ -1446,373 +1412,39 @@ export default function DefenderConsole({
                   </div>
                 )}
 
-                {leftSubTab === 'remediate' && (
-                  <div className="flex flex-col gap-2.5">
-                    {/* Strict 3-Gate Remediation Checklist */}
-                    <div className="grid grid-cols-3 gap-1.5 text-xs font-mono">
-                      {[
-                        { label: '1. Locate Sink', done: Boolean(challengeSource?.sink_located || displayedResult?.sink_located) },
-                        { label: '2. Patch Audit', done: Boolean(displayedResult?.patch_correct) },
-                        { label: '3. Vector Replay', done: Boolean(displayedResult?.verified) },
-                      ].map((gate) => (
-                        <div
-                          key={gate.label}
-                          className={[
-                            'px-2 py-1.5 rounded border flex items-center justify-between gap-1',
-                            gate.done
-                              ? 'bg-[#047857]/10 border-[#047857]/35 text-[#047857]'
-                              : 'bg-[#EAE4D7]/55 border-[#111317]/15 text-[#4B5260]',
-                          ].join(' ')}
-                        >
-                          <span className="truncate font-semibold">{gate.label}</span>
-                          <CheckCircle className="w-3.5 h-3.5 shrink-0" weight={gate.done ? 'fill' : 'regular'} />
-                        </div>
-                      ))}
-                    </div>
-
-                    <form onSubmit={handleSubmitDefense} className="space-y-2.5">
-                      {submitError && (
-                        <AlertBanner
-                          variant={submitErrorVariant === 'warning' ? 'warning' : 'error'}
-                          message={submitError}
-                          onDismiss={() => {
-                            setSubmitError('');
-                            setSubmitErrorVariant('error');
-                          }}
-                        />
-                      )}
-
-                      <div className="p-3 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[15px] font-bold text-[#111317]">
-                            Selected Security Posture: {activeLevelLabel}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            {hasPatchQuiz && (
-                              <Badge variant={selectedPatchOption ? 'green' : 'amber'}>
-                                {selectedPatchOption ? 'Quiz Answered' : 'Quiz Pending'}
-                              </Badge>
-                            )}
-                            <Badge variant={activeLevelMeta.badge}>{activeLevelLabel}</Badge>
-                          </div>
-                        </div>
-                        <p className="text-[14px] text-[#1C1F26] leading-relaxed">
-                          {activeLevelMeta.description}
-                        </p>
-                        <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[#4B5260]">
-                          <span>
-                            Transition: <strong className="text-[#111317]">{currentAppliedLabel}</strong>{' '}
-                            &rarr; <strong className="text-[#1E40AF]">{activeLevelLabel}</strong>
-                          </span>
-                          {hasPatchQuiz && (
-                            <button
-                              type="button"
-                              onClick={() => setLeftSubTab('quiz')}
-                              className="font-sans text-[13px] font-semibold text-[#1E40AF] hover:underline"
-                            >
-                              {selectedPatchOption
-                                ? `Fix chosen: ${selectedPatchOption.label}`
-                                : 'Pick code fix in Patch Audit Quiz ->'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setLeftSubTab('quiz')}
-                        >
-                          <ShieldCheck className="w-4 h-4 text-[#1E40AF]" weight="regular" />
-                          <span>{hasPatchQuiz ? 'Patch Audit Quiz' : 'Guidance'}</span>
-                        </Button>
-
-                        <ButtonToProgress
-                          type="submit"
-                          variant="defender"
-                          loading={submitting}
-                          success={Boolean(
-                            displayedResult?.verified &&
-                              displayedResult?.security_level_applied === selectedLevel
-                          )}
-                          icon={ShieldCheck}
-                          idleLabel="Apply & Verify Replay"
-                          loadingLabel="Replaying Exploit..."
-                          successLabel="Patch Verified"
-                        />
-                      </div>
-                    </form>
-
-                    <PacketBeam
-                      active={submitting}
-                      accent="cobalt"
-                      fromLabel={`Replay (${activeLevelLabel})`}
-                      toLabel={formatLabRoute(selectedChallenge.dvwa_page_ref) || targetMeta.rangeBadge}
-                      statusText={
-                        submitting
-                          ? 'REPLAYING...'
-                          : displayedResult
-                            ? `HTTP ${displayedResult.dvwa_http_status ?? 200} · ${afterLevel.toUpperCase()}`
-                            : 'READY'
-                      }
-                    />
-
-                    {displayedResult ? (
-                      <div className="p-3 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2.5">
-                          <VerdictStamp
-                            status={displayedResult.verified ? 'patched' : 'blocked'}
-                            label={displayedResult.verified ? 'PATCH VERIFIED' : 'STILL VULNERABLE'}
-                            sublabel={`+${displayedResult.score_earned} PTS · ${afterLevel.toUpperCase()}`}
-                          />
-
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {displayedResult.patch_correct !== null &&
-                              displayedResult.patch_correct !== undefined && (
-                                <Badge variant={displayedResult.patch_correct ? 'green' : 'amber'}>
-                                  {displayedResult.patch_correct
-                                    ? 'Accurate Code Fix'
-                                    : 'Suboptimal Fix'}
-                                </Badge>
-                              )}
-                            {displayedResult.verified ? (
-                              <>
-                                <Button
-                                  type="button"
-                                  variant="defender"
-                                  size="sm"
-                                  onClick={handlePostSolveNext}
-                                >
-                                  <span>{postSolveCourseNext.label}</span>
-                                  <ArrowRight className="w-4 h-4" weight="bold" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  size="sm"
-                                  onClick={handleOpenPostSolveDebrief}
-                                >
-                                  <BookOpenText className="w-3.5 h-3.5" weight="bold" />
-                                  <span>Cross-Stack Fix &amp; AI Debrief</span>
-                                </Button>
-                              </>
-                            ) : (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => setLeftSubTab('quiz')}
-                              >
-                                <span>Audit Patch &amp; Retry</span>
-                                <ArrowRight className="w-4 h-4" weight="bold" />
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-
-                        {Array.isArray(displayedResult.replay_matrix) &&
-                          displayedResult.replay_matrix.length > 0 && (
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                              {displayedResult.replay_matrix.map((vec, idx) => (
-                                <div
-                                  key={`${vec.id || idx}-${vec.label || ''}`}
-                                  className={[
-                                    'px-2 py-1.5 rounded border text-xs font-mono flex items-center justify-between gap-1',
-                                    !vec.exploited
-                                      ? 'bg-[#047857]/12 border-[#047857]/35 text-[#047857]'
-                                      : 'bg-[#D92D20]/12 border-[#D92D20]/35 text-[#B42318]',
-                                  ].join(' ')}
-                                  title={vec.evidence || vec.label}
-                                >
-                                  <span className="truncate">{vec.label || vec.id}</span>
-                                  <span className="font-bold shrink-0">
-                                    {vec.id === 'legitimate_check'
-                                      ? (!vec.exploited ? 'OK' : 'FAIL')
-                                      : (!vec.exploited ? 'BLK' : 'BRCH')}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div className="cf-darkroom rounded-md bg-[#0E1014] border border-[#111317] p-2.5 space-y-1">
-                            <div className="flex items-center justify-between text-xs font-mono">
-                              <span className="text-[#ECEFF4] font-bold">BEFORE · {beforeTierLabel}</span>
-                              <span className={beforeExploited ? 'text-[#FCA5A5]' : 'text-[#A7F3D0]'}>
-                                {beforeExploited ? 'BREACHED' : 'NEUTRALIZED'}
-                              </span>
-                            </div>
-                            <pre className="font-mono text-xs text-[#D1D5DB] max-h-16 overflow-y-auto whitespace-pre-wrap break-words">
-                              {displayedResult.baseline_before?.evidence
-                                ? String(displayedResult.baseline_before.evidence)
-                                : `Baseline vector bypassed ${targetMeta.tierFilename('low')} handler.`}
-                            </pre>
-                          </div>
-
-                          <div className="cf-darkroom rounded-md bg-[#0E1014] border border-[#111317] p-2.5 space-y-1">
-                            <div className="flex items-center justify-between text-xs font-mono">
-                              <span className="text-[#ECEFF4] font-bold">AFTER · {afterTierLabel}</span>
-                              <span
-                                className={displayedResult.verified ? 'text-[#A7F3D0]' : 'text-[#FCA5A5]'}
-                              >
-                                {displayedResult.verified ? 'NEUTRALIZED' : 'VULNERABLE'}
-                              </span>
-                            </div>
-                            <pre className="font-mono text-xs text-[#ECEFF4] max-h-16 overflow-y-auto whitespace-pre-wrap break-words">
-                              {displayedResult.evidence
-                                ? String(displayedResult.evidence)
-                                : displayedResult.verified
-                                  ? `Exploit vector neutralized at '${afterTierLabel}'.`
-                                  : `Exploit vector still succeeds at '${afterTierLabel}'.`}
-                            </pre>
-                          </div>
-                        </div>
-
-                        {displayedResult.diagnostic && (
-                          <div className="p-2.5 rounded-md bg-[#FAF8F3] border border-[#111317]/15 text-xs space-y-1.5">
-                            <div className="font-bold text-[#111317]">
-                              Diagnostic · {displayedResult.diagnostic.headline}
-                            </div>
-                            <p className="text-[#1C1F26] leading-relaxed">
-                              {displayedResult.diagnostic.observation}
-                            </p>
-                            {displayedResult.diagnostic.next_question && (
-                              <p className="font-mono text-[#1E40AF]">
-                                Question: {displayedResult.diagnostic.next_question}
-                              </p>
-                            )}
-                            {!displayedResult.verified && (
-                              <button
-                                type="button"
-                                onClick={() => handleAskTutorWhyFailed(displayedResult.diagnostic)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#111317] hover:bg-[#1C1F26] text-xs font-semibold text-[#FAF8F3] transition-colors"
-                              >
-                                <BookOpen className="w-3.5 h-3.5" weight="bold" />
-                                <span>Ask AI Tutor why this failed</span>
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="p-3.5 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 space-y-1.5">
-                        <div className="text-[15px] font-bold text-[#111317]">
-                          Live Exploit Replay Ready
-                        </div>
-                        <p className="text-[14px] text-[#4B5260] leading-relaxed">
-                          Audit the vulnerable source lines on the right terminal, pick your target
-                          tier above, and click <strong>Apply &amp; Verify Replay</strong> to test
-                          the attack vector before and after hardening.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {leftSubTab === 'quiz' && (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-lg font-bold text-[#111317]">Patch Audit Quiz</h2>
-                        <p className="text-[14px] text-[#4B5260]">
-                          Identify the secure {targetMeta.languageLabel} remediation pattern for{' '}
-                          {selectedChallenge.title}.
-                        </p>
-                      </div>
-                      <Button
-                        variant="defender"
-                        size="sm"
-                        onClick={() => setLeftSubTab('remediate')}
-                      >
-                        <span>Back to Remediate</span>
-                      </Button>
-                    </div>
-
-                    {displayedResult?.patch_feedback && (
-                      <AlertBanner
-                        variant={displayedResult.patch_correct ? 'success' : 'warning'}
-                        title={
-                          displayedResult.patch_correct
-                            ? 'Accurate Remediation Choice'
-                            : 'Review Remediation Pattern'
-                        }
-                        message={displayedResult.patch_feedback}
-                      />
-                    )}
-
-                    {hasPatchQuiz ? (
-                      <div className="space-y-3">
-                        {patchQuiz.prompt && (
-                          <p className="text-[15px] font-medium text-[#111317] leading-relaxed">
-                            {patchQuiz.prompt}
-                          </p>
-                        )}
-                        <div
-                          role="radiogroup"
-                          aria-label="Select secure code fix"
-                          className="space-y-2.5"
-                        >
-                          {patchOptions.map((opt) => {
-                            const isSelected = selectedPatchOptionId === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                role="radio"
-                                aria-checked={isSelected}
-                                onClick={() => setSelectedPatchOptionId(opt.id)}
-                                className={[
-                                  'w-full text-left p-3.5 rounded-lg border transition-colors',
-                                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]',
-                                  isSelected
-                                    ? 'bg-[#1E40AF]/10 border-[#1E40AF] ring-1 ring-inset ring-[#1E40AF]/35'
-                                    : 'bg-[#FAF8F3] border-[#111317]/20 hover:bg-[#EAE4D7]/50',
-                                ].join(' ')}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[14px] font-bold text-[#111317]">
-                                      {opt.label}
-                                    </span>
-                                    {displayedResult && isSelected && displayedResult.patch_is_copilot_trap && (
-                                      <Badge variant="amber">AI-Copilot Trap</Badge>
-                                    )}
-                                  </div>
-                                  <span
-                                    className={[
-                                      'w-4 h-4 rounded-full border shrink-0',
-                                      isSelected
-                                        ? 'border-[#1E40AF] bg-[#1E40AF]'
-                                        : 'border-[#111317]/35 bg-transparent',
-                                    ].join(' ')}
-                                  />
-                                </div>
-                                {opt.code_snippet && (
-                                  <pre className="cf-darkroom mt-2 p-2.5 rounded bg-[#0E1014] border border-[#111317] font-mono text-[13px] text-[#ECEFF4] whitespace-pre-wrap break-all">
-                                    {opt.code_snippet}
-                                  </pre>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="p-4 rounded-lg bg-[#EAE4D7]/55 border border-[#111317]/15 space-y-2">
-                        <div className="text-[15px] font-bold text-[#111317]">
-                          OWASP Remediation Playbook
-                        </div>
-                        <ul className="space-y-1.5 text-[14px] text-[#1C1F26] leading-relaxed list-disc pl-5">
-                          {guidance.map((tip) => (
-                            <li key={tip}>{tip}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
+                {(leftSubTab === 'remediate' || leftSubTab === 'quiz') && (
+                  <DefenderPatchWorkbench
+                    selectedChallenge={selectedChallenge}
+                    challengeSource={challengeSource}
+                    targetMeta={targetMeta}
+                    guidance={guidance}
+                    selectedLevel={selectedLevel}
+                    activeLevelLabel={activeLevelLabel}
+                    activeLevelMeta={activeLevelMeta}
+                    currentAppliedLabel={currentAppliedLabel}
+                    beforeTierLabel={beforeTierLabel}
+                    afterTierLabel={afterTierLabel}
+                    selectedPatchOptionId={selectedPatchOptionId}
+                    onSelectPatchOption={setSelectedPatchOptionId}
+                    selectedSlots={selectedSlots}
+                    submittedSlotsKey={submittedSlotsKey}
+                    onSelectSlot={(slotId, choiceId) =>
+                      setSelectedSlots((prev) => ({ ...prev, [slotId]: choiceId }))
+                    }
+                    submitting={submitting}
+                    submitError={submitError}
+                    submitErrorVariant={submitErrorVariant}
+                    onDismissError={() => {
+                      setSubmitError('');
+                      setSubmitErrorVariant('error');
+                    }}
+                    displayedResult={displayedResult}
+                    onSubmit={() => submitDefenseLevel(selectedLevel)}
+                    onPostSolveNext={handlePostSolveNext}
+                    postSolveNextLabel={postSolveCourseNext.label}
+                    onOpenDebrief={handleOpenPostSolveDebrief}
+                    onAskTutorWhyFailed={handleAskTutorWhyFailed}
+                  />
                 )}
 
                 {leftSubTab === 'incidents' && (
@@ -1960,151 +1592,6 @@ export default function DefenderConsole({
             />
           </div>
         )}
-
-        {/* All Labs Catalog Drawer */}
-        <SlideOverInspector
-          open={catalogOpen}
-          onClose={() => setCatalogOpen(false)}
-          title="All Defensive Labs"
-          subtitle={`${stats.verified} of ${stats.assigned} verified · ${stats.totalScore} XP`}
-          badge={<Badge variant="cobalt">{filteredChallenges.length} shown</Badge>}
-          footer={
-            <div className="flex items-center justify-between w-full gap-2">
-              {hasActiveTargetFilters ? (
-                <Button variant="ghost" size="sm" onClick={resetTargetFilters}>
-                  Reset Filters
-                </Button>
-              ) : (
-                <span className="text-xs text-[#4B5260] font-mono">
-                  {categories.length} classes
-                </span>
-              )}
-              <Button variant="secondary" size="sm" onClick={() => setCatalogOpen(false)}>
-                Close
-              </Button>
-            </div>
-          }
-        >
-          <div className="space-y-4">
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
-                <Select
-                  aria-label="Filter by category"
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                >
-                  <option value="all">All Categories</option>
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  aria-label="Filter by security level"
-                  value={levelFilter}
-                  onChange={(e) => setLevelFilter(e.target.value)}
-                >
-                  <option value="all">All Applied Tiers</option>
-                  <option value="none">Not Applied</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="impossible">Impossible</option>
-                </Select>
-              </div>
-
-              <div
-                role="group"
-                aria-label="Filter by verification status"
-                className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
-              >
-                {HARDENING_STATUS_FILTERS.map((opt) => {
-                  const active = statusFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setStatusFilter(opt.id)}
-                      className={[
-                        'flex-1 px-2.5 py-1 rounded text-xs font-semibold transition-colors',
-                        active
-                          ? 'bg-[#1E40AF] text-[#FAF8F3]'
-                          : 'text-[#4B5260] hover:text-[#111317]',
-                      ].join(' ')}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {filteredChallenges.length === 0 ? (
-              <div className="p-6 rounded-lg bg-[#EAE4D7]/50 border border-[#111317]/15 text-center space-y-2">
-                <p className="text-[14px] text-[#4B5260]">
-                  No assigned targets match your current filters.
-                </p>
-                {hasActiveTargetFilters && (
-                  <Button variant="secondary" size="sm" onClick={resetTargetFilters}>
-                    Clear Filters
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="divide-y divide-[#111317]/12 rounded-lg border border-[#111317]/15 bg-[#FAF8F3]">
-                {filteredChallenges.map((ch) => {
-                  const summary = defenseSummaryByChallenge.get(ch.challenge_id);
-                  const currentLevel = summary?.latest?.security_level_applied || null;
-                  const isSelected = selectedChallengeId === ch.challenge_id;
-                  return (
-                    <button
-                      key={ch.challenge_id}
-                      type="button"
-                      onClick={() => {
-                        selectChallenge(ch);
-                        setCatalogOpen(false);
-                      }}
-                      className={[
-                        'w-full text-left px-3.5 py-3 flex items-start justify-between gap-3 transition-colors',
-                        isSelected ? 'bg-[#1E40AF]/10' : 'hover:bg-[#EAE4D7]/50',
-                      ].join(' ')}
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[14px] font-bold text-[#111317]">
-                            {ch.title}
-                          </span>
-                          <Badge variant={getDifficultyVariant(ch.difficulty)}>
-                            {ch.difficulty}
-                          </Badge>
-                        </div>
-                        <div className="text-xs text-[#4B5260] truncate">
-                          {ch.vulnerability_type} ·{' '}
-                          <span className="font-mono text-[#111317]">
-                            {formatLabRoute(ch.dvwa_page_ref)}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <Badge variant={currentLevel ? getLevelBadgeVariant(currentLevel) : 'neutral'}>
-                          {currentLevel || 'none'}
-                        </Badge>
-                        {summary?.verified ? (
-                          <Badge variant="green">Verified</Badge>
-                        ) : currentLevel ? (
-                          <Badge variant="amber">Unverified</Badge>
-                        ) : (
-                          <Badge variant="neutral">Pending</Badge>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </SlideOverInspector>
       </div>
     );
   }
@@ -2130,9 +1617,9 @@ export default function DefenderConsole({
             <div className="w-52">
               <Input
                 type="text"
-                value={searchQuery}
+                value={defensesSearchQuery}
                 onChange={(e) => {
-                  setSearchQuery(e.target.value);
+                  setDefensesSearchQuery(e.target.value);
                   setDefensesPage(1);
                 }}
                 placeholder="Filter challenge or tier..."
@@ -2451,9 +1938,9 @@ export default function DefenderConsole({
             <div className="w-52">
               <Input
                 type="text"
-                value={searchQuery}
+                value={alertsSearchQuery}
                 onChange={(e) => {
-                  setSearchQuery(e.target.value);
+                  setAlertsSearchQuery(e.target.value);
                   setAlertsPage(1);
                 }}
                 placeholder="Filter alert message or type..."

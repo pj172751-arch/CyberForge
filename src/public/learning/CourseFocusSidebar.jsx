@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { BookOpen, CheckCircle, Code, Cube, SealCheck } from '@phosphor-icons/react';
+import { BookOpen, CheckCircle, Code, Cube, Flask, SealCheck } from '@phosphor-icons/react';
 import { readCourseUnitProgress } from '../../shared/api/sessionSync';
 import { getCourseCode, getCourseLabs, getRolePalette, isCourseExamPassed } from './learningUtils';
 
@@ -72,6 +72,7 @@ export default function CourseFocusSidebar({
   const sections = Array.isArray(courseDetail?.lesson_sections) ? courseDetail.lesson_sections : [];
   const concepts = sections.filter((s) => s?.kind === 'concept');
   const walkthroughs = sections.filter((s) => s?.kind === 'code_walkthrough');
+  const sandboxes = Array.isArray(courseDetail?.foundation_labs) ? courseDetail.foundation_labs : [];
   const labs = getCourseLabs(courseDetail);
   const hasExam = Boolean(courseDetail?.mini_exam && Array.isArray(courseDetail.mini_exam.questions));
 
@@ -108,6 +109,20 @@ export default function CourseFocusSidebar({
                     done={completedUnits.has(sec.id)}
                     palette={palette}
                     onClick={() => onOpenUnit?.(sec.id)}
+                  />
+                ))}
+              </SidebarGroup>
+            )}
+            {sandboxes.length > 0 && (
+              <SidebarGroup icon={Flask} label="Sandboxes" count={sandboxes.length} accentText={palette.accentText}>
+                {sandboxes.map((flab) => (
+                  <SidebarRow
+                    key={flab.id}
+                    title={flab.title || flab.id}
+                    meta={flab.id || flab.badge || 'Drill'}
+                    done={completedUnits.has(`sandbox:${flab.id}`)}
+                    palette={palette}
+                    onClick={() => onOpenUnit?.(`sandbox:${flab.id}`)}
                   />
                 ))}
               </SidebarGroup>

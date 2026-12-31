@@ -5,6 +5,7 @@ import sys
 import uuid
 from urllib.parse import urlparse
 
+import anyio
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -123,20 +124,24 @@ def register_security_middleware_and_handlers(app: FastAPI, logger: logging.Logg
         )
         if is_canary:
             record_security_strike(ip, weight=4, reason=f"canary:{raw_path}")
-            try:
-                session_factory = _get_session_factory()
-                with session_factory() as db:
-                    db.add(
-                        Alert(
-                            challenge_id=None,
-                            alert_type="RECON_BLOCKED",
-                            message=f"Blocked recon probe {raw_path} from {ip}",
-                            timestamp=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+
+            def _log_canary_alert() -> None:
+                try:
+                    session_factory = _get_session_factory()
+                    with session_factory() as db:
+                        db.add(
+                            Alert(
+                                challenge_id=None,
+                                alert_type="RECON_BLOCKED",
+                                message=f"Blocked recon probe {raw_path} from {ip}",
+                                timestamp=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+                            )
                         )
-                    )
-                    db.commit()
-            except Exception:
-                pass
+                        db.commit()
+                except Exception:
+                    pass
+
+            await anyio.to_thread.run_sync(_log_canary_alert)
             return finalize_response(
                 JSONResponse({"detail": "Not found"}, status_code=status.HTTP_404_NOT_FOUND),
                 request,

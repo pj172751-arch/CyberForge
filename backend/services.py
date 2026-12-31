@@ -146,8 +146,9 @@ def ensure_unique_credentials(
     exclude_model: Optional[Type] = None,
     exclude_pk_attr: Optional[str] = None,
     exclude_id: Optional[int] = None,
+    models: Optional[tuple] = None,
 ) -> None:
-    """Reject duplicate username or email across all 4 account tables with HTTP 409."""
+    """Reject duplicate username or email across scoped account tables with uniform HTTP 409."""
     clean_username = username.strip() if username is not None else None
     clean_email = email.strip().lower() if email is not None else None
 
@@ -157,7 +158,8 @@ def ensure_unique_credentials(
             detail="Username must be at least 2 characters",
         )
 
-    for model in (Admin, Moderator, Attacker, Defender):
+    target_models = models if models is not None else (Admin, Moderator, Attacker, Defender)
+    for model in target_models:
         query = db.query(model)
         if exclude_model is model and exclude_pk_attr and exclude_id is not None:
             query = query.filter(getattr(model, exclude_pk_attr) != exclude_id)
@@ -176,7 +178,7 @@ def ensure_unique_credentials(
         if conflict:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="An account with this email or username already exists",
+                detail="An account with those credentials already exists.",
             )
 
 
@@ -192,6 +194,7 @@ def apply_account_updates(
     new_username = payload.username.strip() if payload.username is not None else None
     new_email = payload.email.strip().lower() if payload.email is not None else None
 
+    scoped_models = (Attacker, Defender) if model in (Attacker, Defender) else (Admin, Moderator)
     ensure_unique_credentials(
         db,
         username=new_username,
@@ -199,6 +202,7 @@ def apply_account_updates(
         exclude_model=model,
         exclude_pk_attr=pk_attr,
         exclude_id=record_id,
+        models=scoped_models,
     )
 
     if new_username is not None:

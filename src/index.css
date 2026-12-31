@@ -35,27 +35,27 @@ code, pre, kbd, .font-mono {
 }
 
 .font-display {
-  font-family: 'Big Shoulders Display', 'Bricolage Grotesque', sans-serif;
-  letter-spacing: -0.01em;
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  letter-spacing: -0.02em;
 }
 
 .font-editorial {
-  font-family: 'Newsreader', Georgia, serif;
+  font-family: 'Instrument Serif', Georgia, serif;
   font-optical-sizing: auto;
   letter-spacing: -0.015em;
 }
 
-/* Scoped Ops Governance Plane Typography (:8443 only — :8080 stays untouched) */
+/* Scoped Ops Governance Plane Typography (:8443 only — self-hosted latin subsets) */
 .ops-plane,
 .ops-plane .font-sans {
-  font-family: 'Geist', system-ui, -apple-system, sans-serif;
+  font-family: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
 }
 
 .ops-plane code,
 .ops-plane pre,
 .ops-plane kbd,
 .ops-plane .font-mono {
-  font-family: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
 }
 

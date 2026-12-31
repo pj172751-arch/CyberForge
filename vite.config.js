@@ -20,6 +20,150 @@ function normalizeSiteOrigin(raw) {
   }
 }
 
+function escapeHtmlAttr(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function safeJsonLd(obj) {
+  return JSON.stringify(obj)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function buildPublicPrerenderRoutes(origin) {
+  const imageUrl = `${origin}/assets/art/hero-1-desktop.jpg`;
+  return [
+    {
+      path: '/',
+      file: 'index.html',
+      title: 'CyberForge — Interactive Red & Blue Team Cybersecurity Labs',
+      description:
+        'Hands-on cybersecurity labs across live web, REST/GraphQL API, and AI apps. Break from the source, inspect real code, and verify root-cause fixes in isolated sandboxes.',
+      noscriptHeading: 'CyberForge — White-Box Cybersecurity Training Platform',
+      noscriptBody:
+        '28 role-native courses and 24 isolated live labs covering Classic Web, Modern REST/GraphQL APIs, and AI/Agentic security.',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebApplication',
+        name: 'CyberForge',
+        url: `${origin}/`,
+        applicationCategory: 'EducationalApplication',
+        operatingSystem: 'Web',
+        description:
+          'Interactive white-box cybersecurity training platform with 28 role-native courses and 24 isolated labs across web, REST/GraphQL API, and AI security.',
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      },
+      imageUrl,
+    },
+    {
+      path: '/curriculum',
+      file: 'curriculum.html',
+      title: 'Curriculum (28 Courses) | CyberForge',
+      description:
+        'Explore 28 role-native Red and Blue Team courses including the 4-course Beginner Defense Academy, Classic Web, Modern API, and AI/Agentic security.',
+      noscriptHeading: 'CyberForge Curriculum — 28 Courses Across 4 Tracks',
+      noscriptBody:
+        'Structured Beginner Defense Academy (D00-D00D), Foundations, Classic Web, Modern REST/GraphQL API, and AI/Agentic tracks.',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+              { '@type': 'ListItem', position: 2, name: 'Curriculum', item: `${origin}/curriculum` },
+            ],
+          },
+          {
+            '@type': 'Course',
+            name: 'CyberForge Beginner Defense Academy',
+            description:
+              'Four hands-on beginner courses covering trust boundaries, SOC alert triage, allowlist engineering, and secure code patching.',
+            provider: { '@type': 'Organization', name: 'CyberForge', url: `${origin}/` },
+          },
+        ],
+      },
+      imageUrl,
+    },
+    {
+      path: '/ranges',
+      file: 'ranges.html',
+      title: 'Live Target Ranges | CyberForge',
+      description:
+        'Three isolated offline target engines covering Classic Web PHP, Modern REST/GraphQL APIs, and AI/Agentic/MCP security.',
+      noscriptHeading: 'CyberForge Live Practice Ranges',
+      noscriptBody:
+        'Zero-egress isolated sandboxes with real source inspection, benign-traffic regression checks, and grounded Socratic guidance.',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Live Ranges', item: `${origin}/ranges` },
+        ],
+      },
+      imageUrl,
+    },
+    {
+      path: '/terms',
+      file: 'terms.html',
+      title: 'Terms of Service | CyberForge',
+      description: 'Demo terms of service for CyberForge learner accounts and authorized practice sandboxes.',
+      noscriptHeading: 'CyberForge Terms of Service',
+      noscriptBody: 'Review account terms and authorized sandbox usage policies.',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Terms', item: `${origin}/terms` },
+        ],
+      },
+      imageUrl,
+    },
+    {
+      path: '/privacy',
+      file: 'privacy.html',
+      title: 'Privacy Policy | CyberForge',
+      description: 'Demo privacy policy covering CyberForge learner accounts, age brackets, and telemetry practices.',
+      noscriptHeading: 'CyberForge Privacy Policy',
+      noscriptBody: 'Learn how CyberForge handles learner account information and cohort aggregation.',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Privacy', item: `${origin}/privacy` },
+        ],
+      },
+      imageUrl,
+    },
+    {
+      path: '/acceptable-use',
+      file: 'acceptable-use.html',
+      title: 'Acceptable Use Policy | CyberForge',
+      description: 'Rules restricting security testing strictly to authorized CyberForge practice environments.',
+      noscriptHeading: 'CyberForge Acceptable Use Policy',
+      noscriptBody: 'Security exercises are restricted strictly to authorized isolated lab targets.',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Acceptable Use', item: `${origin}/acceptable-use` },
+        ],
+      },
+      imageUrl,
+    },
+  ];
+}
+
 function publicSeoAndAssetHygienePlugin(siteOrigin) {
   const origin = normalizeSiteOrigin(siteOrigin);
 
@@ -64,14 +208,65 @@ function publicSeoAndAssetHygienePlugin(siteOrigin) {
         fs.writeFileSync(llmsPath, llms, 'utf8');
       }
 
+      // Emit flat prerendered HTML files (zero 301 trailing-slash loops, zero React 19 hydration mismatches)
       const indexPath = resolve(outDir, 'index.html');
       if (fs.existsSync(indexPath)) {
-        const html = fs
+        const baseHtml = fs
           .readFileSync(indexPath, 'utf8')
           .replace(/(property="og:image"\s+content=")\//g, `$1${origin}/`)
           .replace(/(name="twitter:image"\s+content=")\//g, `$1${origin}/`)
           .replace(/(href=")\/llms\.txt(")/g, `$1${origin}/llms.txt$2`);
-        fs.writeFileSync(indexPath, html, 'utf8');
+
+        for (const route of buildPublicPrerenderRoutes(origin)) {
+          const canonical = `${origin}${route.path}`;
+          const safeTitle = escapeHtmlAttr(route.title);
+          const safeDesc = escapeHtmlAttr(route.description);
+          const ldTag = `<script type="application/ld+json">${safeJsonLd(route.jsonLd)}</script>`;
+          const canonicalTag = `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`;
+          const ogUrlTag = `<meta property="og:url" content="${escapeHtmlAttr(canonical)}" />`;
+          const noscriptBlock = `<noscript><main><h1>${escapeHtmlAttr(route.noscriptHeading)}</h1><p>${escapeHtmlAttr(route.noscriptBody)}</p></main></noscript>`;
+
+          let routeHtml = baseHtml
+            .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${safeTitle}</title>`)
+            .replace(
+              /(<meta name="description" content=")[^"]*(")/,
+              (_, a, b) => `${a}${safeDesc}${b}`
+            )
+            .replace(
+              /(<meta property="og:title" content=")[^"]*(")/,
+              (_, a, b) => `${a}${safeTitle}${b}`
+            )
+            .replace(
+              /(<meta property="og:description" content=")[^"]*(")/,
+              (_, a, b) => `${a}${safeDesc}${b}`
+            )
+            .replace(
+              /(<meta name="twitter:title" content=")[^"]*(")/,
+              (_, a, b) => `${a}${safeTitle}${b}`
+            )
+            .replace(
+              /(<meta name="twitter:description" content=")[^"]*(")/,
+              (_, a, b) => `${a}${safeDesc}${b}`
+            )
+            .replace(
+              /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+              () => `${canonicalTag}\n    ${ogUrlTag}\n    ${ldTag}`
+            )
+            .replace(
+              '<div id="root"></div>',
+              () => `<div id="root"></div>\n    ${noscriptBlock}`
+            );
+
+          if (route.path !== '/') {
+            // Only preload hero-1 image on the homepage route
+            routeHtml = routeHtml.replace(
+              /\s*<link\s+rel="preload"\s+as="image"[\s\S]*?\/>/,
+              ''
+            );
+          }
+
+          fs.writeFileSync(resolve(outDir, route.file), routeHtml, 'utf8');
+        }
       }
     },
   };
@@ -188,6 +383,7 @@ export default defineConfig(({ mode }) => {
               !dep.includes('three-webgl') &&
               !dep.includes('physics-vendor') &&
               !dep.includes('motion-vendor') &&
+              !dep.includes('icons-vendor') &&
               !dep.includes('shared-console') &&
               !dep.includes('public-site')
           );

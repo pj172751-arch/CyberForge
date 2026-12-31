@@ -3,7 +3,6 @@ import { Link, useLocation } from 'react-router';
 import { ArrowRight, List, X } from '@phosphor-icons/react';
 import CyberForgeWordmark from './CyberForgeWordmark';
 import { ShieldWardSprite } from './CyberSprites';
-import { ensurePublicSiteFonts } from './fontLoader';
 import './site.css';
 
 const HEADER_LINKS = [
@@ -24,14 +23,11 @@ export default function PublicSiteLayout({
   const mobileToggleRef = useRef(null);
   const firstMobileLinkRef = useRef(null);
   const wasMobileOpenRef = useRef(false);
+  const suppressToggleRefocusRef = useRef(false);
 
   const closeMobileDrawer = () => {
     setMobileOpen(false);
   };
-
-  useEffect(() => {
-    ensurePublicSiteFonts();
-  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
@@ -54,7 +50,11 @@ export default function PublicSiteLayout({
     if (!mobileOpen) {
       if (wasMobileOpenRef.current) {
         wasMobileOpenRef.current = false;
-        mobileToggleRef.current?.focus();
+        if (suppressToggleRefocusRef.current) {
+          suppressToggleRefocusRef.current = false;
+        } else {
+          mobileToggleRef.current?.focus();
+        }
       }
       return undefined;
     }
@@ -87,6 +87,22 @@ export default function PublicSiteLayout({
 
   return (
     <div className="cf-site-surface min-h-[100dvh] flex flex-col">
+      <a
+        href="#main-content"
+        onClick={(event) => {
+          if (mobileOpen) {
+            event.preventDefault();
+            suppressToggleRefocusRef.current = true;
+            setMobileOpen(false);
+            window.requestAnimationFrame(() => {
+              document.getElementById('main-content')?.focus({ preventScroll: false });
+            });
+          }
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded focus:bg-[#0E1726] focus:text-[#FFF8EE] focus:text-xs focus:font-mono focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Elevated header: fully transparent over the hero at scrollY=0, opaque frosted sunlit-vellum on scroll */}
       <header
         className={[
@@ -243,7 +259,7 @@ export default function PublicSiteLayout({
         </div>
       </header>
 
-      <main inert={mobileOpen} className="flex-1 w-full">{children}</main>
+      <main id="main-content" tabIndex={-1} inert={mobileOpen} className="flex-1 w-full focus:outline-none">{children}</main>
 
       {/* Monumental footer.design-inspired footer (Heron AI Swiss grid + Baseten telemetry bar + Atmos scale contrast) */}
       <footer inert={mobileOpen} className="cf-pine-surface relative overflow-x-clip border-t-2 border-[#381932]">

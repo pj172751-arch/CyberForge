@@ -7,7 +7,6 @@ import {
 } from '@phosphor-icons/react';
 import BrandMark from './components/ui/BrandMark';
 import { Button } from './components/ui/primitives';
-import { ensurePublicSiteFonts } from './public/site/fontLoader';
 import { getCsrfToken, setUnauthorizedHandler, tryRefreshSession } from './shared/api/client';
 import {
   applyCalmMotionPreference,
@@ -158,16 +157,6 @@ export default function App() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [authError, setAuthError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (
-      location.pathname === '/login' ||
-      location.pathname === '/signup' ||
-      isPublicMarketingPath(location.pathname)
-    ) {
-      ensurePublicSiteFonts();
-    }
-  }, [location.pathname]);
 
   const hydrateSession = useCallback(
     async (opts) => {

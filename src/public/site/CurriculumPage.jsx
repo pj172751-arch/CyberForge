@@ -8,9 +8,9 @@ import { usePageSeo } from './usePageSeo';
 
 const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced', 'Specialist'];
 const ROLES = [
-  { id: 'all', label: 'All (25)' },
+  { id: 'all', label: 'All (28)' },
   { id: 'attacker', label: 'Attacker (13)' },
-  { id: 'defender', label: 'Defender (12)' },
+  { id: 'defender', label: 'Defender (15)' },
 ];
 
 export default function CurriculumPage({
@@ -23,9 +23,9 @@ export default function CurriculumPage({
   const [levelFilter, setLevelFilter] = useState('All');
 
   usePageSeo({
-    title: 'Curriculum — 25 Red & Blue Team Courses | CyberForge',
+    title: 'Curriculum — 28 Red & Blue Team Courses | CyberForge',
     description:
-      'Explore all 25 role-native cybersecurity courses across Beginner, Intermediate, Advanced, and Specialist tracks covering web, API, and AI security.',
+      'Explore all 28 role-native cybersecurity courses across Beginner, Intermediate, Advanced, and Specialist tracks covering web, API, AI security, and the 4-course Beginner Defense Academy.',
     path: '/curriculum',
   });
 
@@ -58,10 +58,10 @@ export default function CurriculumPage({
         <section className="border-b-2 border-[#004437] mx-auto max-w-[1360px] px-5 sm:px-8 pt-14 pb-12 sm:pt-20 sm:pb-14">
           <div className="max-w-[68ch] space-y-4">
             <p className="cf-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#381932]">
-              Full Syllabus · 13 Red + 12 Blue Courses
+              Full Syllabus · 13 Red + 15 Blue Courses
             </p>
             <h1 className="cf-display text-[42px] sm:text-[54px] leading-[1.03] text-[#004437] text-balance">
-              25 courses from HTTP basics to AI agents.
+              28 courses from HTTP basics to AI agents.
             </h1>
             <p className="text-[17px] leading-relaxed text-[#2D5148]">
               Pick a starting lens below or filter by role and level. Every course pairs source walkthroughs, live labs, and a short exam.

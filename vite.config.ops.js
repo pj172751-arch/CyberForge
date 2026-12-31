@@ -67,7 +67,14 @@ function opsSpaPlugin() {
       const artDir = resolve(outDir, 'assets', 'art');
       if (fs.existsSync(artDir)) {
         for (const f of fs.readdirSync(artDir)) {
-          if (f.startsWith('hero-') || f.startsWith('retro-') || f.startsWith('ai-')) {
+          if (
+            f.startsWith('hero-') ||
+            f.startsWith('retro-') ||
+            f.startsWith('ai-') ||
+            f.startsWith('bg-') ||
+            f.startsWith('archival-') ||
+            f.startsWith('darkroom-')
+          ) {
             fs.unlinkSync(resolve(artDir, f));
           }
         }

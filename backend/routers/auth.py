@@ -126,7 +126,18 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
     check_rate_limit("login_ip", f"{plane}:{ip}", limit=10, window_seconds=300)
     check_rate_limit("login_cred", f"{plane}:{cred_lower or 'empty'}", limit=6, window_seconds=300)
 
-    roles_to_check = [req.account_type] if req.account_type in ROLE_MODELS else ["attacker", "defender", "moderator", "admin"]
+    plane_roles = ("moderator", "admin") if plane == "ops" else ("attacker", "defender")
+    if req.account_type in ROLE_MODELS:
+        if req.account_type not in plane_roles:
+            dummy_verify_password(req.password)
+            record_security_strike(ip, weight=1, reason=f"plane_login_mismatch:{plane}:{req.account_type}")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid username/email or password",
+            )
+        roles_to_check = [req.account_type]
+    else:
+        roles_to_check = list(plane_roles)
 
     matched_user = None
     matched_role = None
@@ -222,7 +233,9 @@ def register(req: RegisterRequest, request: Request, response: Response, db: Ses
 
     username = req.username.strip()
     email = req.email.lower()
-    ensure_unique_credentials(db, username=username, email=email)
+    # Scope public signup uniqueness to learner tables so Ops emails/usernames cannot be enumerated
+    # (login() is strictly plane-scoped, so learner usernames cannot shadow Ops accounts).
+    ensure_unique_credentials(db, username=username, email=email, models=(Attacker, Defender))
 
     model, id_attr = ROLE_MODELS[req.role]
     now = utc_now_naive()

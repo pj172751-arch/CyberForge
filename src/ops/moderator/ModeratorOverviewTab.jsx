@@ -361,7 +361,7 @@ export default function ModeratorOverviewTab({
                       </div>
                       <div className="flex items-center gap-1.5 text-xs font-mono text-[#4B5260] tabular-nums">
                         <span>{formatUtcTimestamp(item.timestamp)}</span>
-                        <ArrowRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                        <ArrowRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-[transform,opacity]" />
                       </div>
                     </div>
                     <div className="text-[13px] font-medium text-[#111317] truncate">

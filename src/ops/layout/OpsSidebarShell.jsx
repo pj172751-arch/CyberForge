@@ -15,6 +15,7 @@ import { getInitials } from '../../shared/utils/formatters';
 import BrandMark from '../../components/ui/BrandMark';
 import { CommandPaletteModal } from '../../components/ui/spells';
 import { OriginAwareMenu } from '../../components/ui/microSpells';
+import { useFocusTrap } from '../../shared/hooks/useFocusTrap';
 import { deriveRangeStatus } from '../opsUtils';
 
 const ROLE_SIGNATURES = {
@@ -181,6 +182,7 @@ export default function OpsSidebarShell({
   const accountTriggerRef = useRef(null);
   const mobileAccountTriggerRef = useRef(null);
   const mainRef = useRef(null);
+  const mobileDrawerRef = useRef(null);
 
   const openMobileDrawer = useCallback(() => {
     setAccountMenuOpen(false);
@@ -543,8 +545,20 @@ export default function OpsSidebarShell({
     );
   };
 
+  useFocusTrap({
+    open: mobileMenuOpen && !paletteOpen,
+    containerRef: mobileDrawerRef,
+    onClose: closeMobileDrawer,
+  });
+
   return (
     <div className="min-h-[100dvh] lg:h-[100dvh] w-full bg-[#F3EFE6] text-[#111317] flex flex-col lg:flex-row font-sans lg:overflow-hidden">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded focus:bg-[#111317] focus:text-[#FAF8F3] focus:text-xs focus:font-mono focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Collapsible Left Rail (uses transform/opacity without squishing text) */}
       <aside
         className={[
@@ -584,6 +598,7 @@ export default function OpsSidebarShell({
 
       {mobileMenuOpen && (
         <div
+          ref={mobileDrawerRef}
           className="lg:hidden fixed inset-0 z-50 flex bg-[#111317]/50"
           role="dialog"
           aria-modal="true"
@@ -600,8 +615,10 @@ export default function OpsSidebarShell({
 
       {/* Main Content Stage */}
       <main
+        id="main-content"
+        tabIndex={-1}
         ref={mainRef}
-        className="flex-1 min-w-0 lg:overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-6"
+        className="flex-1 min-w-0 lg:overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-6 focus:outline-none"
       >
         <div className="max-w-[1360px] mx-auto">{children}</div>
       </main>

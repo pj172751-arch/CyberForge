@@ -1,10 +1,25 @@
 {
   "cwe_options": [
-    {"id": "CWE-639", "label": "CWE-639 · Authorization Bypass Through User-Controlled Key (BOLA/IDOR)"},
-    {"id": "CWE-347", "label": "CWE-347 · Improper Verification of Cryptographic Signature (JWT)"},
-    {"id": "CWE-915", "label": "CWE-915 · Improperly Controlled Modification of Object Attributes (Mass Assignment)"},
-    {"id": "CWE-200", "label": "CWE-200 · Exposure of Sensitive Information / Schema Introspection"},
-    {"id": "CWE-770", "label": "CWE-770 · Allocation of Resources Without Limits (Batch / Depth Abuse)"}
+    {
+      "id": "CWE-639",
+      "label": "CWE-639 · Authorization Bypass Through User-Controlled Key (BOLA/IDOR)"
+    },
+    {
+      "id": "CWE-347",
+      "label": "CWE-347 · Improper Verification of Cryptographic Signature (JWT)"
+    },
+    {
+      "id": "CWE-915",
+      "label": "CWE-915 · Improperly Controlled Modification of Object Attributes (Mass Assignment)"
+    },
+    {
+      "id": "CWE-200",
+      "label": "CWE-200 · Exposure of Sensitive Information / Schema Introspection"
+    },
+    {
+      "id": "CWE-770",
+      "label": "CWE-770 · Allocation of Resources Without Limits (Batch / Depth Abuse)"
+    }
   ],
   "modules": {
     "idor_bola": {
@@ -20,7 +35,9 @@
         "method": "GET",
         "path": "/modern/idor_bola/{tier}",
         "body": "{\"invoice_id\": 101}",
-        "headers": {"Content-Type": "application/json"}
+        "headers": {
+          "Content-Type": "application/json"
+        }
       },
       "tier_labels": {
         "low": "v1 Unprotected",
@@ -40,21 +57,57 @@
         "ai_copilot_note": "AI assistants frequently suggest encoding sequential IDs in Base64 or UUID-like wrappers instead of enforcing ownership predicates on every object lookup."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Trace where the requested invoice identifier enters low.py and check whether principal ownership is verified before returning the record."},
-        {"tier": 2, "label": "Filter & Context", "text": "Compare medium.py and high.py: encoding an identifier does not authorize access, and secondary expansion arrays must obey the same ownership check as the primary ID."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Use the HTTP Workbench to test direct cross-tenant lookups on v1, decoded opaque references on v2, and related-ID array expansion on v3."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Trace where the requested invoice identifier enters low.py and check whether principal ownership is verified before returning the record."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Compare medium.py and high.py: encoding an identifier does not authorize access, and secondary expansion arrays must obey the same ownership check as the primary ID."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Use the HTTP Workbench to test direct cross-tenant lookups on v1, decoded opaque references on v2, and related-ID array expansion on v3."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Object Identifier Input", "detail": "Reads invoice_id, opaque ref, or include_related_ids from query/JSON.", "code_hint": "invoice_id = _extract_id(req)"},
-        {"stage": "guard", "label": "Obscurity or Partial Check", "detail": "Base64 encoding or primary-only owner check leaves cross-tenant paths open.", "code_hint": "if primary[\"owner_id\"] != principal[\"user_id\"]:"},
-        {"stage": "sink", "label": "Unscoped Store Lookup", "detail": "Fetches and serializes another tenant's invoice record.", "code_hint": "record = invoices.get(invoice_id)"}
+        {
+          "stage": "source",
+          "label": "Object Identifier Input",
+          "detail": "Reads invoice_id, opaque ref, or include_related_ids from query/JSON.",
+          "code_hint": "invoice_id = _extract_id(req)"
+        },
+        {
+          "stage": "guard",
+          "label": "Obscurity or Partial Check",
+          "detail": "Base64 encoding or primary-only owner check leaves cross-tenant paths open.",
+          "code_hint": "if primary[\"owner_id\"] != principal[\"user_id\"]:"
+        },
+        {
+          "stage": "sink",
+          "label": "Unscoped Store Lookup",
+          "detail": "Fetches and serializes another tenant's invoice record.",
+          "code_hint": "record = invoices.get(invoice_id)"
+        }
       ],
       "predict_check": {
         "prompt": "Why does Base64-encoding an invoice reference (e.g., inv:101) fail to stop cross-tenant data disclosure?",
         "options": [
-          {"id": "p1", "label": "Base64 is reversible encoding, not cryptographic access control or ownership verification"},
-          {"id": "p2", "label": "HTTP proxies automatically decode Base64 query parameters"},
-          {"id": "p3", "label": "FastAPI merges all tenants when JSON POST is used"}
+          {
+            "id": "p1",
+            "label": "Base64 is reversible encoding, not cryptographic access control or ownership verification"
+          },
+          {
+            "id": "p2",
+            "label": "HTTP proxies automatically decode Base64 query parameters"
+          },
+          {
+            "id": "p3",
+            "label": "FastAPI merges all tenants when JSON POST is used"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Encoding or obfuscating an ID never replaces a server-side predicate verifying record.owner_id == principal.user_id."
@@ -69,9 +122,25 @@
         "prompt": "Which code pattern eliminates BOLA/IDOR across primary, encoded, and bulk-expanded lookups?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Encode sequential IDs as Base64 opaque strings", "trap_type": "ai_copilot_trap", "code_snippet": "ref = base64.b64encode(f'inv:{invoice_id}'.encode()).decode()\nreturn invoices.get(decode_ref(ref))", "explanation": "Obscurity is trivially reversed and decoded without validating whether the caller owns the resolved record."},
-          {"id": "opt_b", "label": "Enforce centralized ownership helper on every primary and related ID", "code_snippet": "record = authorize_invoice(invoices, item_id, principal['user_id'])\nif not record:\n    return 403", "explanation": "Binding every single lookup, primary and nested, to principal['user_id'] closes all cross-tenant read paths."},
-          {"id": "opt_c", "label": "Verify ownership only on the primary ID and trust related arrays", "code_snippet": "if primary['owner_id'] != user_id: return 403\nrelated = [invoices.get(r) for r in body.get('include_related_ids', [])]", "explanation": "Partial enforcement on the root object leaves bulk expansion loops wide open to cross-tenant leakage."}
+          {
+            "id": "opt_a",
+            "label": "Encode sequential IDs as Base64 opaque strings",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "ref = base64.b64encode(f'inv:{invoice_id}'.encode()).decode()\nreturn invoices.get(decode_ref(ref))",
+            "explanation": "Obscurity is trivially reversed and decoded without validating whether the caller owns the resolved record."
+          },
+          {
+            "id": "opt_b",
+            "label": "Enforce centralized ownership helper on every primary and related ID",
+            "code_snippet": "record = authorize_invoice(invoices, item_id, principal['user_id'])\nif not record:\n    return 403",
+            "explanation": "Binding every single lookup, primary and nested, to principal['user_id'] closes all cross-tenant read paths."
+          },
+          {
+            "id": "opt_c",
+            "label": "Verify ownership only on the primary ID and trust related arrays",
+            "code_snippet": "if primary['owner_id'] != user_id: return 403\nrelated = [invoices.get(r) for r in body.get('include_related_ids', [])]",
+            "explanation": "Partial enforcement on the root object leaves bulk expansion loops wide open to cross-tenant leakage."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -97,9 +166,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "v1 Unprotected · Direct ID", "objective": "Retrieve a non-owned tenant invoice via direct identifier lookup.", "clue": "Inspect low.py: the handler reads invoice_id and queries invoices directly without an owner check."},
-        "medium": {"label": "v2 Blocklist · Opaque Ref", "objective": "Decode the Base64 invoice reference format and request another tenant's object.", "clue": "Check _decode_ref() in medium.py to see the plain prefix pattern wrapped in Base64."},
-        "high": {"label": "v3 Partial Guard · Bulk Expansion", "objective": "Keep your own owned primary invoice while expanding an unauthorized related ID.", "clue": "Inspect how high.py handles include_related_ids after validating the primary invoice."}
+        "low": {
+          "label": "v1 Unprotected · Direct ID",
+          "objective": "Retrieve a non-owned tenant invoice via direct identifier lookup.",
+          "clue": "Inspect low.py: the handler reads invoice_id and queries invoices directly without an owner check."
+        },
+        "medium": {
+          "label": "v2 Blocklist · Opaque Ref",
+          "objective": "Decode the Base64 invoice reference format and request another tenant's object.",
+          "clue": "Check _decode_ref() in medium.py to see the plain prefix pattern wrapped in Base64."
+        },
+        "high": {
+          "label": "v3 Partial Guard · Bulk Expansion",
+          "objective": "Keep your own owned primary invoice while expanding an unauthorized related ID.",
+          "clue": "Inspect how high.py handles include_related_ids after validating the primary invoice."
+        }
       },
       "recall_drill": {
         "id": "drill_15",
@@ -111,6 +192,81 @@
         "cwe_id": "CWE-639",
         "cwe_label": "CWE-639 · Broken Object Level Authorization",
         "explanation": "Vulnerable: decoding an opaque token without checking record.owner_id == current_user.id lets any caller read other tenants' objects."
+      },
+      "patch_workbench": {
+        "prompt": "Stop BOLA/IDOR invoice theft by tying every object lookup directly to the authenticated caller.",
+        "language": "python",
+        "vulnerable_snippet": "@app.get('/api/invoices/{invoice_id}')\ndef get_invoice(invoice_id: str, user=Depends(current_user)):\n    return db.invoices.get(invoice_id)",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Caller Identity Check",
+            "prompt": "How should the endpoint identify who is requesting the invoice?",
+            "choices": [
+              {
+                "id": "header_user",
+                "intent_label": "Read owner ID from X-User-Id header",
+                "code_snippet": "uid = request.headers.get('X-User-Id')",
+                "explanation": "Any caller can type another customer's ID inside X-User-Id headers."
+              },
+              {
+                "id": "body_owner",
+                "intent_label": "Require caller to include owner_id in query string",
+                "code_snippet": "uid = request.query_params.get('owner_id')",
+                "explanation": "Query params are caller-controlled and prove zero ownership.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "verified_sub",
+                "intent_label": "Extract identity strictly from verified server JWT/session",
+                "code_snippet": "uid = verified_user.id  # signed HS256/RS256 session claim",
+                "explanation": "Only cryptographically verified session identity can anchor authorization checks."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Object Ownership Query",
+            "prompt": "How should the invoice lookup enforce object ownership?",
+            "choices": [
+              {
+                "id": "by_id_only",
+                "intent_label": "Query solely by invoice_id",
+                "code_snippet": "return db.query(Invoice).filter_by(id=invoice_id).first()",
+                "explanation": "Fetching by ID alone leaks every other customer's invoice."
+              },
+              {
+                "id": "ui_hide",
+                "intent_label": "Hide foreign invoice IDs in frontend list only",
+                "code_snippet": "return invoices.filter(i => i.owner === uiUser)",
+                "explanation": "Attackers enumerate invoice IDs directly via curl.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "scoped_query",
+                "intent_label": "Scope SQL query by BOTH id AND owner_id (return 404/403)",
+                "code_snippet": "row = db.query(Invoice).filter_by(id=invoice_id, owner_id=uid).first()\nif not row: raise HTTPException(404)",
+                "explanation": "Database-scoped ownership prevents reading or enumerating other tenants' records."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "verified_sub",
+          "sink": "scoped_query"
+        },
+        "slot_tier_map": {
+          "boundary=header_user|sink=by_id_only": "low",
+          "boundary=header_user|sink=ui_hide": "medium",
+          "boundary=header_user|sink=scoped_query": "high",
+          "boundary=body_owner|sink=by_id_only": "medium",
+          "boundary=body_owner|sink=ui_hide": "medium",
+          "boundary=body_owner|sink=scoped_query": "high",
+          "boundary=verified_sub|sink=by_id_only": "high",
+          "boundary=verified_sub|sink=ui_hide": "high",
+          "boundary=verified_sub|sink=scoped_query": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "jwt_auth": {
@@ -126,7 +282,9 @@
         "method": "GET",
         "path": "/modern/jwt_auth/{tier}",
         "body": "{}",
-        "headers": {"Authorization": "Bearer __MINT_MEMBER_JWT__"}
+        "headers": {
+          "Authorization": "Bearer __MINT_MEMBER_JWT__"
+        }
       },
       "tier_labels": {
         "low": "v1 Unprotected",
@@ -146,21 +304,57 @@
         "ai_copilot_note": "Calling jwt.decode(..., verify_signature=False) or defaulting unknown key-ID lookups to empty strings lets attackers forge arbitrary admin claims."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Inspect the JWT header and signature validation sequence in low.py before claims like role are trusted."},
-        {"tier": 2, "label": "Filter & Context", "text": "Compare medium.py and high.py: notice the weak hardcoded HMAC secret on v2 and the default return value of VIRTUAL_KEYSTORE.get(kid, '') on v3."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Decode the starter Bearer token in the Workbench inspector, elevate the role claim, and sign or omit the signature according to the active tier's verification flaw."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Inspect the JWT header and signature validation sequence in low.py before claims like role are trusted."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Compare medium.py and high.py: notice the weak hardcoded HMAC secret on v2 and the default return value of VIRTUAL_KEYSTORE.get(kid, '') on v3."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Decode the starter Bearer token in the Workbench inspector, elevate the role claim, and sign or omit the signature according to the active tier's verification flaw."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Authorization Bearer JWT", "detail": "Reads unverified header, claims, and signature from the Bearer token.", "code_hint": "header, payload, signing_input, sig = parse_jwt_unverified(token)"},
-        {"stage": "guard", "label": "Broken Alg / Key Lookup", "detail": "Accepts alg=none, weak secret, or empty key fallback on unknown kid.", "code_hint": "key = VIRTUAL_KEYSTORE.get(kid, \"\")"},
-        {"stage": "sink", "label": "Privileged Claim Dispatch", "detail": "Grants admin_report solely from payload['role'] == 'admin'.", "code_hint": "if payload.get(\"role\") == \"admin\":"}
+        {
+          "stage": "source",
+          "label": "Authorization Bearer JWT",
+          "detail": "Reads unverified header, claims, and signature from the Bearer token.",
+          "code_hint": "header, payload, signing_input, sig = parse_jwt_unverified(token)"
+        },
+        {
+          "stage": "guard",
+          "label": "Broken Alg / Key Lookup",
+          "detail": "Accepts alg=none, weak secret, or empty key fallback on unknown kid.",
+          "code_hint": "key = VIRTUAL_KEYSTORE.get(kid, \"\")"
+        },
+        {
+          "stage": "sink",
+          "label": "Privileged Claim Dispatch",
+          "detail": "Grants admin_report solely from payload['role'] == 'admin'.",
+          "code_hint": "if payload.get(\"role\") == \"admin\":"
+        }
       ],
       "predict_check": {
         "prompt": "Why is KEY_RING.get(kid, '') dangerous when verifying HMAC-SHA256 JWT signatures?",
         "options": [
-          {"id": "p1", "label": "An attacker can pass an unrecognized kid and sign any forged payload with an empty string key"},
-          {"id": "p2", "label": "Python raises a syntax error if kid contains slashes"},
-          {"id": "p3", "label": "HS256 signatures ignore the JWT payload when kid is present"}
+          {
+            "id": "p1",
+            "label": "An attacker can pass an unrecognized kid and sign any forged payload with an empty string key"
+          },
+          {
+            "id": "p2",
+            "label": "Python raises a syntax error if kid contains slashes"
+          },
+          {
+            "id": "p3",
+            "label": "HS256 signatures ignore the JWT payload when kid is present"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Defaulting missing keys to '' lets attackers choose an unknown kid and compute a valid HMAC over forged claims using an empty key."
@@ -175,9 +369,25 @@
         "prompt": "Which JWT verification policy stops alg=none, weak secrets, and kid empty-key confusion?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Resolve kid with dict.get(kid, '') to avoid KeyError crashes", "trap_type": "ai_copilot_trap", "code_snippet": "key = KEY_RING.get(header.get('kid', ''), '')\nif verify_hs256(signing_input, sig, key): ...", "explanation": "Falling back to an empty secret allows any caller to forge valid HS256 signatures with an unknown kid."},
-          {"id": "opt_b", "label": "Pin alg=='HS256', require kid in non-empty keystore, and enforce iss/exp", "code_snippet": "if header.get('alg') != 'HS256' or kid not in KEYSTORE or not KEYSTORE[kid]:\n    raise AuthError()\nverify_hs256(signing_input, sig, KEYSTORE[kid])\nrequire_claims(payload, iss=EXPECTED_ISS)", "explanation": "Strict algorithm pinning, fail-closed keystore lookup, and claim validation block all three forgery classes."},
-          {"id": "opt_c", "label": "Decode payload with verify_signature=False and check role", "code_snippet": "claims = jwt.decode(token, options={'verify_signature': False})\nif claims['role'] == 'admin': ...", "explanation": "Skipping signature verification lets anyone modify claims trivially."}
+          {
+            "id": "opt_a",
+            "label": "Resolve kid with dict.get(kid, '') to avoid KeyError crashes",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "key = KEY_RING.get(header.get('kid', ''), '')\nif verify_hs256(signing_input, sig, key): ...",
+            "explanation": "Falling back to an empty secret allows any caller to forge valid HS256 signatures with an unknown kid."
+          },
+          {
+            "id": "opt_b",
+            "label": "Pin alg=='HS256', require kid in non-empty keystore, and enforce iss/exp",
+            "code_snippet": "if header.get('alg') != 'HS256' or kid not in KEYSTORE or not KEYSTORE[kid]:\n    raise AuthError()\nverify_hs256(signing_input, sig, KEYSTORE[kid])\nrequire_claims(payload, iss=EXPECTED_ISS)",
+            "explanation": "Strict algorithm pinning, fail-closed keystore lookup, and claim validation block all three forgery classes."
+          },
+          {
+            "id": "opt_c",
+            "label": "Decode payload with verify_signature=False and check role",
+            "code_snippet": "claims = jwt.decode(token, options={'verify_signature': False})\nif claims['role'] == 'admin': ...",
+            "explanation": "Skipping signature verification lets anyone modify claims trivially."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -203,9 +413,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "v1 Unprotected · alg=none", "objective": "Craft an unsigned admin token that bypasses signature checking.", "clue": "Inspect low.py: check which alg value returns claims immediately before verify_hs256_sig()."},
-        "medium": {"label": "v2 Blocklist · Weak HMAC", "objective": "Forge an HS256 admin token using the weak signing secret in medium.py.", "clue": "Inspect the SECRET constant in medium.py and re-sign your modified admin claims."},
-        "high": {"label": "v3 Partial Guard · kid Confusion", "objective": "Trigger an empty-key HMAC verification path via the JWT header kid field.", "clue": "Check how high.py resolves VIRTUAL_KEYSTORE.get(kid, '') when kid points to an empty or unknown entry."}
+        "low": {
+          "label": "v1 Unprotected · alg=none",
+          "objective": "Craft an unsigned admin token that bypasses signature checking.",
+          "clue": "Inspect low.py: check which alg value returns claims immediately before verify_hs256_sig()."
+        },
+        "medium": {
+          "label": "v2 Blocklist · Weak HMAC",
+          "objective": "Forge an HS256 admin token using the weak signing secret in medium.py.",
+          "clue": "Inspect the SECRET constant in medium.py and re-sign your modified admin claims."
+        },
+        "high": {
+          "label": "v3 Partial Guard · kid Confusion",
+          "objective": "Trigger an empty-key HMAC verification path via the JWT header kid field.",
+          "clue": "Check how high.py resolves VIRTUAL_KEYSTORE.get(kid, '') when kid points to an empty or unknown entry."
+        }
       },
       "recall_drill": {
         "id": "drill_16",
@@ -217,6 +439,81 @@
         "cwe_id": "CWE-347",
         "cwe_label": "CWE-347 · Empty-Key Signature Confusion",
         "explanation": "Vulnerable: defaulting an unknown kid to an empty string lets attackers forge any payload signed with an empty HMAC key."
+      },
+      "patch_workbench": {
+        "prompt": "Defeat alg:none, weak-secret, and key-confusion JWT attacks by pinning the algorithm and secret.",
+        "language": "python",
+        "vulnerable_snippet": "header = jwt.get_unverified_header(token)\npayload = jwt.decode(token, options={'verify_signature': False})",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Algorithm Enforcement",
+            "prompt": "Which algorithm rule stops forged JWT tokens?",
+            "choices": [
+              {
+                "id": "trust_alg",
+                "intent_label": "Read algorithm dynamically from token header",
+                "code_snippet": "alg = jwt.get_unverified_header(token)['alg']",
+                "explanation": "Attackers set alg='none' or switch RS256 to HS256 using the public key."
+              },
+              {
+                "id": "block_none",
+                "intent_label": "Reject literal 'none' while allowing other header algs",
+                "code_snippet": "if header['alg'].lower() == 'none': raise 401",
+                "explanation": "Case tricks and RS256->HS256 confusion bypass blocklists.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "pin_alg",
+                "intent_label": "Hardcode an explicit server-side algorithm allowlist",
+                "code_snippet": "payload = jwt.decode(token, SIGNING_KEY, algorithms=['HS256'])",
+                "explanation": "Pinning the exact expected algorithm eliminates alg:none and confusion attacks."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Signature & Claims Check",
+            "prompt": "How should claims and signature strength be validated?",
+            "choices": [
+              {
+                "id": "skip_sig",
+                "intent_label": "Decode base64 payload with verify_signature=False",
+                "code_snippet": "jwt.decode(token, options={'verify_signature': False})",
+                "explanation": "Unverified decoding lets anyone mint role='admin' freely."
+              },
+              {
+                "id": "weak_secret",
+                "intent_label": "Verify signature using a short word like 'secret'",
+                "code_snippet": "jwt.decode(token, 'secret', algorithms=['HS256'])",
+                "explanation": "Offline brute-force tools crack short secrets in seconds.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "strong_claims",
+                "intent_label": "Verify 256-bit key + exp, iss, aud & reject missing claims",
+                "code_snippet": "jwt.decode(token, STRONG_256BIT_KEY, algorithms=['HS256'], audience='cyberforge-api', issuer='cyberforge-auth', options={'require': ['exp','iss','aud','sub']})",
+                "explanation": "Strong keys plus strict expiration/issuer/audience checks block forgery and replay."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "pin_alg",
+          "sink": "strong_claims"
+        },
+        "slot_tier_map": {
+          "boundary=trust_alg|sink=skip_sig": "low",
+          "boundary=trust_alg|sink=weak_secret": "medium",
+          "boundary=trust_alg|sink=strong_claims": "high",
+          "boundary=block_none|sink=skip_sig": "medium",
+          "boundary=block_none|sink=weak_secret": "high",
+          "boundary=block_none|sink=strong_claims": "high",
+          "boundary=pin_alg|sink=skip_sig": "high",
+          "boundary=pin_alg|sink=weak_secret": "high",
+          "boundary=pin_alg|sink=strong_claims": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "mass_assign": {
@@ -232,7 +529,9 @@
         "method": "PATCH",
         "path": "/modern/mass_assign/{tier}",
         "body": "{\"display_name\": \"Alex\", \"bio\": \"AppSec trainee\"}",
-        "headers": {"Content-Type": "application/json"}
+        "headers": {
+          "Content-Type": "application/json"
+        }
       },
       "tier_labels": {
         "low": "v1 Unprotected",
@@ -252,21 +551,57 @@
         "ai_copilot_note": "Using dict.update() or Model(**request.json()) without strict DTO schemas exposes internal role, tier, and nested permission flags."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Trace how the incoming JSON body dictionary is applied to the profile store inside low.py."},
-        {"tier": 2, "label": "Filter & Context", "text": "Compare medium.py and high.py: notice which privileged properties the denylist misses on v2, and how nested objects are merged on v3."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Send a PATCH JSON payload setting an unblocked privilege field for the active tier (top-level role, sibling entitlement fields, or nested flag object)."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Trace how the incoming JSON body dictionary is applied to the profile store inside low.py."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Compare medium.py and high.py: notice which privileged properties the denylist misses on v2, and how nested objects are merged on v3."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Send a PATCH JSON payload setting an unblocked privilege field for the active tier (top-level role, sibling entitlement fields, or nested flag object)."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "PATCH JSON Body", "detail": "Parses arbitrary client-supplied keys and nested dicts.", "code_hint": "body = req.get(\"body\")"},
-        {"stage": "guard", "label": "Denylist or Shallow Allowlist", "detail": "Strips only role/is_admin or allowlists a nested dict key.", "code_hint": "for blocked in (\"role\", \"is_admin\"): sanitized.pop(blocked, None)"},
-        {"stage": "sink", "label": "Unbounded Attribute Merge", "detail": "Overwrites internal account privilege attributes.", "code_hint": "profile.update(body)"}
+        {
+          "stage": "source",
+          "label": "PATCH JSON Body",
+          "detail": "Parses arbitrary client-supplied keys and nested dicts.",
+          "code_hint": "body = req.get(\"body\")"
+        },
+        {
+          "stage": "guard",
+          "label": "Denylist or Shallow Allowlist",
+          "detail": "Strips only role/is_admin or allowlists a nested dict key.",
+          "code_hint": "for blocked in (\"role\", \"is_admin\"): sanitized.pop(blocked, None)"
+        },
+        {
+          "stage": "sink",
+          "label": "Unbounded Attribute Merge",
+          "detail": "Overwrites internal account privilege attributes.",
+          "code_hint": "profile.update(body)"
+        }
       ],
       "predict_check": {
         "prompt": "Why does allowlisting top-level key 'flags' before calling profile['flags'].update(body['flags']) stay vulnerable?",
         "options": [
-          {"id": "p1", "label": "A shallow top-level allowlist still allows arbitrary nested privilege keys inside flags"},
-          {"id": "p2", "label": "PATCH requests automatically bypass Pydantic models"},
-          {"id": "p3", "label": "Python dicts ignore pop() on string keys"}
+          {
+            "id": "p1",
+            "label": "A shallow top-level allowlist still allows arbitrary nested privilege keys inside flags"
+          },
+          {
+            "id": "p2",
+            "label": "PATCH requests automatically bypass Pydantic models"
+          },
+          {
+            "id": "p3",
+            "label": "Python dicts ignore pop() on string keys"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Allowing a mutable nested object without validating its inner schema exposes nested administrative booleans."
@@ -281,9 +616,25 @@
         "prompt": "Which remediation blocks mass assignment across top-level and nested profile properties?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Pop 'role' and 'is_admin' from request JSON before profile.update()", "trap_type": "ai_copilot_trap", "code_snippet": "for k in ('role', 'is_admin'): body.pop(k, None)\nprofile.update(body)", "explanation": "Denylists miss sibling entitlement attributes like tier, permissions, or nested admin flags."},
-          {"id": "opt_b", "label": "Validate input with strict Pydantic ConfigDict(extra='forbid') DTO", "code_snippet": "class ProfileUpdateDTO(BaseModel):\n    model_config = ConfigDict(extra='forbid')\n    display_name: str | None = None\n    bio: str | None = None", "explanation": "Strict allowlist DTOs reject every undocumented or privileged property at the boundary with HTTP 422."},
-          {"id": "opt_c", "label": "Allow top-level 'flags' dict and merge with .update()", "code_snippet": "if k in {'display_name', 'bio', 'flags'}:\n    profile['flags'].update(body['flags'])", "explanation": "Merging unvalidated nested dictionaries still lets callers flip internal admin flags."}
+          {
+            "id": "opt_a",
+            "label": "Pop 'role' and 'is_admin' from request JSON before profile.update()",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "for k in ('role', 'is_admin'): body.pop(k, None)\nprofile.update(body)",
+            "explanation": "Denylists miss sibling entitlement attributes like tier, permissions, or nested admin flags."
+          },
+          {
+            "id": "opt_b",
+            "label": "Validate input with strict Pydantic ConfigDict(extra='forbid') DTO",
+            "code_snippet": "class ProfileUpdateDTO(BaseModel):\n    model_config = ConfigDict(extra='forbid')\n    display_name: str | None = None\n    bio: str | None = None",
+            "explanation": "Strict allowlist DTOs reject every undocumented or privileged property at the boundary with HTTP 422."
+          },
+          {
+            "id": "opt_c",
+            "label": "Allow top-level 'flags' dict and merge with .update()",
+            "code_snippet": "if k in {'display_name', 'bio', 'flags'}:\n    profile['flags'].update(body['flags'])",
+            "explanation": "Merging unvalidated nested dictionaries still lets callers flip internal admin flags."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -309,9 +660,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "v1 Unprotected · Raw Update", "objective": "Escalate account privileges via an unfiltered profile PATCH JSON payload.", "clue": "Inspect low.py: the full request JSON dict is merged directly into the profile object."},
-        "medium": {"label": "v2 Blocklist · Sibling Fields", "objective": "Bypass the role/is_admin denylist using another privileged profile property.", "clue": "Look at _is_escalated() vs the blocked tuple in medium.py to spot unblocked entitlement keys."},
-        "high": {"label": "v3 Partial Guard · Nested Merge", "objective": "Escalate inside an allowlisted top-level nested object property.", "clue": "Inspect ALLOWED_TOP_KEYS and how profile['flags'] is updated in high.py."}
+        "low": {
+          "label": "v1 Unprotected · Raw Update",
+          "objective": "Escalate account privileges via an unfiltered profile PATCH JSON payload.",
+          "clue": "Inspect low.py: the full request JSON dict is merged directly into the profile object."
+        },
+        "medium": {
+          "label": "v2 Blocklist · Sibling Fields",
+          "objective": "Bypass the role/is_admin denylist using another privileged profile property.",
+          "clue": "Look at _is_escalated() vs the blocked tuple in medium.py to spot unblocked entitlement keys."
+        },
+        "high": {
+          "label": "v3 Partial Guard · Nested Merge",
+          "objective": "Escalate inside an allowlisted top-level nested object property.",
+          "clue": "Inspect ALLOWED_TOP_KEYS and how profile['flags'] is updated in high.py."
+        }
       },
       "recall_drill": {
         "id": "drill_17",
@@ -323,6 +686,81 @@
         "cwe_id": "CWE-915",
         "cwe_label": "CWE-915 · Mass Assignment via Denylist",
         "explanation": "Vulnerable: denylisting two fields still allows callers to overwrite other privilege attributes like tier, permissions, or nested flags."
+      },
+      "patch_workbench": {
+        "prompt": "Stop privilege escalation via extra JSON fields using strict DTO allowlists and server-assigned roles.",
+        "language": "python",
+        "vulnerable_snippet": "@app.patch('/api/profile')\ndef update_profile(body: dict, profile: dict):\n    profile.update(body)",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Request Body Schema",
+            "prompt": "How should incoming profile JSON fields be validated?",
+            "choices": [
+              {
+                "id": "raw_dict",
+                "intent_label": "Accept untyped dict and copy every key onto the model",
+                "code_snippet": "for k, v in body.items(): setattr(user, k, v)",
+                "explanation": "Attackers inject is_admin=true or balance=99999 directly."
+              },
+              {
+                "id": "pop_admin",
+                "intent_label": "Delete 'role' and 'is_admin' from body dict",
+                "code_snippet": "body.pop('role', None); body.pop('is_admin', None)",
+                "explanation": "Missed aliases like tier, credits, or permissions still escalate privileges.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "strict_dto",
+                "intent_label": "Enforce strict Pydantic DTO with extra='forbid'",
+                "code_snippet": "class ProfileUpdate(BaseModel):\n    model_config = ConfigDict(extra='forbid')\n    display_name: str",
+                "explanation": "Explicit allowlist schemas reject every unexpected field with HTTP 422."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Persistence Update",
+            "prompt": "How should allowed fields be written to the database?",
+            "choices": [
+              {
+                "id": "kwargs_dump",
+                "intent_label": "Unpack full request JSON into ORM update()",
+                "code_snippet": "db.update(User, **request_json)",
+                "explanation": "Blind unpacking re-opens mass assignment whenever a model gains a column."
+              },
+              {
+                "id": "ignore_extra",
+                "intent_label": "Silently write any field matching a column name",
+                "code_snippet": "for k in cols: if k in body: setattr(user, k, body[k])",
+                "explanation": "Still overwrites internal metadata columns such as verified or credits.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "explicit_assign",
+                "intent_label": "Assign only approved fields explicitly inside the handler",
+                "code_snippet": "user.display_name = dto.display_name\ndb.commit()",
+                "explanation": "Explicit field assignment guarantees attackers can never touch role, balance, or ownership."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "strict_dto",
+          "sink": "explicit_assign"
+        },
+        "slot_tier_map": {
+          "boundary=raw_dict|sink=kwargs_dump": "low",
+          "boundary=raw_dict|sink=ignore_extra": "medium",
+          "boundary=raw_dict|sink=explicit_assign": "high",
+          "boundary=pop_admin|sink=kwargs_dump": "medium",
+          "boundary=pop_admin|sink=ignore_extra": "high",
+          "boundary=pop_admin|sink=explicit_assign": "high",
+          "boundary=strict_dto|sink=kwargs_dump": "high",
+          "boundary=strict_dto|sink=ignore_extra": "high",
+          "boundary=strict_dto|sink=explicit_assign": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "gql_introspect_idor": {
@@ -338,7 +776,9 @@
         "method": "POST",
         "path": "/modern/gql_introspect_idor/{tier}",
         "body": "{\"query\": \"{ order(id: 101) { id status } }\"}",
-        "headers": {"Content-Type": "application/json"}
+        "headers": {
+          "Content-Type": "application/json"
+        }
       },
       "tier_labels": {
         "low": "v1 Unprotected",
@@ -358,21 +798,57 @@
         "ai_copilot_note": "Adding authentication middleware on POST /graphql and turning off __schema leaves root and child field resolvers exposed to BOLA."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Inspect how low.py handles __schema metadata queries and whether hidden queries enforce tenant authorization."},
-        {"tier": 2, "label": "Filter & Context", "text": "Compare medium.py and high.py: v2 turns off introspection but leaves root user(id) unguarded; v3 guards user(id) and order(id) but skips checks on a nested child edge."},
-        {"tier": 3, "label": "Verification Strategy", "text": "On v1, query __schema first to discover the hidden audit field; on v2, request a different user's sensitive field; on v3, traverse from an owned order into its nested organization field."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Inspect how low.py handles __schema metadata queries and whether hidden queries enforce tenant authorization."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Compare medium.py and high.py: v2 turns off introspection but leaves root user(id) unguarded; v3 guards user(id) and order(id) but skips checks on a nested child edge."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "On v1, query __schema first to discover the hidden audit field; on v2, request a different user's sensitive field; on v3, traverse from an owned order into its nested organization field."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "GraphQL Query Document", "detail": "Parses query selection fields and arguments from POST JSON.", "code_hint": "query = body[\"query\"]"},
-        {"stage": "guard", "label": "Introspection Off / Root-Only Authz", "detail": "Disables __schema or checks only root order/user ownership.", "code_hint": "if not order or order[\"owner_id\"] != principal[\"user_id\"]:"},
-        {"stage": "sink", "label": "Unguarded Field / Edge Resolver", "detail": "Returns cross-tenant audit notes or secret API keys.", "code_hint": "note = world[\"audit_notes\"].get(org_id)"}
+        {
+          "stage": "source",
+          "label": "GraphQL Query Document",
+          "detail": "Parses query selection fields and arguments from POST JSON.",
+          "code_hint": "query = body[\"query\"]"
+        },
+        {
+          "stage": "guard",
+          "label": "Introspection Off / Root-Only Authz",
+          "detail": "Disables __schema or checks only root order/user ownership.",
+          "code_hint": "if not order or order[\"owner_id\"] != principal[\"user_id\"]:"
+        },
+        {
+          "stage": "sink",
+          "label": "Unguarded Field / Edge Resolver",
+          "detail": "Returns cross-tenant audit notes or secret API keys.",
+          "code_hint": "note = world[\"audit_notes\"].get(org_id)"
+        }
       ],
       "predict_check": {
         "prompt": "Why does guarding root resolver order(id) fail to prevent data leakage when order exposes a relatedOrg edge?",
         "options": [
-          {"id": "p1", "label": "Child field resolvers traverse into cross-tenant objects unless authorized on the edge itself"},
-          {"id": "p2", "label": "GraphQL automatically skips HTTP POST authentication"},
-          {"id": "p3", "label": "Nested selections bypass JSON parsing"}
+          {
+            "id": "p1",
+            "label": "Child field resolvers traverse into cross-tenant objects unless authorized on the edge itself"
+          },
+          {
+            "id": "p2",
+            "label": "GraphQL automatically skips HTTP POST authentication"
+          },
+          {
+            "id": "p3",
+            "label": "Nested selections bypass JSON parsing"
+          }
         ],
         "correct_id": "p1",
         "explanation": "In a graph API, an authorized parent node can connect to an unauthorized child node unless every resolver edge enforces authorization."
@@ -387,9 +863,25 @@
         "prompt": "Which GraphQL architecture prevents both hidden-field discovery and nested-edge cross-tenant leaks?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Disable __schema introspection and add require_auth() on POST /graphql", "trap_type": "ai_copilot_trap", "code_snippet": "@app.post('/graphql', dependencies=[Depends(require_auth)])\nasync def graphql(): # introspection=False", "explanation": "Route-level authentication only confirms identity; it never stops authenticated users from reading other tenants' fields or edges."},
-          {"id": "opt_b", "label": "Disable introspection AND enforce authorize_resolver() on every root & nested edge", "code_snippet": "if not authorize_resolver(principal, owner_id=order['owner_id']): raise Forbidden()\nif not authorize_resolver(principal, tenant=org['orgId']): raise Forbidden()", "explanation": "Uniform per-resolver and per-edge authorization closes direct BOLA and graph traversal leaks."},
-          {"id": "opt_c", "label": "Enforce ownership on root user(id) and order(id) only", "code_snippet": "if order['owner_id'] != user_id: return 403\nresult['relatedOrg'] = world['orgs'][order['related_org_id']]", "explanation": "Guarding only root fields leaves nested graph edges leaking cross-tenant secrets."}
+          {
+            "id": "opt_a",
+            "label": "Disable __schema introspection and add require_auth() on POST /graphql",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "@app.post('/graphql', dependencies=[Depends(require_auth)])\nasync def graphql(): # introspection=False",
+            "explanation": "Route-level authentication only confirms identity; it never stops authenticated users from reading other tenants' fields or edges."
+          },
+          {
+            "id": "opt_b",
+            "label": "Disable introspection AND enforce authorize_resolver() on every root & nested edge",
+            "code_snippet": "if not authorize_resolver(principal, owner_id=order['owner_id']): raise Forbidden()\nif not authorize_resolver(principal, tenant=org['orgId']): raise Forbidden()",
+            "explanation": "Uniform per-resolver and per-edge authorization closes direct BOLA and graph traversal leaks."
+          },
+          {
+            "id": "opt_c",
+            "label": "Enforce ownership on root user(id) and order(id) only",
+            "code_snippet": "if order['owner_id'] != user_id: return 403\nresult['relatedOrg'] = world['orgs'][order['related_org_id']]",
+            "explanation": "Guarding only root fields leaves nested graph edges leaking cross-tenant secrets."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -415,9 +907,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "v1 Unprotected · Introspection & Hidden Query", "objective": "Enumerate the schema via __schema and call the unguarded internal audit query.", "clue": "Inspect low.py: check how has_gql_introspection() reveals query fields and which argument the audit field expects."},
-        "medium": {"label": "v2 Blocklist · Root Resolver IDOR", "objective": "Access another user's sensitive field through a root query resolver.", "clue": "Check medium.py around the user resolver to see which sensitive field is returned without an ownership check."},
-        "high": {"label": "v3 Partial Guard · Nested Edge Leak", "objective": "Query your own order and traverse into its nested organization field.", "clue": "Inspect the order resolver in high.py to see what nested edge skips tenant verification."}
+        "low": {
+          "label": "v1 Unprotected · Introspection & Hidden Query",
+          "objective": "Enumerate the schema via __schema and call the unguarded internal audit query.",
+          "clue": "Inspect low.py: check how has_gql_introspection() reveals query fields and which argument the audit field expects."
+        },
+        "medium": {
+          "label": "v2 Blocklist · Root Resolver IDOR",
+          "objective": "Access another user's sensitive field through a root query resolver.",
+          "clue": "Check medium.py around the user resolver to see which sensitive field is returned without an ownership check."
+        },
+        "high": {
+          "label": "v3 Partial Guard · Nested Edge Leak",
+          "objective": "Query your own order and traverse into its nested organization field.",
+          "clue": "Inspect the order resolver in high.py to see what nested edge skips tenant verification."
+        }
       },
       "recall_drill": {
         "id": "drill_18",
@@ -429,6 +933,81 @@
         "cwe_id": "CWE-200",
         "cwe_label": "CWE-200 · Unguarded Nested GraphQL Edge",
         "explanation": "Vulnerable: checking ownership on the parent order does not authorize the linked organization accessed via the nested edge."
+      },
+      "patch_workbench": {
+        "prompt": "Protect GraphQL endpoints from schema leaks and cross-user field reads with resolver-level auth.",
+        "language": "python",
+        "vulnerable_snippet": "def resolve_user(info, id):\n    return db.users.get(id)  # introspection enabled publicly",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Schema Exposure",
+            "prompt": "How should GraphQL schema introspection be configured?",
+            "choices": [
+              {
+                "id": "open_introspect",
+                "intent_label": "Leave full __schema introspection enabled for anonymous callers",
+                "code_snippet": "introspection=True",
+                "explanation": "Exposes every internal admin mutation, hidden field, and argument name."
+              },
+              {
+                "id": "rename_type",
+                "intent_label": "Rename secret mutations without restricting introspection",
+                "code_snippet": "def mutate_x99_grant(): ...",
+                "explanation": "Security through obscurity fails immediately under __schema queries.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "disable_prod",
+                "intent_label": "Disable introspection for untrusted callers + enforce auth",
+                "code_snippet": "validation_rules=[NoSchemaIntrospectionCustomRule]",
+                "explanation": "Removing public introspection shrinks recon while keeping auth as the real lock."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Field Resolver AuthZ",
+            "prompt": "Where must object-level permission checks run in GraphQL?",
+            "choices": [
+              {
+                "id": "route_only",
+                "intent_label": "Check login token on /graphql HTTP route only",
+                "code_snippet": "if not auth_token: return 401",
+                "explanation": "Any logged-in user can still read every other user's fields via resolver args."
+              },
+              {
+                "id": "hide_ui_query",
+                "intent_label": "Remove admin queries from frontend GraphQL documents",
+                "code_snippet": "// hidden from React bundle",
+                "explanation": "Attackers craft raw POST /graphql queries directly with curl.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "resolver_authz",
+                "intent_label": "Enforce role & owner checks inside every field resolver",
+                "code_snippet": "if row.owner_id != info.context.user.id and not user.is_admin: raise PermissionError",
+                "explanation": "Per-resolver ownership checks protect data regardless of query shape or alias nesting."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "disable_prod",
+          "sink": "resolver_authz"
+        },
+        "slot_tier_map": {
+          "boundary=open_introspect|sink=route_only": "low",
+          "boundary=open_introspect|sink=hide_ui_query": "medium",
+          "boundary=open_introspect|sink=resolver_authz": "high",
+          "boundary=rename_type|sink=route_only": "medium",
+          "boundary=rename_type|sink=hide_ui_query": "high",
+          "boundary=rename_type|sink=resolver_authz": "high",
+          "boundary=disable_prod|sink=route_only": "high",
+          "boundary=disable_prod|sink=hide_ui_query": "high",
+          "boundary=disable_prod|sink=resolver_authz": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "gql_batch_auth": {
@@ -444,7 +1023,9 @@
         "method": "POST",
         "path": "/modern/gql_batch_auth/{tier}",
         "body": "{\"query\": \"{ verifyPin(pin: \\\"1001\\\") { ok } }\"}",
-        "headers": {"Content-Type": "application/json"}
+        "headers": {
+          "Content-Type": "application/json"
+        }
       },
       "tier_labels": {
         "low": "v1 Unprotected",
@@ -464,21 +1045,57 @@
         "ai_copilot_note": "Adding IP-based HTTP request rate limiting leaves GraphQL endpoints defenseless against alias multiplexing, JSON array batching, and recursive query depth."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Examine how low.py counts operations inside a single GraphQL HTTP POST request."},
-        {"tier": 2, "label": "Filter & Context", "text": "Compare medium.py and high.py: v2 caps query aliases but accepts list-based JSON bodies; v3 blocks batch lists and aliases but never checks selection brace depth."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Pack 5+ aliased operations into one query on v1, send a 5+ item JSON array batch on v2, or nest manager selections to depth >= 5 on v3."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Examine how low.py counts operations inside a single GraphQL HTTP POST request."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Compare medium.py and high.py: v2 caps query aliases but accepts list-based JSON bodies; v3 blocks batch lists and aliases but never checks selection brace depth."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Pack 5+ aliased operations into one query on v1, send a 5+ item JSON array batch on v2, or nest manager selections to depth >= 5 on v3."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "GraphQL HTTP POST", "detail": "Accepts single GraphQL documents or JSON array batches.", "code_hint": "body = req.get(\"body\")"},
-        {"stage": "guard", "label": "HTTP-Only or Alias-Only Cap", "detail": "Limits HTTP calls or aliases without restricting batches/depth.", "code_hint": "if count_gql_aliases(query) > MAX_ALIASES:"},
-        {"stage": "sink", "label": "Multiplied Execution / Recursion", "detail": "Executes >=5 auth checks or deep recursive tree in 1 request.", "code_hint": "ops = max(aliases, pin_calls)"}
+        {
+          "stage": "source",
+          "label": "GraphQL HTTP POST",
+          "detail": "Accepts single GraphQL documents or JSON array batches.",
+          "code_hint": "body = req.get(\"body\")"
+        },
+        {
+          "stage": "guard",
+          "label": "HTTP-Only or Alias-Only Cap",
+          "detail": "Limits HTTP calls or aliases without restricting batches/depth.",
+          "code_hint": "if count_gql_aliases(query) > MAX_ALIASES:"
+        },
+        {
+          "stage": "sink",
+          "label": "Multiplied Execution / Recursion",
+          "detail": "Executes >=5 auth checks or deep recursive tree in 1 request.",
+          "code_hint": "ops = max(aliases, pin_calls)"
+        }
       ],
       "predict_check": {
         "prompt": "Why does an Nginx IP rate limit of 10 POST requests/minute fail to stop PIN brute-forcing on /graphql?",
         "options": [
-          {"id": "p1", "label": "A single GraphQL POST can multiplex many aliased operations or JSON array queries simultaneously"},
-          {"id": "p2", "label": "GraphQL uses WebSockets instead of HTTP POST"},
-          {"id": "p3", "label": "Nginx rate limiting skips JSON payloads"}
+          {
+            "id": "p1",
+            "label": "A single GraphQL POST can multiplex many aliased operations or JSON array queries simultaneously"
+          },
+          {
+            "id": "p2",
+            "label": "GraphQL uses WebSockets instead of HTTP POST"
+          },
+          {
+            "id": "p3",
+            "label": "Nginx rate limiting skips JSON payloads"
+          }
         ],
         "correct_id": "p1",
         "explanation": "HTTP-layer counters see 1 request even when the GraphQL engine executes dozens of aliased mutations or batched operations."
@@ -493,9 +1110,25 @@
         "prompt": "Which GraphQL hardening stops alias batching, JSON array batching, and recursive depth exhaustion?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Add Nginx IP rate limit of 10 req/min on POST /graphql", "trap_type": "ai_copilot_trap", "code_snippet": "limit_req_zone $binary_remote_addr zone=gql:10m rate=10r/m;\nlocation /graphql { limit_req zone=gql; }", "explanation": "Transport rate limits count HTTP requests, remaining completely blind to aliased operations or batched arrays inside one POST."},
-          {"id": "opt_b", "label": "Reject JSON list batches and enforce max aliases, max depth, and complexity ceilings", "code_snippet": "if not isinstance(body, dict): return 400\nif aliases > 2 or depth > 3 or complexity > 15: return 400", "explanation": "Bounding batch lists, alias counts, query depth, and weighted complexity neutralizes both auth-batching and DoS."},
-          {"id": "opt_c", "label": "Cap aliases <= 3 while still accepting JSON array bodies", "code_snippet": "items = body if isinstance(body, list) else [body]\nfor q in items: check_aliases(q, max=3)", "explanation": "Allowing JSON arrays lets attackers pack many single-alias operations into one HTTP request."}
+          {
+            "id": "opt_a",
+            "label": "Add Nginx IP rate limit of 10 req/min on POST /graphql",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "limit_req_zone $binary_remote_addr zone=gql:10m rate=10r/m;\nlocation /graphql { limit_req zone=gql; }",
+            "explanation": "Transport rate limits count HTTP requests, remaining completely blind to aliased operations or batched arrays inside one POST."
+          },
+          {
+            "id": "opt_b",
+            "label": "Reject JSON list batches and enforce max aliases, max depth, and complexity ceilings",
+            "code_snippet": "if not isinstance(body, dict): return 400\nif aliases > 2 or depth > 3 or complexity > 15: return 400",
+            "explanation": "Bounding batch lists, alias counts, query depth, and weighted complexity neutralizes both auth-batching and DoS."
+          },
+          {
+            "id": "opt_c",
+            "label": "Cap aliases <= 3 while still accepting JSON array bodies",
+            "code_snippet": "items = body if isinstance(body, list) else [body]\nfor q in items: check_aliases(q, max=3)",
+            "explanation": "Allowing JSON arrays lets attackers pack many single-alias operations into one HTTP request."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -521,9 +1154,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "v1 Unprotected · Alias Multiplexing", "objective": "Execute >= 5 pin checks inside a single GraphQL query using field aliases.", "clue": "Inspect low.py: count how many verifyPin aliases trigger the batch-bypass status in one POST."},
-        "medium": {"label": "v2 Blocklist · JSON Batch Array", "objective": "Bypass the per-query alias cap using a JSON array of single operations.", "clue": "Check medium.py line 23: what happens when the JSON body is a list instead of a dict?"},
-        "high": {"label": "v3 Partial Guard · Recursive Depth", "objective": "Trigger deep nested traversal beyond safe recursion bounds.", "clue": "Check how high.py computes brace depth with compute_gql_depth() and which threshold triggers."}
+        "low": {
+          "label": "v1 Unprotected · Alias Multiplexing",
+          "objective": "Execute >= 5 pin checks inside a single GraphQL query using field aliases.",
+          "clue": "Inspect low.py: count how many verifyPin aliases trigger the batch-bypass status in one POST."
+        },
+        "medium": {
+          "label": "v2 Blocklist · JSON Batch Array",
+          "objective": "Bypass the per-query alias cap using a JSON array of single operations.",
+          "clue": "Check medium.py line 23: what happens when the JSON body is a list instead of a dict?"
+        },
+        "high": {
+          "label": "v3 Partial Guard · Recursive Depth",
+          "objective": "Trigger deep nested traversal beyond safe recursion bounds.",
+          "clue": "Check how high.py computes brace depth with compute_gql_depth() and which threshold triggers."
+        }
       },
       "recall_drill": {
         "id": "drill_19",
@@ -535,6 +1180,81 @@
         "cwe_id": "CWE-770",
         "cwe_label": "CWE-770 · Unbounded GraphQL Batching",
         "explanation": "Vulnerable: capping aliases per item still permits unlimited operations via a JSON array batch in a single HTTP request."
+      },
+      "patch_workbench": {
+        "prompt": "Stop GraphQL alias/batch brute-force attacks with AST complexity caps and per-operation rate limits.",
+        "language": "python",
+        "vulnerable_snippet": "# Single POST runs 50 aliased verifyPin checks under 1 HTTP request!\nquery { a1: verifyPin(pin: \"0001\") a2: verifyPin(pin: \"0002\") ... a50: verifyPin(pin: \"0050\") }",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Query Shape & Depth Guard",
+            "prompt": "How should the server limit oversized or aliased GraphQL payloads?",
+            "choices": [
+              {
+                "id": "ip_http_only",
+                "intent_label": "Rate-limit solely by HTTP POST count per minute",
+                "code_snippet": "limit_requests(per_min=30)",
+                "explanation": "One single POST carrying 50 aliases bypasses HTTP-level counters effortlessly.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "body_size_only",
+                "intent_label": "Cap raw JSON body at 64 KB with no AST check",
+                "code_snippet": "if len(body) > 65536: return 413",
+                "explanation": "Dozens of compact aliased mutations still fit inside a few kilobytes."
+              },
+              {
+                "id": "ast_cap",
+                "intent_label": "Parse AST to cap alias count, depth & disable array batching",
+                "code_snippet": "if alias_count > 2 or depth > 3 or complexity > 15: return 400",
+                "explanation": "Structural AST budgets block batch amplification before any resolver executes."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Per-Operation Throttling",
+            "prompt": "How should sensitive mutations like login be rate-limited?",
+            "choices": [
+              {
+                "id": "no_lockout",
+                "intent_label": "Rely on slow bcrypt hashing alone with no lockout",
+                "code_snippet": "verify_password(pw, h)",
+                "explanation": "Parallel aliased mutations still burn CPU and guess weak passwords."
+              },
+              {
+                "id": "sleep_delay",
+                "intent_label": "Add sleep(1) inside failed login resolver",
+                "code_snippet": "time.sleep(1)",
+                "explanation": "Simple delays tie up workers without stopping distributed bursts.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "op_cost_limit",
+                "intent_label": "Charge rate-limit budget per resolver call + lock account",
+                "code_snippet": "consume_quota(f'login:{username}', cost=1)",
+                "explanation": "Accounting every single aliased login call stops batch brute-force instantly."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "ast_cap",
+          "sink": "op_cost_limit"
+        },
+        "slot_tier_map": {
+          "boundary=ip_http_only|sink=no_lockout": "low",
+          "boundary=ip_http_only|sink=sleep_delay": "medium",
+          "boundary=ip_http_only|sink=op_cost_limit": "high",
+          "boundary=body_size_only|sink=no_lockout": "medium",
+          "boundary=body_size_only|sink=sleep_delay": "high",
+          "boundary=body_size_only|sink=op_cost_limit": "high",
+          "boundary=ast_cap|sink=no_lockout": "high",
+          "boundary=ast_cap|sink=sleep_delay": "high",
+          "boundary=ast_cap|sink=op_cost_limit": "impossible"
+        },
+        "default_tier": "low"
       }
     }
   }

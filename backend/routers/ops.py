@@ -5,7 +5,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from ..auth import hash_password
@@ -98,6 +98,9 @@ def _query_activity_items(
     other_cohort_usernames = (
         get_other_cohort_usernames(db, current_user.id) if is_moderator else set()
     )
+    term = search.strip().lower() if search else ""
+    escaped_term = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") if term else ""
+    like_term = f"%{escaped_term}%" if escaped_term else ""
     items: List[ActivityItemResponse] = []
 
     if normalized_type in {"all", "alert"}:
@@ -115,7 +118,16 @@ def _query_activity_items(
             q = db.query(Alert, Challenge.title).outerjoin(Challenge, Alert.challenge_id == Challenge.challenge_id)
         if challenge_id is not None:
             q = q.filter(Alert.challenge_id == challenge_id)
-        for alert, ch_title in q.order_by(Alert.timestamp.desc(), Alert.alert_id.desc()).all():
+        if like_term and term not in {"alert", "system"}:
+            q = q.filter(
+                or_(
+                    Alert.alert_type.ilike(like_term, escape="\\"),
+                    Alert.message.ilike(like_term, escape="\\"),
+                    Challenge.title.ilike(like_term, escape="\\"),
+                )
+            )
+        alert_fetch_cap = min(limit * 4, 20000) if is_moderator else limit
+        for alert, ch_title in q.order_by(Alert.timestamp.desc(), Alert.alert_id.desc()).limit(alert_fetch_cap).all():
             if is_moderator and not is_alert_visible_to_moderator(alert, other_cohort_usernames):
                 continue
             items.append(
@@ -145,7 +157,17 @@ def _query_activity_items(
             )
         if challenge_id is not None:
             q = q.filter(Attempt.challenge_id == challenge_id)
-        for attempt, username, ch_title in q.order_by(Attempt.timestamp.desc(), Attempt.attempt_id.desc()).all():
+        if like_term and term != "attempt":
+            q = q.filter(
+                or_(
+                    Attempt.payload_used.ilike(like_term, escape="\\"),
+                    Attempt.status.ilike(like_term, escape="\\"),
+                    Attacker.username.ilike(like_term, escape="\\"),
+                    Challenge.title.ilike(like_term, escape="\\"),
+                    (Challenge.title + " Exploit Attempt").ilike(like_term, escape="\\"),
+                )
+            )
+        for attempt, username, ch_title in q.order_by(Attempt.timestamp.desc(), Attempt.attempt_id.desc()).limit(limit).all():
             items.append(
                 ActivityItemResponse(
                     id=f"attempt-{attempt.attempt_id}",
@@ -173,7 +195,24 @@ def _query_activity_items(
             )
         if challenge_id is not None:
             q = q.filter(Defense.challenge_id == challenge_id)
-        for defense, username, ch_title in q.order_by(Defense.timestamp.desc(), Defense.defense_id.desc()).all():
+        if like_term and term != "defense":
+            defense_status_expr = case((Defense.verified.is_(True), "verified"), else_="unverified")
+            q = q.filter(
+                or_(
+                    Defense.security_level_applied.ilike(like_term, escape="\\"),
+                    Defender.username.ilike(like_term, escape="\\"),
+                    Challenge.title.ilike(like_term, escape="\\"),
+                    (Challenge.title + " Defense (" + Defense.security_level_applied + ")").ilike(like_term, escape="\\"),
+                    (
+                        "Security level set to "
+                        + Defense.security_level_applied
+                        + " ("
+                        + defense_status_expr
+                        + ")"
+                    ).ilike(like_term, escape="\\"),
+                )
+            )
+        for defense, username, ch_title in q.order_by(Defense.timestamp.desc(), Defense.defense_id.desc()).limit(limit).all():
             defense_status = "verified" if defense.verified else "unverified"
             items.append(
                 ActivityItemResponse(
@@ -189,7 +228,6 @@ def _query_activity_items(
                 )
             )
 
-    term = search.strip().lower() if search else ""
     if term:
         items = [
             item
@@ -990,19 +1028,18 @@ def export_activity_csv(
 
 
 def _compute_age_brackets(db: Session) -> dict[str, int]:
-    """Aggregate Attacker + Defender ages into anonymous cohort buckets (no raw age PII)."""
+    """Aggregate Attacker + Defender ages into anonymous cohort buckets via SQL CASE WHEN (no raw age PII)."""
     brackets = {"13-17": 0, "18-24": 0, "25-34": 0, "35+": 0, "unspecified": 0}
-    for (age_val,) in db.query(Attacker.age).all() + db.query(Defender.age).all():
-        if age_val is None:
-            brackets["unspecified"] += 1
-        elif age_val <= 17:
-            brackets["13-17"] += 1
-        elif age_val <= 24:
-            brackets["18-24"] += 1
-        elif age_val <= 34:
-            brackets["25-34"] += 1
-        else:
-            brackets["35+"] += 1
+    for model in (Attacker, Defender):
+        bucket = case(
+            (model.age.is_(None), "unspecified"),
+            (model.age <= 17, "13-17"),
+            (model.age <= 24, "18-24"),
+            (model.age <= 34, "25-34"),
+            else_="35+",
+        )
+        for key, cnt in db.query(bucket, func.count()).group_by(bucket).all():
+            brackets[key] = brackets.get(key, 0) + int(cnt)
     return brackets
 
 

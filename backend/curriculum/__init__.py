@@ -16,7 +16,9 @@ from .loader import (
     get_role_courses_catalog,
     get_role_courses_for_role,
     grade_patch_choice,
+    grade_patch_workbench_slots,
     grade_role_course_exam,
+    has_patch_workbench,
     is_ai_copilot_trap,
     resolve_drill_module_key,
 )
@@ -37,7 +39,9 @@ __all__ = [
     "get_role_courses_catalog",
     "get_role_courses_for_role",
     "grade_patch_choice",
+    "grade_patch_workbench_slots",
     "grade_role_course_exam",
+    "has_patch_workbench",
     "is_ai_copilot_trap",
     "resolve_drill_module_key",
 ]

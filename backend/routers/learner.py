@@ -1,9 +1,10 @@
 import datetime
+from types import SimpleNamespace
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from ..curriculum import (
     LAB_GUIDES,
@@ -17,6 +18,8 @@ from ..curriculum import (
     get_public_recall_drill,
     get_roadmap_catalog,
     grade_patch_choice,
+    grade_patch_workbench_slots,
+    has_patch_workbench,
     is_ai_copilot_trap,
 )
 from ..database import get_db
@@ -403,6 +406,7 @@ def get_role_course(
     enriched.pop("has_mini_exam", None)
     if enriched["mini_exam"] is not None:
         enriched["mini_exam"]["passed"] = enriched["exam_passed"]
+        enriched["mini_exam"]["score"] = enriched.get("last_score")
     prev_c, next_c = _adjacent_courses(course_id, current_user.role)
     enriched.update(
         {
@@ -619,6 +623,7 @@ def get_challenge_source(
         cross_stack_fixes=guide.get("cross_stack_fixes"),
         cross_role_debrief=guide.get("cross_role_debrief"),
         patch_quiz=guide["patch_quiz"],
+        patch_workbench=guide.get("patch_workbench") if current_user.role == "defender" else None,
         solved_tiers=solved_tiers,
         verified=verified_flag,
         request_mode=guide.get("request_mode", "form_param"),
@@ -729,6 +734,7 @@ def probe_challenge(
 def list_attempts(
     request: Request,
     attacker_id: Optional[int] = None,
+    limit: int = Query(default=500, ge=1, le=1000),
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -749,7 +755,7 @@ def list_attempts(
         )
     if effective_attacker_id is not None:
         q = q.filter(Attempt.attacker_id == effective_attacker_id)
-    rows = q.order_by(Attempt.timestamp.desc(), Attempt.attempt_id.desc()).all()
+    rows = q.order_by(Attempt.timestamp.desc(), Attempt.attempt_id.desc()).limit(limit).all()
     results = []
     for attempt, ch_title in rows:
         target_level, clean_payload = decode_tier_payload(attempt.payload_used)
@@ -806,10 +812,18 @@ def submit_attempt(
     }
     adapter = resolve_target_adapter(challenge.dvwa_page_ref)
     module_key = adapter.resolve_module(challenge.dvwa_page_ref)
+    ch_snapshot = SimpleNamespace(
+        challenge_id=challenge.challenge_id,
+        title=challenge.title,
+        difficulty=challenge.difficulty,
+        dvwa_page_ref=challenge.dvwa_page_ref,
+        reference_payload=challenge.reference_payload,
+    )
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db.get_bind())
+    db.close()
 
-    db.rollback()
     with adapter.acquire_slot(f"{current_user.role}:{current_user.id}"):
-        dvwa_result = _run_attack(adapter, challenge, attempt_in.payload_used, req_level, overrides)
+        dvwa_result = _run_attack(adapter, ch_snapshot, attempt_in.payload_used, req_level, overrides)
 
     wire_trace = None
     if dvwa_result is not None:
@@ -846,87 +860,89 @@ def submit_attempt(
 
     attempt_status = "success" if is_success else "failed"
 
-    attacker = (
-        db.query(Attacker)
-        .filter(Attacker.attacker_id == current_user.id)
-        .with_for_update()
-        .first()
-    )
-    if not attacker:
-        raise HTTPException(status_code=404, detail="Attacker not found")
-
-    challenge = db.query(Challenge).filter(Challenge.challenge_id == attempt_in.challenge_id).first()
-    if not challenge:
-        raise HTTPException(status_code=404, detail="Challenge not found")
-
-    base_points = DIFFICULTY_POINTS.get(challenge.difficulty.strip().lower(), 100)
-    multiplier = TIER_SCORE_MULTIPLIER.get(req_level, 1.0)
-
-    already_solved_tier = False
-    if is_success:
-        prior_successes = (
-            db.query(Attempt.payload_used)
-            .filter(
-                Attempt.attacker_id == current_user.id,
-                Attempt.challenge_id == challenge.challenge_id,
-                Attempt.status == "success",
-            )
-            .all()
+    with session_factory() as write_db:
+        attacker = (
+            write_db.query(Attacker)
+            .filter(Attacker.attacker_id == current_user.id)
+            .with_for_update()
+            .first()
         )
-        for (prev_payload,) in prior_successes:
-            prev_tier, _ = decode_tier_payload(prev_payload)
-            if prev_tier == req_level:
-                already_solved_tier = True
-                break
+        if not attacker:
+            raise HTTPException(status_code=404, detail="Attacker not found")
 
-    score = 0 if (not is_success or already_solved_tier) else int(round(base_points * multiplier))
+        challenge = write_db.query(Challenge).filter(Challenge.challenge_id == attempt_in.challenge_id).first()
+        if not challenge:
+            raise HTTPException(status_code=404, detail="Challenge not found")
 
-    now = utc_now_naive()
-    stored_payload = encode_tier_payload(attempt_in.payload_used, req_level)
-    attempt = Attempt(
-        attacker_id=current_user.id,
-        challenge_id=attempt_in.challenge_id,
-        payload_used=stored_payload,
-        target_security_level=req_level,
-        status=attempt_status,
-        timestamp=now,
-        score_earned=score,
-    )
-    db.add(attempt)
+        base_points = DIFFICULTY_POINTS.get(challenge.difficulty.strip().lower(), 100)
+        multiplier = TIER_SCORE_MULTIPLIER.get(req_level, 1.0)
 
-    alert = Alert(
-        challenge_id=challenge.challenge_id,
-        alert_type="EXPLOIT_ATTEMPT",
-        message=f"Attacker '{attacker.username}' launched {req_level} payload on '{challenge.title}' (Status: {attempt_status})",
-        timestamp=now,
-    )
-    db.add(alert)
-    db.commit()
-    db.refresh(attempt)
+        already_solved_tier = False
+        if is_success:
+            prior_successes = (
+                write_db.query(Attempt.payload_used)
+                .filter(
+                    Attempt.attacker_id == current_user.id,
+                    Attempt.challenge_id == challenge.challenge_id,
+                    Attempt.status == "success",
+                )
+                .all()
+            )
+            for (prev_payload,) in prior_successes:
+                prev_tier, _ = decode_tier_payload(prev_payload)
+                if prev_tier == req_level:
+                    already_solved_tier = True
+                    break
 
-    return AttemptResponse(
-        attempt_id=attempt.attempt_id,
-        attacker_id=attempt.attacker_id,
-        challenge_id=attempt.challenge_id,
-        challenge_title=challenge.title,
-        payload_used=attempt_in.payload_used,
-        status=attempt.status,
-        timestamp=attempt.timestamp,
-        score_earned=attempt.score_earned,
-        target_security_level=req_level,
-        verification_mode=verification_mode,
-        dvwa_http_status=dvwa_http_status,
-        dvwa_security_level=dvwa_security_level,
-        evidence=evidence,
-        wire_trace=wire_trace,
-        diagnostic=diagnostic,
-    )
+        score = 0 if (not is_success or already_solved_tier) else int(round(base_points * multiplier))
+
+        now = utc_now_naive()
+        stored_payload = encode_tier_payload(attempt_in.payload_used, req_level)
+        attempt = Attempt(
+            attacker_id=current_user.id,
+            challenge_id=attempt_in.challenge_id,
+            payload_used=stored_payload,
+            target_security_level=req_level,
+            status=attempt_status,
+            timestamp=now,
+            score_earned=score,
+        )
+        write_db.add(attempt)
+
+        alert = Alert(
+            challenge_id=challenge.challenge_id,
+            alert_type="EXPLOIT_ATTEMPT",
+            message=f"Attacker '{attacker.username}' launched {req_level} payload on '{challenge.title}' (Status: {attempt_status})",
+            timestamp=now,
+        )
+        write_db.add(alert)
+        write_db.commit()
+        write_db.refresh(attempt)
+
+        return AttemptResponse(
+            attempt_id=attempt.attempt_id,
+            attacker_id=attempt.attacker_id,
+            challenge_id=attempt.challenge_id,
+            challenge_title=challenge.title,
+            payload_used=attempt_in.payload_used,
+            status=attempt.status,
+            timestamp=attempt.timestamp,
+            score_earned=attempt.score_earned,
+            target_security_level=req_level,
+            verification_mode=verification_mode,
+            dvwa_http_status=dvwa_http_status,
+            dvwa_security_level=dvwa_security_level,
+            evidence=evidence,
+            wire_trace=wire_trace,
+            diagnostic=diagnostic,
+        )
 
 
 @router.get("/api/defenses", response_model=List[DefenseResponse], tags=["Defender"])
 def list_defenses(
     request: Request,
     defender_id: Optional[int] = None,
+    limit: int = Query(default=500, ge=1, le=1000),
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -947,7 +963,7 @@ def list_defenses(
         )
     if effective_defender_id is not None:
         q = q.filter(Defense.defender_id == effective_defender_id)
-    rows = q.order_by(Defense.timestamp.desc(), Defense.defense_id.desc()).all()
+    rows = q.order_by(Defense.timestamp.desc(), Defense.defense_id.desc()).limit(limit).all()
     return [
         DefenseResponse(
             defense_id=defense.defense_id,
@@ -988,13 +1004,12 @@ def submit_defense(
     guide_meta = get_public_guide(module_key)
 
     locate_ok = has_located_sink("defender", current_user.id, challenge.challenge_id)
-    if not locate_ok and defense_in.located_line is not None and module_key is not None:
-        sources_map = _fetch_sources(adapter, module_key)
-        vuln_lines = compute_vulnerable_lines(sources_map.get("low"), guide_meta.get("sink_pattern"))
-        line_ok, _ = verify_sink_line(defense_in.located_line, vuln_lines)
-        if line_ok:
-            mark_sink_located("defender", current_user.id, challenge.challenge_id, defense_in.located_line)
-            locate_ok = True
+    needs_locate_check = (
+        not locate_ok
+        and defense_in.located_line is not None
+        and module_key is not None
+    )
+    locate_sink_pattern = guide_meta.get("sink_pattern")
 
     prior_verified_check = (
         db.query(Defense.defense_id)
@@ -1008,12 +1023,7 @@ def submit_defense(
     if prior_verified_check is not None:
         locate_ok = True
 
-    defender_scope_row = (
-        db.query(Defender.moderator_id)
-        .filter(Defender.defender_id == current_user.id)
-        .first()
-    )
-    defender_mod_id = defender_scope_row[0] if defender_scope_row else None
+    defender_mod_id = defender.moderator_id
 
     cohort_q = (
         db.query(Attempt.payload_used)
@@ -1036,12 +1046,52 @@ def submit_defense(
     )
     cohort_payloads = [decode_tier_payload(raw_p)[1] for (raw_p,) in cohort_rows]
 
-    db.rollback()
+    # Server-authoritative Patch-Workbench grading & tier derivation (never trust spoofed client tier).
+    mapped_tier = None
+    slot_results: list[dict] = []
+    effective_level = defense_in.security_level_applied
+    has_wb = bool(module_key and has_patch_workbench(module_key))
+    use_workbench = bool(defense_in.slot_ids is not None and has_wb)
+    if use_workbench:
+        patch_correct, mapped_tier, patch_is_copilot_trap, patch_feedback, slot_results = (
+            grade_patch_workbench_slots(module_key, defense_in.slot_ids)
+        )
+        effective_level = mapped_tier
+    elif defense_in.patch_option_id:
+        patch_correct, patch_feedback = grade_patch_choice(module_key, defense_in.patch_option_id)
+        patch_is_copilot_trap = is_ai_copilot_trap(module_key, defense_in.patch_option_id)
+        if has_wb and not patch_correct and effective_level == "impossible":
+            effective_level = "high"
+    else:
+        patch_correct = False
+        patch_feedback = "Mandatory root-cause patch audit required: choose the fix option that removes the vulnerable sink."
+        patch_is_copilot_trap = False
+        if has_wb and effective_level == "impossible":
+            effective_level = "high"
+
+    ch_snapshot = SimpleNamespace(
+        challenge_id=challenge.challenge_id,
+        title=challenge.title,
+        difficulty=challenge.difficulty,
+        dvwa_page_ref=challenge.dvwa_page_ref,
+        reference_payload=challenge.reference_payload,
+    )
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db.get_bind())
+    db.close()
+
+    if needs_locate_check and not locate_ok:
+        sources_map = _fetch_sources(adapter, module_key)
+        vuln_lines = compute_vulnerable_lines(sources_map.get("low"), locate_sink_pattern)
+        line_ok, _ = verify_sink_line(defense_in.located_line, vuln_lines)
+        if line_ok:
+            mark_sink_located("defender", current_user.id, ch_snapshot.challenge_id, defense_in.located_line)
+            locate_ok = True
+
     with adapter.acquire_slot(f"{current_user.role}:{current_user.id}"):
         after_res, baseline_before, replay_matrix = _run_defense(
             adapter,
-            challenge,
-            defense_in.security_level_applied,
+            ch_snapshot,
+            effective_level,
             cohort_payloads,
         )
 
@@ -1059,12 +1109,12 @@ def submit_defense(
             detail=f"Live {adapter.engine_id.upper()} target container is unreachable — defense verification requires a live target.",
         )
     else:
-        replay_blocked = defense_in.security_level_applied in {"high", "impossible"}
+        replay_blocked = effective_level in {"high", "impossible"}
         verification_mode = "heuristic_fallback"
         dvwa_http_status = None
-        dvwa_security_level = defense_in.security_level_applied
+        dvwa_security_level = effective_level
         evidence = (
-            f"Heuristic evaluation: security tier '{defense_in.security_level_applied}' "
+            f"Heuristic evaluation: security tier '{effective_level}' "
             f"{'blocks' if replay_blocked else 'does not block'} the custom reference vector."
         )
         baseline_before = {
@@ -1082,104 +1132,99 @@ def submit_defense(
             }
         ]
 
-    if defense_in.patch_option_id:
-        patch_correct, patch_feedback = grade_patch_choice(module_key, defense_in.patch_option_id)
-        patch_is_copilot_trap = is_ai_copilot_trap(module_key, defense_in.patch_option_id)
-    else:
-        patch_correct = False
-        patch_feedback = "Mandatory root-cause patch audit required: choose the fix option that removes the vulnerable sink."
-        patch_is_copilot_trap = False
-
     verified = bool(locate_ok) and bool(patch_correct) and bool(replay_blocked)
     diagnostic = diagnose_defense(
         module_key,
-        defense_in.security_level_applied,
+        effective_level,
         replay_matrix,
         patch_correct,
         locate_ok,
     )
 
-    defender = (
-        db.query(Defender)
-        .filter(Defender.defender_id == current_user.id)
-        .with_for_update()
-        .first()
-    )
-    if not defender:
-        raise HTTPException(status_code=404, detail="Defender not found")
-
-    challenge = db.query(Challenge).filter(Challenge.challenge_id == defense_in.challenge_id).first()
-    if not challenge:
-        raise HTTPException(status_code=404, detail="Challenge not found")
-
-    prior_verified = (
-        db.query(Defense.defense_id)
-        .filter(
-            Defense.defender_id == current_user.id,
-            Defense.challenge_id == challenge.challenge_id,
-            Defense.verified.is_(True),
+    with session_factory() as write_db:
+        defender = (
+            write_db.query(Defender)
+            .filter(Defender.defender_id == current_user.id)
+            .with_for_update()
+            .first()
         )
-        .first()
-    )
-    prior_any = (
-        db.query(Defense.defense_id)
-        .filter(
-            Defense.defender_id == current_user.id,
-            Defense.challenge_id == challenge.challenge_id,
+        if not defender:
+            raise HTTPException(status_code=404, detail="Defender not found")
+
+        challenge = write_db.query(Challenge).filter(Challenge.challenge_id == defense_in.challenge_id).first()
+        if not challenge:
+            raise HTTPException(status_code=404, detail="Challenge not found")
+
+        prior_verified = (
+            write_db.query(Defense.defense_id)
+            .filter(
+                Defense.defender_id == current_user.id,
+                Defense.challenge_id == challenge.challenge_id,
+                Defense.verified.is_(True),
+            )
+            .first()
         )
-        .first()
-    )
-    if verified:
-        score = 0 if prior_verified else 150
-    else:
-        score = 0 if prior_any else 25
+        prior_any = (
+            write_db.query(Defense.defense_id)
+            .filter(
+                Defense.defender_id == current_user.id,
+                Defense.challenge_id == challenge.challenge_id,
+            )
+            .first()
+        )
+        if verified:
+            score = 0 if prior_verified else 150
+        else:
+            score = 0 if prior_any else 25
 
-    now = utc_now_naive()
-    defense = Defense(
-        defender_id=current_user.id,
-        challenge_id=defense_in.challenge_id,
-        security_level_applied=defense_in.security_level_applied,
-        verified=verified,
-        timestamp=now,
-        score_earned=score,
-    )
-    db.add(defense)
+        now = utc_now_naive()
+        defense = Defense(
+            defender_id=current_user.id,
+            challenge_id=defense_in.challenge_id,
+            security_level_applied=effective_level,
+            verified=verified,
+            timestamp=now,
+            score_earned=score,
+        )
+        write_db.add(defense)
 
-    alert = Alert(
-        challenge_id=challenge.challenge_id,
-        alert_type="DEFENSE_APPLIED",
-        message=(
-            f"Defender '{defender.username}' applied {defense_in.security_level_applied} "
-            f"security to '{challenge.title}' (Verified: {verified})"
-        ),
-        timestamp=now,
-    )
-    db.add(alert)
-    db.commit()
-    db.refresh(defense)
+        alert = Alert(
+            challenge_id=challenge.challenge_id,
+            alert_type="DEFENSE_APPLIED",
+            message=(
+                f"Defender '{defender.username}' applied {effective_level} "
+                f"security to '{challenge.title}' (Verified: {verified})"
+            ),
+            timestamp=now,
+        )
+        write_db.add(alert)
+        write_db.commit()
+        write_db.refresh(defense)
 
-    return DefenseResponse(
-        defense_id=defense.defense_id,
-        defender_id=defense.defender_id,
-        challenge_id=defense.challenge_id,
-        challenge_title=challenge.title,
-        security_level_applied=defense.security_level_applied,
-        verified=defense.verified,
-        timestamp=defense.timestamp,
-        score_earned=defense.score_earned,
-        verification_mode=verification_mode,
-        dvwa_http_status=dvwa_http_status,
-        dvwa_security_level=dvwa_security_level,
-        evidence=evidence,
-        baseline_before=baseline_before,
-        replay_matrix=replay_matrix,
-        sink_located=locate_ok,
-        patch_correct=patch_correct,
-        patch_feedback=patch_feedback,
-        patch_is_copilot_trap=patch_is_copilot_trap,
-        wire_trace=wire_trace,
-        diagnostic=diagnostic,
-    )
+        return DefenseResponse(
+            defense_id=defense.defense_id,
+            defender_id=defense.defender_id,
+            challenge_id=defense.challenge_id,
+            challenge_title=challenge.title,
+            security_level_applied=defense.security_level_applied,
+            verified=defense.verified,
+            timestamp=defense.timestamp,
+            score_earned=defense.score_earned,
+            verification_mode=verification_mode,
+            dvwa_http_status=dvwa_http_status,
+            dvwa_security_level=dvwa_security_level,
+            evidence=evidence,
+            baseline_before=baseline_before,
+            replay_matrix=replay_matrix,
+            sink_located=locate_ok,
+            patch_correct=patch_correct,
+            patch_feedback=patch_feedback,
+            patch_is_copilot_trap=patch_is_copilot_trap,
+            mapped_tier=mapped_tier,
+            slot_results=slot_results,
+            wire_trace=wire_trace,
+            diagnostic=diagnostic,
+        )
 
 
 @router.get("/api/alerts", response_model=List[AlertResponse], tags=["Alerts"])
@@ -1228,6 +1273,7 @@ def list_alerts(
             (Challenge.moderator_id == current_user.id) | (Challenge.moderator_id.is_(None)),
         )
         .order_by(Alert.timestamp.desc(), Alert.alert_id.desc())
+        .limit(min(limit * 4, 1000))
         .all()
     )
     return [a for a in rows if is_alert_visible_to_moderator(a, other_cohort_usernames)][:limit]
@@ -1408,9 +1454,18 @@ def ask_rag_mentor(
 
         sink_located = has_located_sink(current_user.role, current_user.id, ch.challenge_id)
         probed = has_probed_challenge(current_user.role, current_user.id, ch.challenge_id)
+        pending_adapter = adapter
+        pending_module_key = module_key
+    else:
+        pending_adapter = None
+        pending_module_key = None
 
+    # Release Postgres pool connection before slow range source, embedding, or Gemini network calls.
+    db.close()
+
+    if pending_adapter is not None and pending_module_key is not None:
         try:
-            fetched = _fetch_sources(adapter, module_key)
+            fetched = _fetch_sources(pending_adapter, pending_module_key)
             if isinstance(fetched, dict):
                 sources_by_tier = fetched
         except Exception:

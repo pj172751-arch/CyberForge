@@ -380,6 +380,7 @@ class ChallengeSourceResponse(BaseModel):
     cross_stack_fixes: Optional[dict] = None
     cross_role_debrief: Optional[dict] = None
     patch_quiz: dict
+    patch_workbench: Optional[dict] = None
     solved_tiers: list[str] = []
     verified: bool = False
     request_mode: Literal["form_param", "rest_json", "graphql", "ai_prompt", "mcp_json"] = "form_param"
@@ -542,7 +543,24 @@ class DefenseCreate(BaseModel):
     challenge_id: int
     security_level_applied: str
     patch_option_id: Optional[str] = Field(default=None, max_length=64)
+    slot_ids: Optional[Dict[str, str]] = None
     located_line: Optional[int] = Field(default=None, ge=1, le=5000)
+
+    @field_validator("slot_ids")
+    @classmethod
+    def validate_slot_ids(cls, v: Optional[Dict[str, str]]) -> Optional[Dict[str, str]]:
+        if v is None:
+            return None
+        if len(v) > 4:
+            raise ValueError("slot_ids must contain at most 4 entries")
+        cleaned: Dict[str, str] = {}
+        for k, val in v.items():
+            ck = str(k).strip()
+            cv = str(val).strip()
+            if not ck or len(ck) > 64 or not cv or len(cv) > 64:
+                raise ValueError("slot_ids keys and values must be 1-64 characters")
+            cleaned[ck] = cv
+        return cleaned
 
     @field_validator("security_level_applied")
     @classmethod
@@ -574,6 +592,8 @@ class DefenseResponse(BaseModel):
     patch_correct: Optional[bool] = None
     patch_feedback: Optional[str] = None
     patch_is_copilot_trap: Optional[bool] = None
+    mapped_tier: Optional[str] = None
+    slot_results: list[dict] = []
     wire_trace: Optional[dict] = None
     diagnostic: Optional[dict] = None
 

@@ -13,7 +13,7 @@ import backend.policy as policy_mod
 import backend.security as sec
 from backend.auth import hash_password
 from backend.database import Base, get_db
-from backend.models import Admin, Alert, Attempt, Attacker, Challenge, Defender, Moderator
+from backend.models import Admin, Alert, Attempt, Attacker, Challenge, Defender, Defense, Moderator
 
 
 class PolicyGatewayTestCase(unittest.TestCase):
@@ -1382,6 +1382,123 @@ class PolicyGatewayTestCase(unittest.TestCase):
             any(row["challenge_id"] == self.ch_b.challenge_id for row in mod_a_attempts.json()),
             "Moderator A must not observe unassigned trainee attempts on Moderator B private challenges",
         )
+
+    def test_wave1_bcrypt_72byte_guard_and_non_enumerating_public_signup(self):
+        from unittest.mock import patch
+        import backend.auth as auth_mod
+
+        # hash_password rejects >72 UTF-8 bytes without silent truncation or ValueError 500
+        with self.assertRaises(ValueError):
+            auth_mod.hash_password("é" * 40)  # 80 UTF-8 bytes
+
+        # verify_password calls dummy_verify_password and returns False on >72 UTF-8 bytes
+        with patch.object(auth_mod, "dummy_verify_password") as mock_dummy:
+            ok = auth_mod.verify_password("é" * 40, hash_password("ValidPassword#2026"))
+            self.assertFalse(ok)
+            mock_dummy.assert_called_once()
+
+        pub_headers = {
+            **self._plane_headers("public"),
+            "Origin": "http://127.0.0.1:8080",
+            "Sec-Fetch-Site": "same-origin",
+            "X-Real-IP": "10.90.0.5",
+        }
+        # >72B multibyte password rejected cleanly with 422 on signup
+        r_long = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "longpw_user",
+                "email": "longpw@cyberforge.dev",
+                "password": "é" * 40,
+                "role": "attacker",
+                "age": 22,
+                "accepted_terms": True,
+            },
+            headers=pub_headers,
+        )
+        self.assertEqual(r_long.status_code, 422)
+
+        # Duplicate public account returns uniform 409; colliding with Ops username does NOT shadow/leak Ops
+        r_dup_pub = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "att_alpha",
+                "email": "fresh_att_alpha@cyberforge.dev",
+                "password": "ValidPassword#2026",
+                "role": "attacker",
+                "age": 22,
+                "accepted_terms": True,
+            },
+            headers=pub_headers,
+        )
+        self.assertEqual(r_dup_pub.status_code, 409)
+        self.assertEqual(r_dup_pub.json()["detail"], "An account with those credentials already exists.")
+
+        r_ops_name = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "root_admin",
+                "email": "shadow_check@cyberforge.dev",
+                "password": "ValidPassword#2026",
+                "role": "attacker",
+                "age": 22,
+                "accepted_terms": True,
+            },
+            headers={**pub_headers, "X-Real-IP": "10.90.0.6"},
+        )
+        # Public signup is scoped strictly to (Attacker, Defender) — zero Ops username enumeration!
+        self.assertEqual(r_ops_name.status_code, 201)
+
+    def test_activity_composite_title_and_subtitle_search(self):
+        admin_client, _ = self._login("root_admin", "ops", "10.91.0.1")
+        ops_hdr = self._plane_headers("ops")
+
+        with self.TestingSessionLocal() as db:
+            now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+            db.add(
+                Defense(
+                    defender_id=self.def_a.defender_id,
+                    challenge_id=self.ch_a.challenge_id,
+                    security_level_applied="high",
+                    verified=False,
+                    timestamp=now,
+                    score_earned=25,
+                )
+            )
+            db.commit()
+
+        att_res = admin_client.get("/api/activity?search=sqli%20exploit", headers=ops_hdr)
+        self.assertEqual(att_res.status_code, 200)
+        att_items = att_res.json()
+        self.assertTrue(
+            any("SQLi Exploit Attempt" in item["title"] for item in att_items),
+            att_items,
+        )
+        self.assertTrue(
+            all(item["kind"] == "attempt" and "sqli exploit" in item["title"].lower() for item in att_items),
+            att_items,
+        )
+
+        def_res = admin_client.get("/api/activity?search=set%20to%20high", headers=ops_hdr)
+        self.assertEqual(def_res.status_code, 200)
+        def_items = def_res.json()
+        self.assertTrue(
+            any("Security level set to high" in item["subtitle"] for item in def_items),
+            def_items,
+        )
+        self.assertTrue(
+            all(item["kind"] == "defense" and "set to high" in item["subtitle"].lower() for item in def_items),
+            def_items,
+        )
+
+        # Short substring ("de") must still filter in SQL without dropping older rows,
+        # and LIKE wildcards ("%" / "_") must be escaped literally.
+        sub_res = admin_client.get("/api/activity?search=de&type=defense", headers=ops_hdr)
+        self.assertEqual(sub_res.status_code, 200)
+        self.assertTrue(any(item["kind"] == "defense" for item in sub_res.json()))
+        pct_res = admin_client.get("/api/activity?search=%25", headers=ops_hdr)
+        self.assertEqual(pct_res.status_code, 200)
+        self.assertEqual(pct_res.json(), [])
 
 
 if __name__ == "__main__":

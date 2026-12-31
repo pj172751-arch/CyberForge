@@ -362,6 +362,7 @@ def _chunk_foundations_and_courses() -> List[RagChunk]:
     chunks: List[RagChunk] = []
     foundations = get_foundations_catalog()
     for lab in foundations.labs:
+        lab_scope = "defender" if lab.id.startswith("D0.") else "both"
         chunks.append(
             _make_chunk(
                 chunk_id=f"foundation:{lab.id}",
@@ -369,7 +370,7 @@ def _chunk_foundations_and_courses() -> List[RagChunk]:
                 citation_label=f"foundations/{lab.id} · {lab.badge}",
                 title=f"Path 0 · {lab.title}",
                 module_key=None,
-                role_scope="both",
+                role_scope=lab_scope,
                 access_gate="public",
                 text=f"{lab.title}\n{lab.summary}\n{lab.prompt}\nKey insight: {lab.success_explanation}",
             )
@@ -404,9 +405,10 @@ def _chunk_foundations_and_courses() -> List[RagChunk]:
                 ).strip()
                 stype = "course_concept"
             else:
+                # Never index walkthrough answer lines or reasons into public RAG chunks.
                 body = (
                     f"{course.code} {course.title} · {sec.title} ({sec.language})\n"
-                    f"{sec.summary}\nKey line: L{sec.highlight_line} · {sec.highlight_reason}\n{takeaways}"
+                    f"{sec.summary}\n{takeaways}"
                 ).strip()
                 stype = "course_walkthrough"
             primary_mod = course.modules[0] if len(course.modules) == 1 else None

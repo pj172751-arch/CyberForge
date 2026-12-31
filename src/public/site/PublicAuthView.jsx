@@ -166,22 +166,7 @@ export default function PublicAuthView({
             </div>
           )}
 
-          <form onSubmit={onSubmit} autoComplete="off" className="space-y-3">
-            <input
-              type="text"
-              name="fakeusernameremembered"
-              style={{ display: 'none' }}
-              tabIndex={-1}
-              autoComplete="off"
-            />
-            <input
-              type="password"
-              name="fakepasswordremembered"
-              style={{ display: 'none' }}
-              tabIndex={-1}
-              autoComplete="off"
-            />
-
+          <form onSubmit={onSubmit} autoComplete="on" className="space-y-3">
             {isSignUp ? (
               <>
                 <div className="grid grid-cols-12 gap-3">
@@ -195,14 +180,14 @@ export default function PublicAuthView({
                     <input
                       id="cf-full-name"
                       type="text"
-                      name="cf_full_name"
+                      name="username"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       required
                       minLength={2}
                       maxLength={50}
                       placeholder="Alex Rivera"
-                      autoComplete="off"
+                      autoComplete="username"
                       className="w-full h-10 px-3 text-[14px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
                     />
                   </div>
@@ -243,12 +228,12 @@ export default function PublicAuthView({
                   <input
                     id="cf-user-email"
                     type="email"
-                    name="cf_user_email"
+                    name="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     placeholder="operator@cyberforge.dev"
-                    autoComplete="new-password"
+                    autoComplete="email"
                     className="w-full h-10 px-3 text-[14px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
                   />
                 </div>
@@ -264,12 +249,12 @@ export default function PublicAuthView({
                 <input
                   id="cf-user-email"
                   type="text"
-                  name="cf_user_email"
+                  name="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   placeholder="username or operator@cyberforge.dev"
-                  autoComplete="new-password"
+                  autoComplete="username"
                   className="w-full h-10 px-3 text-[14px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
                 />
               </div>
@@ -286,14 +271,14 @@ export default function PublicAuthView({
                 <input
                   id="cf-user-password"
                   type={showPassword ? 'text' : 'password'}
-                  name="cf_user_password"
+                  name="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   minLength={isSignUp ? 10 : undefined}
                   maxLength={isSignUp ? 72 : 256}
                   placeholder={isSignUp ? '10+ chars, letter + number/symbol' : 'Enter passphrase'}
-                  autoComplete="new-password"
+                  autoComplete={isSignUp ? 'new-password' : 'current-password'}
                   className="w-full h-10 px-3 pr-10 text-[14px] text-[#0B2620] bg-[#FFF3E6] border-2 border-[#004437]/30 rounded-sm focus:outline-none focus:border-[#004437] transition-colors placeholder:text-[#2D5148]/60"
                 />
                 <button

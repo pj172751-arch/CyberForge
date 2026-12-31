@@ -332,8 +332,8 @@ export default function AdminOverviewTab({
                   </div>
                   <div className="h-2 rounded-sm bg-[#EAE4D7] overflow-hidden">
                     <div
-                      className="h-full rounded-sm bg-[#047857] transition-[width] duration-300"
-                      style={{ width: `${row.pct}%` }}
+                      className="h-full w-full origin-left rounded-sm bg-[#047857] transition-transform duration-300 motion-reduce:transition-none"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(100, row.pct)) / 100})` }}
                     />
                   </div>
                 </div>
@@ -380,7 +380,7 @@ export default function AdminOverviewTab({
                         <Badge variant={getActivityStatusVariant(item.status)}>{item.status}</Badge>
                         <div className="flex items-center gap-1.5 text-xs font-mono text-[#4B5260] tabular-nums">
                           <span>{formatUtcTimestamp(item.timestamp)}</span>
-                          <ArrowRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                          <ArrowRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-[transform,opacity]" />
                         </div>
                       </div>
                       <p className="text-[13px] text-[#111317] font-medium leading-snug break-words">

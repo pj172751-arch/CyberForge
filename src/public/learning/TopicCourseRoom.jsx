@@ -30,6 +30,7 @@ import LessonConceptView from './LessonConceptView';
 import { ExplainSimplerButton, InlineCodeText } from './lessonPrimitives';
 const CourseMiniExam = lazy(() => import('./CourseMiniExam'));
 const SocraticMentorDrawer = lazy(() => import('./SocraticMentorDrawer'));
+const DefenseAcademyCourseRoom = lazy(() => import('./DefenseAcademyCourseRoom'));
 import {
   formatEngineLabel,
   getCourseCode,
@@ -702,10 +703,10 @@ function TopicCourseRoomInner({
               <div className="h-1.5 w-full rounded-full bg-[#EAE4D7] overflow-hidden">
                 <div
                   className={[
-                    'h-full transition-all duration-300',
+                    'h-full w-full origin-left transition-transform duration-300 motion-reduce:transition-none',
                     progressPct === 100 ? 'bg-[#047857]' : palette.accentBar,
                   ].join(' ')}
-                  style={{ width: `${progressPct}%` }}
+                  style={{ transform: `scaleX(${Math.max(0, Math.min(100, progressPct)) / 100})` }}
                 />
               </div>
             </div>
@@ -979,23 +980,42 @@ export default function TopicCourseRoom({
     ? String(courseDetail.course_id || courseDetail.track_id)
     : 'loading';
 
+  const isAcademyV2 = courseDetail?.course_format === 'academy_v2';
+
   return (
     <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-6 bg-[#F3EFE6] text-[#111317]">
       <SkeletonHandoff loading={loading && !courseDetail} variant="courseRoom">
         {courseDetail ? (
-          <TopicCourseRoomInner
-            key={courseKey}
-            user={user}
-            courseDetail={courseDetail}
-            onBackToCourses={onBackToCourses}
-            onOpenDashboard={onOpenDashboard}
-            onLaunchLab={onLaunchLab}
-            onSubmitExam={onSubmitExam}
-            onOpenNextCourse={onOpenNextCourse}
-            initialUnitId={initialUnitId}
-            codeFontSize={effectiveFontSize}
-            codeLineWrap={effectiveLineWrap}
-          />
+          isAcademyV2 ? (
+            <Suspense fallback={<div className="p-6"><SkeletonRows rows={6} /></div>}>
+              <DefenseAcademyCourseRoom
+                key={courseKey}
+                user={user}
+                courseDetail={courseDetail}
+                onBackToCourses={onBackToCourses}
+                onOpenDashboard={onOpenDashboard}
+                onSubmitExam={onSubmitExam}
+                onOpenNextCourse={onOpenNextCourse}
+                initialUnitId={initialUnitId}
+                codeFontSize={effectiveFontSize}
+                codeLineWrap={effectiveLineWrap}
+              />
+            </Suspense>
+          ) : (
+            <TopicCourseRoomInner
+              key={courseKey}
+              user={user}
+              courseDetail={courseDetail}
+              onBackToCourses={onBackToCourses}
+              onOpenDashboard={onOpenDashboard}
+              onLaunchLab={onLaunchLab}
+              onSubmitExam={onSubmitExam}
+              onOpenNextCourse={onOpenNextCourse}
+              initialUnitId={initialUnitId}
+              codeFontSize={effectiveFontSize}
+              codeLineWrap={effectiveLineWrap}
+            />
+          )
         ) : null}
       </SkeletonHandoff>
     </div>

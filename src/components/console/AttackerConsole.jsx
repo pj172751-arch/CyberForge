@@ -103,12 +103,6 @@ import {
 } from '../../public/learning/useCourseData';
 
 const DIFFICULTY_POINTS = { easy: 50, medium: 100, hard: 250 };
-const TARGET_STATUS_FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'unsolved', label: 'Unsolved' },
-  { id: 'attempted', label: 'Attempted' },
-  { id: 'solved', label: 'Solved' },
-];
 const ATTEMPT_STATUS_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'success', label: 'Verified' },
@@ -191,9 +185,6 @@ export default function AttackerConsole({
   const skipNextUrlResetRef = useRef(null);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [difficultyFilter, setDifficultyFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
   const [attemptsPage, setAttemptsPage] = useState(1);
 
   const [tracks, setTracks] = useState([]);
@@ -249,7 +240,6 @@ export default function AttackerConsole({
   const [auditedLine, setAuditedLine] = useState(null);
   const [jumpContext, setJumpContext] = useState(null);
   const [transferViewedByChallenge, setTransferViewedByChallenge] = useState({});
-  const [catalogOpen, setCatalogOpen] = useState(false);
   const [sourceState, setSourceState] = useState({ challengeId: null, data: null });
   const [payloadText, setPayloadText] = useState('');
   const [draftRestored, setDraftRestored] = useState(false);
@@ -798,32 +788,6 @@ export default function AttackerConsole({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [challenges]);
 
-  const filteredChallenges = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return challenges.filter((ch) => {
-      const summary = attemptSummaryByChallenge.get(ch.challenge_id);
-      if (categoryFilter !== 'all' && (ch.vulnerability_type || '').trim() !== categoryFilter) {
-        return false;
-      }
-      if (
-        difficultyFilter !== 'all' &&
-        (ch.difficulty || '').trim().toLowerCase() !== difficultyFilter
-      ) {
-        return false;
-      }
-      if (statusFilter === 'solved' && !summary?.solved) return false;
-      if (statusFilter === 'attempted' && (!summary || summary.count === 0)) return false;
-      if (statusFilter === 'unsolved' && summary?.solved) return false;
-      if (!q) return true;
-      return (
-        (ch.title || '').toLowerCase().includes(q) ||
-        (ch.vulnerability_type || '').toLowerCase().includes(q) ||
-        (ch.difficulty || '').toLowerCase().includes(q) ||
-        (ch.dvwa_page_ref || '').toLowerCase().includes(q)
-      );
-    });
-  }, [challenges, categoryFilter, difficultyFilter, statusFilter, searchQuery, attemptSummaryByChallenge]);
-
   const filteredAttempts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return attempts.filter((item) => {
@@ -923,13 +887,6 @@ export default function AttackerConsole({
       challenges.find((ch) => (ch.difficulty || '').toLowerCase() === 'hard') || challenges[0];
     selectChallenge(hardTarget, { focusEditor: true });
   }, [challenges, roadmap, tracks, user, selectedChallengeId, attemptSummaryByChallenge, selectChallenge]);
-
-  function resetTargetFilters() {
-    setCategoryFilter('all');
-    setDifficultyFilter('all');
-    setStatusFilter('all');
-    setSearchQuery('');
-  }
 
   function buildWorkbenchOverrides() {
     const overrides = {};
@@ -1263,12 +1220,6 @@ export default function AttackerConsole({
     { label: 'Solved', value: stats.solved, detail: `${stats.successRate}% hit rate`, icon: CheckCircle, accent: 'green' },
     { label: 'Total Score', value: stats.totalScore, detail: 'Cumulative XP earned', icon: Trophy, accent: 'red' },
   ];
-
-  const hasActiveTargetFilters =
-    categoryFilter !== 'all' ||
-    difficultyFilter !== 'all' ||
-    statusFilter !== 'all' ||
-    Boolean(searchQuery);
 
   const searchPlaceholder =
     activeTab === 'attempts'
@@ -2195,149 +2146,6 @@ export default function AttackerConsole({
             />
           </div>
         )}
-
-        {/* All Labs Catalog Drawer */}
-        <SlideOverInspector
-          open={catalogOpen}
-          onClose={() => setCatalogOpen(false)}
-          title="All Offensive Labs"
-          subtitle={`${stats.solved} of ${stats.available} targets compromised · ${stats.totalScore} XP`}
-          badge={<Badge variant="red">{filteredChallenges.length} shown</Badge>}
-          footer={
-            <div className="flex items-center justify-between w-full gap-2">
-              {hasActiveTargetFilters ? (
-                <Button variant="ghost" size="sm" onClick={resetTargetFilters}>
-                  Reset Filters
-                </Button>
-              ) : (
-                <span className="text-xs text-[#4B5260] font-mono">
-                  {categories.length} categories
-                </span>
-              )}
-              <Button variant="secondary" size="sm" onClick={() => setCatalogOpen(false)}>
-                Close
-              </Button>
-            </div>
-          }
-        >
-          <div className="space-y-4">
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
-                <Select
-                  aria-label="Filter by category"
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                >
-                  <option value="all">All Categories</option>
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  aria-label="Filter by difficulty"
-                  value={difficultyFilter}
-                  onChange={(e) => setDifficultyFilter(e.target.value)}
-                >
-                  <option value="all">All Difficulties</option>
-                  <option value="easy">Easy (50 pts)</option>
-                  <option value="medium">Medium (100 pts)</option>
-                  <option value="hard">Hard (250 pts)</option>
-                </Select>
-              </div>
-
-              <div
-                role="group"
-                aria-label="Filter by solve status"
-                className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-[#EAE4D7] border border-[#111317]/15"
-              >
-                {TARGET_STATUS_FILTERS.map((opt) => {
-                  const active = statusFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setStatusFilter(opt.id)}
-                      className={[
-                        'flex-1 px-2.5 py-1 rounded text-xs font-semibold transition-colors',
-                        active
-                          ? 'bg-[#D92D20] text-[#FAF8F3]'
-                          : 'text-[#4B5260] hover:text-[#111317]',
-                      ].join(' ')}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {filteredChallenges.length === 0 ? (
-              <div className="p-6 rounded-lg bg-[#EAE4D7]/50 border border-[#111317]/15 text-center space-y-2">
-                <p className="text-[14px] text-[#4B5260]">
-                  No target modules match your active filter criteria.
-                </p>
-                {hasActiveTargetFilters && (
-                  <Button variant="secondary" size="sm" onClick={resetTargetFilters}>
-                    Clear Filters
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="divide-y divide-[#111317]/12 rounded-lg border border-[#111317]/15 bg-[#FAF8F3]">
-                {filteredChallenges.map((ch) => {
-                  const summary = attemptSummaryByChallenge.get(ch.challenge_id);
-                  const points = getPointsForDifficulty(ch.difficulty);
-                  const isSelected = selectedChallengeId === ch.challenge_id;
-                  return (
-                    <button
-                      key={ch.challenge_id}
-                      type="button"
-                      onClick={() => {
-                        selectChallenge(ch, { focusEditor: false });
-                        setCatalogOpen(false);
-                      }}
-                      className={[
-                        'w-full text-left px-3.5 py-3 flex items-start justify-between gap-3 transition-colors',
-                        isSelected ? 'bg-[#D92D20]/10' : 'hover:bg-[#EAE4D7]/50',
-                      ].join(' ')}
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[14px] font-bold text-[#111317]">
-                            {ch.title}
-                          </span>
-                          <Badge variant={getDifficultyVariant(ch.difficulty)}>
-                            {ch.difficulty}
-                          </Badge>
-                        </div>
-                        <div className="text-xs text-[#4B5260] truncate">
-                          {ch.vulnerability_type} ·{' '}
-                          <span className="font-mono text-[#111317]">
-                            {formatLabRoute(ch.dvwa_page_ref)}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span className="text-xs font-mono font-semibold tabular-nums text-[#111317]">
-                          {points} pts
-                        </span>
-                        {summary?.solved ? (
-                          <Badge variant="green">Solved</Badge>
-                        ) : summary?.count > 0 ? (
-                          <Badge variant="amber">{summary.count} tries</Badge>
-                        ) : (
-                          <Badge variant="neutral">Ready</Badge>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </SlideOverInspector>
       </div>
     );
   }

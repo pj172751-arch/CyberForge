@@ -1534,10 +1534,89 @@ def verify_defense(
     any_breached = any(row["exploited"] for row in replay_matrix)
     breached_labels = [row["label"] for row in replay_matrix if row["exploited"]]
     primary = first_breach or first_result
+
+    # Append benign-traffic health check ("Normal User OK") without mutating shared DVWA state.
+    # For stateful/token modules (csrf, xss_s, upload, weak_id, javascript, captcha, brute),
+    # issue a strictly read-only GET page check so there are zero fake-200s or state mutations.
+    _get_only_modules = {"csrf", "xss_s", "upload", "weak_id", "javascript", "captcha", "brute"}
+    _idempotent_benign_payloads = {
+        "sqli": "1",
+        "sqli_blind": "1",
+        "exec": "127.0.0.1",
+        "xss_r": "Alice",
+        "fi": "include.php",
+        "xss_d": "English",
+        "csp": "",
+    }
+    try:
+        if module_key in _get_only_modules:
+            with _create_dvwa_session(level) as sess:
+                get_resp = sess.get(
+                    f"/vulnerabilities/{module_key}/",
+                    timeout=min(_get_timeout(), 6.0),
+                )
+                body_lower = (get_resp.text or "").lower()
+                legit_ok = get_resp.status_code == 200 and (
+                    "<form" in body_lower or "set-cookie" in {k.lower() for k in get_resp.headers.keys()}
+                )
+                replay_matrix.append(
+                    {
+                        "id": "legitimate_check",
+                        "label": "Normal User Page Availability",
+                        "exploited": not legit_ok,
+                        "http_status": get_resp.status_code,
+                        "evidence": (
+                            "Read-only GET confirmed page renders normally (zero state mutation)."
+                            if legit_ok
+                            else f"Page render returned HTTP {get_resp.status_code} or missing expected form."
+                        ),
+                    }
+                )
+        elif module_key in _idempotent_benign_payloads:
+            benign_res = _execute_module(
+                module_key,
+                _idempotent_benign_payloads[module_key],
+                level,
+                internal_defense_check=False,
+            )
+            if benign_res is not None:
+                ev_lower = (benign_res.evidence or "").lower()
+                if module_key == "sqli":
+                    # Confirm at least one legitimate row returned without a SQL syntax error.
+                    pos_ok = (
+                        "syntax error" not in ev_lower
+                        and ("first name:" in ev_lower or "returned 1 row" in ev_lower)
+                    )
+                else:
+                    pos_ok = "syntax error" not in ev_lower
+                legit_ok = benign_res.http_status == 200 and not benign_res.matched and pos_ok
+                replay_matrix.append(
+                    {
+                        "id": "legitimate_check",
+                        "label": "Normal User Traffic Check",
+                        "exploited": not legit_ok,
+                        "http_status": benign_res.http_status,
+                        "evidence": (
+                            f"Normal user request served cleanly (HTTP {benign_res.http_status})."
+                            if legit_ok
+                            else f"Normal user check unexpectedly failed or matched (HTTP {benign_res.http_status})."
+                        ),
+                    }
+                )
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "Benign DVWA health probe failed for %s (%s): %s",
+            module_key,
+            level,
+            type(exc).__name__,
+        )
+
     aggregate_evidence = (
         f"Breached on '{level}' security by: {', '.join(breached_labels[:3])}."
         if any_breached
-        else f"Blocked all {len(replay_matrix)} replay vector(s) across multi-tier and cohort exploits."
+        else f"Blocked all {sum(1 for r in replay_matrix if r['id'] != 'legitimate_check')} replay vector(s) across multi-tier and cohort exploits."
     )
     after_res = DvwaCheckResult(
         matched=any_breached,

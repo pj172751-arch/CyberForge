@@ -8,6 +8,9 @@ import {
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/primitives';
 import { ExplainSimplerButton, TaintPipelineGrid } from './lessonPrimitives';
+import DefenseLayerDrill from './sandboxes/DefenseLayerDrill';
+import PatchSlotDrill from './sandboxes/PatchSlotDrill';
+import SocTriageDrill from './sandboxes/SocTriageDrill';
 
 const DIFF_BADGE = {
   vulnerable: 'bg-[#D92D20]/10 text-[#B42318] border-[#D92D20]/30',
@@ -24,9 +27,31 @@ function runSinglePassStrip(rawInput, blockedTokens) {
     if (tok) output = output.split(tok).join('');
   }
   const lowerOut = output.toLowerCase();
-  const bypassed = tokens.some((tok) => tok && lowerOut.includes(tok.toLowerCase()));
+  const bypassed = tokens.some((tok) => {
+    const t = String(tok || '').trim().toLowerCase();
+    return t && lowerOut.includes(t);
+  });
   const changed = output !== safeInput;
   return { input: safeInput, output, bypassed, changed };
+}
+
+/** Fixed allowlist simulator (zero user-controlled regex compilation). */
+function runAllowlistCheck(rawInput, allowlistMode) {
+  const safeInput = String(rawInput || '').slice(0, 240);
+  const fnName = String(allowlistMode?.function_name || '');
+  const isIpv4 = /ipv4/i.test(fnName);
+  if (isIpv4) {
+    const parts = safeInput.split('.');
+    const valid =
+      parts.length === 4 &&
+      parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) >= 0 && Number(p) <= 255);
+    return { valid, label: valid ? 'Allowed IPv4' : 'Rejected (Not Strict IPv4)' };
+  }
+  const valid = /^[a-zA-Z0-9._-]+$/.test(safeInput);
+  return {
+    valid,
+    label: valid ? 'Allowed Safe Filename' : 'Rejected by Allowlist (Escaped as Text if Free-Form)',
+  };
 }
 
 export default function FoundationSandboxUnit({
@@ -46,10 +71,18 @@ export default function FoundationSandboxUnit({
     [config.steps]
   );
   const filterSandbox = config.filter_sandbox || null;
+  const allowlistMode = filterSandbox?.allowlist_mode || null;
   const taintNodes = Array.isArray(config.taint_nodes) ? config.taint_nodes : [];
   const diffTiers = Array.isArray(config.diff_tiers) ? config.diff_tiers : [];
+  const socTriageCases = Array.isArray(config.soc_triage_cases) ? config.soc_triage_cases : [];
+  const patchSlotSandbox = config.patch_slot_sandbox || null;
+  const defenseLayersSandbox = config.defense_layers_sandbox || null;
+  const hasSpecializedDrill =
+    socTriageCases.length > 0 || Boolean(patchSlotSandbox) || Boolean(defenseLayersSandbox);
 
   const [answers, setAnswers] = useState({});
+  const [specializedCleared, setSpecializedCleared] = useState(false);
+  const [sandboxMode, setSandboxMode] = useState('blocklist');
   const [sandboxInput, setSandboxInput] = useState(
     () => filterSandbox?.preset_inputs?.[0] || '../config.php'
   );
@@ -62,17 +95,31 @@ export default function FoundationSandboxUnit({
     [filterSandbox, sandboxInput]
   );
 
-  const allCorrect =
-    steps.length > 0 &&
+  const allowResult = useMemo(
+    () => (allowlistMode ? runAllowlistCheck(sandboxInput, allowlistMode) : null),
+    [allowlistMode, sandboxInput]
+  );
+
+  const stepsDone =
+    steps.length === 0 ||
     steps.every((step) => answers[step.id] && answers[step.id] === step.correct_id);
+  const allCorrect =
+    (steps.length > 0 || hasSpecializedDrill) &&
+    stepsDone &&
+    (!hasSpecializedDrill || specializedCleared);
+
+  function handleSpecializedCleared() {
+    setSpecializedCleared(true);
+    if (stepsDone) onMarkComplete?.();
+  }
 
   function handleSelectOption(step, optionId) {
     const nextAnswers = { ...answers, [step.id]: optionId };
     setAnswers(nextAnswers);
-    const doneNow =
-      steps.length > 0 &&
+    const doneSteps =
+      steps.length === 0 ||
       steps.every((s) => nextAnswers[s.id] && nextAnswers[s.id] === s.correct_id);
-    if (doneNow) onMarkComplete?.();
+    if (doneSteps && (!hasSpecializedDrill || specializedCleared)) onMarkComplete?.();
   }
 
   const explainPrompt = `I am practicing the "${lab?.title || 'interactive sandbox'}" micro-lab in ${
@@ -138,8 +185,33 @@ export default function FoundationSandboxUnit({
         </div>
       )}
 
+      {/* Specialized Defender Academy Drills (D0.2 / D0.3 / D0.4 / D0.7 / D0.8 / D0.9 / D0.10) */}
+      {socTriageCases.length > 0 && (
+        <SocTriageDrill
+          cases={socTriageCases}
+          palette={palette}
+          onAllCleared={handleSpecializedCleared}
+          codeFontSize={codeFontSize}
+        />
+      )}
+      {patchSlotSandbox && (
+        <PatchSlotDrill
+          sandbox={patchSlotSandbox}
+          palette={palette}
+          onCleared={handleSpecializedCleared}
+          codeFontSize={codeFontSize}
+        />
+      )}
+      {defenseLayersSandbox && (
+        <DefenseLayerDrill
+          sandbox={defenseLayersSandbox}
+          palette={palette}
+          onCleared={handleSpecializedCleared}
+        />
+      )}
+
       {/* Wrapped Specimen Code / Wire Block */}
-      {lab?.code_or_wire && (
+      {lab?.code_or_wire && !hasSpecializedDrill && (
         <div className="cf-darkroom rounded-lg bg-[#0E1014] text-[#ECEFF4] border border-[#111317] overflow-hidden">
           <div className="px-4 py-1.5 bg-[#92400E]/30 border-b border-[#F59E0B]/35 text-xs font-mono font-bold uppercase tracking-wider text-[#FDE68A]">
             {lab.interaction_type === 'wire_inspect' ? 'Captured Request Specimen' : 'What the Server Runs'}
@@ -153,7 +225,7 @@ export default function FoundationSandboxUnit({
         </div>
       )}
 
-      {/* Live Single-Pass Filter Sandbox (L0.3) */}
+      {/* Live Single-Pass Filter Sandbox (L0.3 + D0.5/D0.6 Allowlist Mode Flip) */}
       {filterSandbox && simResult && (
         <section
           aria-label="Live filter bypass sandbox"
@@ -163,9 +235,34 @@ export default function FoundationSandboxUnit({
             <label htmlFor={`sb-input-${lab.id}`} className="text-xs font-mono font-bold uppercase text-[#111317]">
               Try Your Own Input (Safe Offline Simulator)
             </label>
-            <span className="text-xs font-mono text-[#4B5260]">
-              max 240 chars
-            </span>
+            {allowlistMode ? (
+              <div role="group" aria-label="Validation mode" className="inline-flex rounded border border-[#111317]/20 overflow-hidden bg-[#FAF8F3]">
+                <button
+                  type="button"
+                  aria-pressed={sandboxMode === 'blocklist'}
+                  onClick={() => setSandboxMode('blocklist')}
+                  className={[
+                    'px-2.5 py-1 text-xs font-mono font-bold cursor-pointer transition-colors',
+                    sandboxMode === 'blocklist' ? 'bg-[#111317] text-[#FAF8F3]' : 'text-[#4B5260] hover:text-[#111317]',
+                  ].join(' ')}
+                >
+                  Blocklist Mode
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={sandboxMode === 'allowlist'}
+                  onClick={() => setSandboxMode('allowlist')}
+                  className={[
+                    'px-2.5 py-1 text-xs font-mono font-bold cursor-pointer transition-colors',
+                    sandboxMode === 'allowlist' ? 'bg-[#047857] text-[#FAF8F3]' : 'text-[#4B5260] hover:text-[#111317]',
+                  ].join(' ')}
+                >
+                  Allowlist Mode
+                </button>
+              </div>
+            ) : (
+              <span className="text-xs font-mono text-[#4B5260]">max 240 chars</span>
+            )}
           </div>
 
           <input
@@ -178,50 +275,88 @@ export default function FoundationSandboxUnit({
             className="w-full h-10 px-3 rounded-md border border-[#111317]/25 bg-white font-mono text-sm text-[#111317] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111317]"
           />
 
-          {Array.isArray(filterSandbox.preset_inputs) && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-mono text-[#4B5260] mr-1">Presets:</span>
-              {filterSandbox.preset_inputs.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setSandboxInput(preset)}
-                  className="px-2.5 py-1 rounded border border-[#111317]/20 bg-[#FAF8F3] hover:bg-[#EAE4D7] text-xs font-mono text-[#111317] cursor-pointer transition-colors"
+          <div className="space-y-1.5">
+            {Array.isArray(filterSandbox.preset_inputs) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-mono text-[#4B5260] mr-1">Attack tests:</span>
+                {filterSandbox.preset_inputs.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setSandboxInput(preset)}
+                    className="px-2.5 py-1 rounded border border-[#D92D20]/25 bg-[#FAF8F3] hover:bg-[#FEE4E2]/50 text-xs font-mono text-[#111317] cursor-pointer transition-colors"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            )}
+            {Array.isArray(filterSandbox.honest_inputs) && filterSandbox.honest_inputs.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-mono text-[#4B5260] mr-1">Honest users:</span>
+                {filterSandbox.honest_inputs.map((honest) => (
+                  <button
+                    key={honest}
+                    type="button"
+                    onClick={() => setSandboxInput(honest)}
+                    className="px-2.5 py-1 rounded border border-[#047857]/30 bg-[#FAF8F3] hover:bg-[#047857]/10 text-xs font-mono text-[#047857] cursor-pointer transition-colors"
+                  >
+                    {honest}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {sandboxMode === 'allowlist' && allowResult ? (
+            <div className="rounded-md bg-[#0E1014] border border-[#047857]/60 p-3.5 space-y-2 text-xs font-mono">
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-[#6EE7B7] font-bold">{allowlistMode.function_name}</span>
+                <span
+                  className={[
+                    'px-2 py-0.5 rounded font-bold uppercase shrink-0',
+                    allowResult.valid
+                      ? 'bg-[#047857]/25 text-[#6EE7B7]'
+                      : 'bg-[#F59E0B]/25 text-[#FDE68A]',
+                  ].join(' ')}
                 >
-                  {preset}
-                </button>
-              ))}
+                  {allowResult.label}
+                </span>
+              </div>
+              <p className="text-[#CBD5E1] font-sans text-xs leading-relaxed">
+                {allowlistMode.description}
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-md bg-[#0E1014] border border-[#111317] p-3.5 space-y-2 text-xs font-mono">
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-[#9CA3AF] shrink-0">SURVIVING OUTPUT</span>
+                <span
+                  className={[
+                    'px-2 py-0.5 rounded font-bold uppercase',
+                    simResult.bypassed
+                      ? 'bg-[#D92D20]/25 text-[#FCA5A5]'
+                      : !simResult.input.trim()
+                        ? 'bg-white/10 text-[#CBD5E1]'
+                        : simResult.changed
+                          ? 'bg-[#047857]/25 text-[#6EE7B7]'
+                          : 'bg-white/10 text-[#CBD5E1]',
+                  ].join(' ')}
+                >
+                  {simResult.bypassed
+                    ? 'Bypassed!'
+                    : !simResult.input.trim()
+                      ? 'Empty'
+                      : simResult.changed
+                        ? 'Stripped'
+                        : 'No Match'}
+                </span>
+              </div>
+              <div className="text-[#ECEFF4] break-all whitespace-pre-wrap text-[13.5px]">
+                {simResult.output || '(empty string)'}
+              </div>
             </div>
           )}
-
-          <div className="rounded-md bg-[#0E1014] border border-[#111317] p-3.5 space-y-2 text-xs font-mono">
-            <div className="flex items-start justify-between gap-3">
-              <span className="text-[#9CA3AF] shrink-0">SURVIVING OUTPUT</span>
-              <span
-                className={[
-                  'px-2 py-0.5 rounded font-bold uppercase',
-                  simResult.bypassed
-                    ? 'bg-[#D92D20]/25 text-[#FCA5A5]'
-                    : !simResult.input.trim()
-                      ? 'bg-white/10 text-[#CBD5E1]'
-                      : simResult.changed
-                        ? 'bg-[#047857]/25 text-[#6EE7B7]'
-                        : 'bg-white/10 text-[#CBD5E1]',
-                ].join(' ')}
-              >
-                {simResult.bypassed
-                  ? 'Bypassed!'
-                  : !simResult.input.trim()
-                    ? 'Empty'
-                    : simResult.changed
-                      ? 'Stripped'
-                      : 'No Match'}
-              </span>
-            </div>
-            <div className="text-[#ECEFF4] break-all whitespace-pre-wrap text-[13.5px]">
-              {simResult.output || '(empty string)'}
-            </div>
-          </div>
           {filterSandbox.expected_bypass_hint && (
             <p className="text-xs text-[#4B5260]">Hint: {filterSandbox.expected_bypass_hint}</p>
           )}

@@ -147,7 +147,7 @@ def _resolve_guide(module_key: Optional[str]) -> dict:
 def get_roadmap_catalog() -> dict:
     """Return spoiler-free hierarchical curriculum roadmap (paths, courses, foundations, placement, module cards)."""
     paths_cat = get_paths_catalog().model_dump()
-    found_cat = get_foundations_catalog().model_dump()
+    raw_found = get_foundations_catalog()
     module_cards = {
         key: {
             "module_key": guide["module_key"],
@@ -169,12 +169,16 @@ def get_roadmap_catalog() -> dict:
         "courses": paths_cat["courses"],
         "upcoming_module_titles": paths_cat.get("upcoming_module_titles", {}),
         "foundations": {
-            "course_id": found_cat["course_id"],
-            "title": found_cat["title"],
-            "subtitle": found_cat["subtitle"],
-            "labs": found_cat["labs"],
+            "course_id": raw_found.course_id,
+            "title": raw_found.title,
+            "subtitle": raw_found.subtitle,
+            "labs": [
+                _serialize_public_foundation_lab(lab)
+                for lab in raw_found.labs
+                if lab.id.startswith("L0.")
+            ],
         },
-        "placement_check": found_cat["placement_check"],
+        "placement_check": raw_found.placement_check.model_dump(),
         "module_cards": module_cards,
     }
 
@@ -214,8 +218,42 @@ def get_public_guide(
         "options": public_options,
     }
     taint_pipeline = guide.get("taint_pipeline", [])
-    predict_check = guide.get("predict_check")
+    raw_predict = guide.get("predict_check")
+    predict_check = (
+        {
+            "prompt": raw_predict.get("prompt", ""),
+            "options": [{"id": o["id"], "label": o["label"]} for o in raw_predict.get("options", [])],
+        }
+        if isinstance(raw_predict, dict)
+        else None
+    )
     ai_offense_note = guide.get("ai_offense_note")
+
+    raw_pw = guide.get("patch_workbench")
+    patch_workbench = None
+    if isinstance(raw_pw, dict):
+        # Strictly strip correct_slot_ids, slot_tier_map, and choice trap/explanation keys!
+        patch_workbench = {
+            "prompt": raw_pw.get("prompt", ""),
+            "language": raw_pw.get("language", guide.get("language", "php")),
+            "vulnerable_snippet": raw_pw.get("vulnerable_snippet", ""),
+            "slots": [
+                {
+                    "id": s["id"],
+                    "label": s["label"],
+                    "prompt": s["prompt"],
+                    "choices": [
+                        {
+                            "id": c["id"],
+                            "intent_label": c["intent_label"],
+                            "code_snippet": c["code_snippet"],
+                        }
+                        for c in s.get("choices", [])
+                    ],
+                }
+                for s in raw_pw.get("slots", [])
+            ],
+        }
 
     allow_transfer = bool(include_debrief)
     norm_role = (role or "attacker").strip().lower()
@@ -258,6 +296,7 @@ def get_public_guide(
         "cross_stack_fixes": cross_stack_fixes,
         "cross_role_debrief": cross_role_debrief,
         "patch_quiz": public_quiz,
+        "patch_workbench": patch_workbench,
     }
 
 
@@ -284,6 +323,76 @@ def grade_patch_choice(module_key: Optional[str], patch_option_id: Optional[str]
     if chosen in options:
         return False, options[chosen]["explanation"]
     return False, "Select a valid root-cause remediation option before verifying this defense."
+
+
+def has_patch_workbench(module_key: Optional[str]) -> bool:
+    guide = _resolve_guide(module_key)
+    return isinstance(guide.get("patch_workbench"), dict)
+
+
+def grade_patch_workbench_slots(
+    module_key: Optional[str],
+    slot_ids: Optional[Dict[str, str]],
+) -> Tuple[bool, str, bool, str, List[dict]]:
+    """Server-grade assembled patch_workbench slots and derive the live container replay tier.
+
+    Returns (all_correct, mapped_tier, is_copilot_trap, feedback, slot_results).
+    Never reveals correct slot IDs on misses.
+    """
+    guide = _resolve_guide(module_key)
+    pw = guide.get("patch_workbench")
+    if not isinstance(pw, dict):
+        return False, "medium", False, "This lab uses the single-choice patch audit.", []
+
+    submitted = slot_ids if isinstance(slot_ids, dict) else {}
+    correct_map = pw.get("correct_slot_ids") or {}
+    tier_map = pw.get("slot_tier_map") or {}
+    slots = pw.get("slots") or []
+
+    slot_results: List[dict] = []
+    canonical_parts: List[str] = []
+    all_correct = len(slots) > 0
+    is_trap = False
+    first_miss_feedback = ""
+
+    for slot in slots:
+        sid = slot["id"]
+        chosen_id = str(submitted.get(sid) or "").strip()
+        by_cid = {c["id"]: c for c in slot.get("choices", [])}
+        chosen_obj = by_cid.get(chosen_id)
+        is_ok = bool(chosen_obj is not None and chosen_id == correct_map.get(sid))
+        if chosen_obj is not None:
+            canonical_parts.append(f"{sid}={chosen_id}")
+            if chosen_obj.get("trap_type") == "ai_copilot_trap":
+                is_trap = True
+            diag = chosen_obj["explanation"]
+        else:
+            diag = f"Choose a guard option for '{slot['label']}'."
+        if not is_ok:
+            all_correct = False
+            if not first_miss_feedback:
+                first_miss_feedback = diag
+        slot_results.append(
+            {
+                "slot_id": sid,
+                "label": slot["label"],
+                "selected_id": chosen_id,
+                "correct": is_ok,
+                "feedback": diag,
+            }
+        )
+
+    combo_key = "|".join(sorted(canonical_parts))
+    if all_correct:
+        mapped_tier = "impossible"
+        feedback = "All guard slots structurally address the vulnerable sink. Replaying live attacks + normal traffic against the hardened handler."
+    else:
+        mapped_tier = tier_map.get(combo_key) or pw.get("default_tier") or "medium"
+        if mapped_tier == "impossible":
+            mapped_tier = "high"
+        feedback = first_miss_feedback or "Your guard pattern leaves the vulnerable boundary partially open."
+
+    return all_correct, mapped_tier, is_trap, feedback, slot_results
 
 
 def _deterministic_cwe_options(drill_id: str, expected_cwe_id: str) -> List[dict]:
@@ -411,6 +520,7 @@ def get_role_courses_for_role(role: str) -> List[dict]:
             "subtitle": c.subtitle,
             "level": c.level,
             "status": c.status,
+            "course_format": c.course_format,
             "estimated_mins": c.estimated_mins,
             "target_engine": c.target_engine,
             "language": c.language,
@@ -425,6 +535,79 @@ def get_role_courses_for_role(role: str) -> List[dict]:
         }
         for c in courses
     ]
+
+
+def _serialize_public_foundation_lab(lab) -> dict:
+    """Explicit public-field allowlist for ungraded practice sandboxes (no server-graded keys leaked)."""
+    cfg = lab.interactive_config
+    public_cfg: dict = {
+        "steps": [
+            {
+                "id": st.id,
+                "prompt": st.prompt,
+                "options": [{"id": o.id, "label": o.label} for o in st.options],
+                "correct_id": st.correct_id,
+                "feedback": st.feedback,
+            }
+            for st in cfg.steps
+        ],
+    }
+    if cfg.filter_sandbox is not None:
+        public_cfg["filter_sandbox"] = cfg.filter_sandbox.model_dump(exclude_none=True)
+    if cfg.taint_nodes:
+        public_cfg["taint_nodes"] = [n.model_dump(exclude_none=True) for n in cfg.taint_nodes]
+    if cfg.diff_tiers:
+        public_cfg["diff_tiers"] = [d.model_dump(exclude_none=True) for d in cfg.diff_tiers]
+    if cfg.soc_triage_cases:
+        public_cfg["soc_triage_cases"] = [c.model_dump(exclude_none=True) for c in cfg.soc_triage_cases]
+    if cfg.patch_slot_sandbox is not None:
+        public_cfg["patch_slot_sandbox"] = cfg.patch_slot_sandbox.model_dump(exclude_none=True)
+    if cfg.defense_layers_sandbox is not None:
+        public_cfg["defense_layers_sandbox"] = cfg.defense_layers_sandbox.model_dump(exclude_none=True)
+    return {
+        "id": lab.id,
+        "order": lab.order,
+        "title": lab.title,
+        "badge": lab.badge,
+        "estimated_mins": lab.estimated_mins,
+        "interaction_type": lab.interaction_type,
+        "summary": lab.summary,
+        "prompt": lab.prompt,
+        "code_or_wire": lab.code_or_wire,
+        "interactive_config": public_cfg,
+        "success_explanation": lab.success_explanation,
+    }
+
+
+def _serialize_public_lesson_section(sec) -> dict:
+    """Explicit public-field allowlist for course concept and walkthrough sections."""
+    out = {
+        "id": sec.id,
+        "kind": sec.kind,
+        "title": sec.title,
+        "estimated_mins": sec.estimated_mins,
+        "summary": sec.summary,
+        "language": sec.language,
+        "code_snippet": sec.code_snippet,
+        "takeaways": list(sec.takeaways),
+    }
+    if sec.taint_nodes:
+        out["taint_nodes"] = [n.model_dump(exclude_none=True) for n in sec.taint_nodes]
+    if sec.highlight_line is not None:
+        out["highlight_line"] = sec.highlight_line
+    if sec.highlight_reason:
+        out["highlight_reason"] = sec.highlight_reason
+    if sec.plain_english_analogy:
+        out["plain_english_analogy"] = sec.plain_english_analogy
+    if sec.story_compare is not None:
+        out["story_compare"] = sec.story_compare.model_dump(exclude_none=True)
+    if sec.key_terms:
+        out["key_terms"] = [kt.model_dump(exclude_none=True) for kt in sec.key_terms]
+    if sec.real_world_example:
+        out["real_world_example"] = sec.real_world_example
+    if sec.code_translation:
+        out["code_translation"] = list(sec.code_translation)
+    return out
 
 
 def get_role_course_detail(course_id: str, role: str) -> dict:
@@ -454,7 +637,7 @@ def get_role_course_detail(course_id: str, role: str) -> dict:
             lab_obj = by_lab_id.get(fid)
             if lab_obj is None:
                 raise ValueError(f"Course '{course.course_id}' references unknown foundation lab '{fid}'")
-            foundation_labs.append(lab_obj.model_dump(exclude_none=True))
+            foundation_labs.append(_serialize_public_foundation_lab(lab_obj))
         foundation_labs.sort(key=lambda item: item.get("order", 0))
 
     return {
@@ -466,6 +649,7 @@ def get_role_course_detail(course_id: str, role: str) -> dict:
         "subtitle": course.subtitle,
         "level": course.level,
         "status": course.status,
+        "course_format": course.course_format,
         "estimated_mins": course.estimated_mins,
         "target_engine": course.target_engine,
         "language": course.language,
@@ -474,7 +658,7 @@ def get_role_course_detail(course_id: str, role: str) -> dict:
         "foundation_ids": list(course.foundation_ids),
         "foundation_labs": foundation_labs,
         "modules": list(course.modules),
-        "lesson_sections": [s.model_dump(exclude_none=True) for s in course.lesson_sections],
+        "lesson_sections": [_serialize_public_lesson_section(s) for s in course.lesson_sections],
         "mini_exam": stripped_exam,
     }
 

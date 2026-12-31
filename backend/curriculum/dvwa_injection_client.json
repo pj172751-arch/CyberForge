@@ -1,16 +1,49 @@
 {
   "cwe_options": [
-    {"id": "CWE-89", "label": "CWE-89 · SQL Injection (Standard / Blind)"},
-    {"id": "CWE-79", "label": "CWE-79 · Cross-Site Scripting (Reflected / Stored / DOM)"},
-    {"id": "CWE-78", "label": "CWE-78 · OS Command Injection"},
-    {"id": "CWE-98", "label": "CWE-98 · Local File Inclusion / Path Traversal"},
-    {"id": "CWE-434", "label": "CWE-434 · Unrestricted File Upload"},
-    {"id": "CWE-352", "label": "CWE-352 · Cross-Site Request Forgery"},
-    {"id": "CWE-307", "label": "CWE-307 · Improper Auth Attempt Restriction"},
-    {"id": "CWE-330", "label": "CWE-330 · Predictable Session Token"},
-    {"id": "CWE-693", "label": "CWE-693 · Weak Content Security Policy"},
-    {"id": "CWE-841", "label": "CWE-841 · Broken Workflow / CAPTCHA Bypass"},
-    {"id": "CWE-602", "label": "CWE-602 · Client-Side Security Enforcement"}
+    {
+      "id": "CWE-89",
+      "label": "CWE-89 · SQL Injection (Standard / Blind)"
+    },
+    {
+      "id": "CWE-79",
+      "label": "CWE-79 · Cross-Site Scripting (Reflected / Stored / DOM)"
+    },
+    {
+      "id": "CWE-78",
+      "label": "CWE-78 · OS Command Injection"
+    },
+    {
+      "id": "CWE-98",
+      "label": "CWE-98 · Local File Inclusion / Path Traversal"
+    },
+    {
+      "id": "CWE-434",
+      "label": "CWE-434 · Unrestricted File Upload"
+    },
+    {
+      "id": "CWE-352",
+      "label": "CWE-352 · Cross-Site Request Forgery"
+    },
+    {
+      "id": "CWE-307",
+      "label": "CWE-307 · Improper Auth Attempt Restriction"
+    },
+    {
+      "id": "CWE-330",
+      "label": "CWE-330 · Predictable Session Token"
+    },
+    {
+      "id": "CWE-693",
+      "label": "CWE-693 · Weak Content Security Policy"
+    },
+    {
+      "id": "CWE-841",
+      "label": "CWE-841 · Broken Workflow / CAPTCHA Bypass"
+    },
+    {
+      "id": "CWE-602",
+      "label": "CWE-602 · Client-Side Security Enforcement"
+    }
   ],
   "modules": {
     "sqli": {
@@ -33,21 +66,57 @@
         "ai_copilot_note": "AI coding assistants frequently fall back to mysqli_real_escape_string() or string interpolation inside quick PHP prototype scripts, leaving unquoted numeric clauses vulnerable."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Trace where the user-supplied ID enters the SQL string inside low.php before query execution."},
-        {"tier": 2, "label": "Filter & Context", "text": "Compare low.php vs medium.php: notice when the SQL WHERE clause wraps $id in quotes vs leaving it unquoted."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Craft a condition that forces the WHERE predicate to evaluate true across multiple rows, or balance comments after changing query logic."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Trace where the user-supplied ID enters the SQL string inside low.php before query execution."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Compare low.php vs medium.php: notice when the SQL WHERE clause wraps $id in quotes vs leaving it unquoted."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Craft a condition that forces the WHERE predicate to evaluate true across multiple rows, or balance comments after changing query logic."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "HTTP ID Parameter", "detail": "Reads user-controlled ID from $_GET, $_POST, or $_SESSION.", "code_hint": "$id = $_GET['id'];"},
-        {"stage": "guard", "label": "Quote Escaping Only", "detail": "Medium calls mysqli_real_escape_string() but removes surrounding SQL quotes.", "code_hint": "$id = mysqli_real_escape_string($db, $id);"},
-        {"stage": "sink", "label": "Raw Query Execution", "detail": "Interpolated string enters mysqli_query() as executable SQL.", "code_hint": "mysqli_query($db, $query);"}
+        {
+          "stage": "source",
+          "label": "HTTP ID Parameter",
+          "detail": "Reads user-controlled ID from $_GET, $_POST, or $_SESSION.",
+          "code_hint": "$id = $_GET['id'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Quote Escaping Only",
+          "detail": "Medium calls mysqli_real_escape_string() but removes surrounding SQL quotes.",
+          "code_hint": "$id = mysqli_real_escape_string($db, $id);"
+        },
+        {
+          "stage": "sink",
+          "label": "Raw Query Execution",
+          "detail": "Interpolated string enters mysqli_query() as executable SQL.",
+          "code_hint": "mysqli_query($db, $query);"
+        }
       ],
       "predict_check": {
         "prompt": "Why does mysqli_real_escape_string() still fail on the medium tier?",
         "options": [
-          {"id": "p1", "label": "Because SQL treats bare numeric operands outside quotes as syntax keywords"},
-          {"id": "p2", "label": "Because mysqli_real_escape_string() only checks GET requests"},
-          {"id": "p3", "label": "Because the database ignores escaping on SELECT queries"}
+          {
+            "id": "p1",
+            "label": "Because SQL treats bare numeric operands outside quotes as syntax keywords"
+          },
+          {
+            "id": "p2",
+            "label": "Because mysqli_real_escape_string() only checks GET requests"
+          },
+          {
+            "id": "p3",
+            "label": "Because the database ignores escaping on SELECT queries"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Quote escaping leaves unquoted numeric contexts completely unprotected against boolean and UNION syntax."
@@ -62,10 +131,100 @@
         "prompt": "Which code change eliminates SQL injection at the root cause across both quoted and unquoted queries?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Escape quotes via mysqli_real_escape_string only", "trap_type": "ai_copilot_trap", "code_snippet": "$id = mysqli_real_escape_string($conn, $_POST['id']);\n$query = \"SELECT first_name, last_name FROM users WHERE user_id = $id;\";", "explanation": "Escaping quote characters does nothing when $id sits unquoted as a numeric operand in SQL."},
-          {"id": "opt_b", "label": "Bind typed parameters via PDO prepared statement", "code_snippet": "$stmt = $db->prepare('SELECT first_name, last_name FROM users WHERE user_id = :id LIMIT 1;');\n$stmt->bindParam(':id', $id, PDO::PARAM_INT);\n$stmt->execute();", "explanation": "Prepared statements separate SQL syntax from data values regardless of quoting or operator tricks."},
-          {"id": "opt_c", "label": "Append LIMIT 1 and store input in $_SESSION", "code_snippet": "$_SESSION['id'] = $_POST['id'];\n$query = \"SELECT first_name FROM users WHERE user_id = '$id' LIMIT 1\";", "explanation": "Persisting tainted input in session storage or capping output rows leaves the injection sink untouched."}
+          {
+            "id": "opt_a",
+            "label": "Escape quotes via mysqli_real_escape_string only",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "$id = mysqli_real_escape_string($conn, $_POST['id']);\n$query = \"SELECT first_name, last_name FROM users WHERE user_id = $id;\";",
+            "explanation": "Escaping quote characters does nothing when $id sits unquoted as a numeric operand in SQL."
+          },
+          {
+            "id": "opt_b",
+            "label": "Bind typed parameters via PDO prepared statement",
+            "code_snippet": "$stmt = $db->prepare('SELECT first_name, last_name FROM users WHERE user_id = :id LIMIT 1;');\n$stmt->bindParam(':id', $id, PDO::PARAM_INT);\n$stmt->execute();",
+            "explanation": "Prepared statements separate SQL syntax from data values regardless of quoting or operator tricks."
+          },
+          {
+            "id": "opt_c",
+            "label": "Append LIMIT 1 and store input in $_SESSION",
+            "code_snippet": "$_SESSION['id'] = $_POST['id'];\n$query = \"SELECT first_name FROM users WHERE user_id = '$id' LIMIT 1\";",
+            "explanation": "Persisting tainted input in session storage or capping output rows leaves the injection sink untouched."
+          }
         ]
+      },
+      "patch_workbench": {
+        "prompt": "Assemble the two guard slots that protect this user lookup against both quoted and unquoted SQL injection.",
+        "language": "php",
+        "vulnerable_snippet": "$id = $_GET['id'];\n$query = \"SELECT first_name, last_name FROM users WHERE user_id = '$id';\";\n$result = mysqli_query($conn, $query);",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Input Check",
+            "prompt": "How should the server check the incoming user ID before querying?",
+            "choices": [
+              {
+                "id": "escape",
+                "intent_label": "Escape quote characters only",
+                "code_snippet": "$id = mysqli_real_escape_string($conn, $id);",
+                "trap_type": "ai_copilot_trap",
+                "explanation": "Escaping quotes fails completely when the query drops surrounding quotes on numeric IDs."
+              },
+              {
+                "id": "session",
+                "intent_label": "Move the raw ID into session storage",
+                "code_snippet": "$_SESSION['id'] = $id;",
+                "explanation": "Storing untrusted input in a session still sends the exact same payload into the SQL query."
+              },
+              {
+                "id": "numeric",
+                "intent_label": "Accept only whole digits / numeric IDs",
+                "code_snippet": "if (!ctype_digit((string)$id)) { die('Invalid ID'); }",
+                "explanation": "Validating decimal digits rejects decimals, scientific notation, SQL keywords, and unexpected characters at the boundary."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Database Call",
+            "prompt": "How should the server hand the ID to the database?",
+            "choices": [
+              {
+                "id": "concat",
+                "intent_label": "Glue the ID directly into SQL text",
+                "code_snippet": "mysqli_query($conn, \"SELECT ... WHERE user_id = $id\");",
+                "explanation": "String concatenation lets the database parser treat user data as executable SQL instructions."
+              },
+              {
+                "id": "limit",
+                "intent_label": "Glue the ID in but add LIMIT 1",
+                "code_snippet": "mysqli_query($conn, \"SELECT ... WHERE user_id = '$id' LIMIT 1\");",
+                "explanation": "LIMIT 1 caps returned rows without stopping attackers from altering the WHERE logic or running UNION."
+              },
+              {
+                "id": "pdo",
+                "intent_label": "Separate data from SQL with a bound parameter",
+                "code_snippet": "$stmt = $db->prepare('SELECT first_name, last_name FROM users WHERE user_id = :id LIMIT 1;'); $stmt->bindParam(':id', $id, PDO::PARAM_INT);",
+                "explanation": "Prepared statements compile the SQL structure first so user input can never change the query logic."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "numeric",
+          "sink": "pdo"
+        },
+        "slot_tier_map": {
+          "boundary=escape|sink=concat": "medium",
+          "boundary=escape|sink=limit": "medium",
+          "boundary=escape|sink=pdo": "high",
+          "boundary=numeric|sink=concat": "medium",
+          "boundary=numeric|sink=limit": "high",
+          "boundary=numeric|sink=pdo": "impossible",
+          "boundary=session|sink=concat": "high",
+          "boundary=session|sink=limit": "high",
+          "boundary=session|sink=pdo": "high"
+        },
+        "default_tier": "low"
       },
       "cross_stack_fixes": {
         "php": "$stmt = $pdo->prepare('SELECT first_name, last_name FROM users WHERE user_id = :id LIMIT 1');\n$stmt->execute(['id' => (int) $rawId]);",
@@ -90,9 +249,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · GET String Breakout", "objective": "Break out of single-quoted SQL criteria via GET ?id=.", "clue": "Close the string quote in SQL and alter predicate evaluation across user records."},
-        "medium": {"label": "Medium · POST Unquoted SQLi", "objective": "Bypass mysqli_real_escape_string inside numeric POST $id.", "clue": "Inspect medium.php: check whether the SQL WHERE clause wraps $id in quotes anymore."},
-        "high": {"label": "High · Session Input + LIMIT 1", "objective": "Exploit multi-request session storage preceding SELECT ... LIMIT 1.", "clue": "Payload passes via session-input.php cleanly before hitting the query sink."}
+        "low": {
+          "label": "Low · GET String Breakout",
+          "objective": "Break out of single-quoted SQL criteria via GET ?id=.",
+          "clue": "Close the string quote in SQL and alter predicate evaluation across user records."
+        },
+        "medium": {
+          "label": "Medium · POST Unquoted SQLi",
+          "objective": "Bypass mysqli_real_escape_string inside numeric POST $id.",
+          "clue": "Inspect medium.php: check whether the SQL WHERE clause wraps $id in quotes anymore."
+        },
+        "high": {
+          "label": "High · Session Input + LIMIT 1",
+          "objective": "Exploit multi-request session storage preceding SELECT ... LIMIT 1.",
+          "clue": "Payload passes via session-input.php cleanly before hitting the query sink."
+        }
       },
       "recall_drill": {
         "id": "drill_01",
@@ -126,21 +297,57 @@
         "ai_copilot_note": "Wrapping queries in error-suppression operators (`@`) or moving parameters into Cookie headers is a classic false sense of security."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Identify the boolean response oracle ('exists' vs 'missing') and locate where $id enters the SQL query."},
-        {"tier": 2, "label": "Filter & Context", "text": "Notice how each tier shifts the input source: GET query (Low) -> unquoted POST body (Medium) -> Cookie header + sleep traps (High)."},
-        {"tier": 3, "label": "Verification Strategy", "text": "In the HTTP Workbench, pick the matching transport channel for the active tier and append a true boolean clause."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Identify the boolean response oracle ('exists' vs 'missing') and locate where $id enters the SQL query."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Notice how each tier shifts the input source: GET query (Low) -> unquoted POST body (Medium) -> Cookie header + sleep traps (High)."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "In the HTTP Workbench, pick the matching transport channel for the active tier and append a true boolean clause."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Multi-Channel ID", "detail": "Shifts across $_GET['id'], $_POST['id'], and $_COOKIE['id'] by tier.", "code_hint": "$id = $_COOKIE['id'];"},
-        {"stage": "guard", "label": "Error Suppression '@'", "detail": "Hides database error strings without parameterizing input.", "code_hint": "@mysqli_query($db, $query);"},
-        {"stage": "sink", "label": "Boolean Row Count Oracle", "detail": "Row existence drives visible true/false response branches.", "code_hint": "$exists = mysqli_num_rows($res) > 0;"}
+        {
+          "stage": "source",
+          "label": "Multi-Channel ID",
+          "detail": "Shifts across $_GET['id'], $_POST['id'], and $_COOKIE['id'] by tier.",
+          "code_hint": "$id = $_COOKIE['id'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Error Suppression '@'",
+          "detail": "Hides database error strings without parameterizing input.",
+          "code_hint": "@mysqli_query($db, $query);"
+        },
+        {
+          "stage": "sink",
+          "label": "Boolean Row Count Oracle",
+          "detail": "Row existence drives visible true/false response branches.",
+          "code_hint": "$exists = mysqli_num_rows($res) > 0;"
+        }
       ],
       "predict_check": {
         "prompt": "Why does moving $id into $_COOKIE and suppressing errors with '@' fail to stop extraction?",
         "options": [
-          {"id": "p1", "label": "Cookies remain attacker-controlled and boolean true/false responses act as an oracle"},
-          {"id": "p2", "label": "PHP automatically copies cookies into $_GET"},
-          {"id": "p3", "label": "Error suppression disables WHERE clauses"}
+          {
+            "id": "p1",
+            "label": "Cookies remain attacker-controlled and boolean true/false responses act as an oracle"
+          },
+          {
+            "id": "p2",
+            "label": "PHP automatically copies cookies into $_GET"
+          },
+          {
+            "id": "p3",
+            "label": "Error suppression disables WHERE clauses"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Transport channels and error hiding never alter SQL grammar; a single bit of response differential leaks data."
@@ -155,10 +362,100 @@
         "prompt": "Which change eliminates blind SQL injection even when DB errors are hidden?",
         "correct_option_id": "opt_a",
         "options": [
-          {"id": "opt_a", "label": "Use PDO prepared statement + strict numeric check", "code_snippet": "if (is_numeric($id)) {\n  $stmt = $db->prepare('SELECT first_name, last_name FROM users WHERE user_id = :id LIMIT 1;');\n  $stmt->bindParam(':id', $id, PDO::PARAM_INT);\n  $stmt->execute();\n}", "explanation": "Prepared parameters decouple SQL syntax from input values across all HTTP channels."},
-          {"id": "opt_b", "label": "Suppress mysqli_error() with '@' and sleep on misses", "trap_type": "ai_copilot_trap", "code_snippet": "$res = @mysqli_query($conn, \"SELECT first_name FROM users WHERE user_id = '$id'\");", "explanation": "Boolean and time-based extraction require zero error banners to infer database rows."},
-          {"id": "opt_c", "label": "Read ID from $_COOKIE instead of $_GET", "code_snippet": "$id = $_COOKIE['id'];\n$sql = \"SELECT first_name FROM users WHERE user_id = '$id'\";", "explanation": "HTTP cookies are completely attacker-controlled; moving the input source does not fix the sink."}
+          {
+            "id": "opt_a",
+            "label": "Use PDO prepared statement + strict numeric check",
+            "code_snippet": "if (is_numeric($id)) {\n  $stmt = $db->prepare('SELECT first_name, last_name FROM users WHERE user_id = :id LIMIT 1;');\n  $stmt->bindParam(':id', $id, PDO::PARAM_INT);\n  $stmt->execute();\n}",
+            "explanation": "Prepared parameters decouple SQL syntax from input values across all HTTP channels."
+          },
+          {
+            "id": "opt_b",
+            "label": "Suppress mysqli_error() with '@' and sleep on misses",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "$res = @mysqli_query($conn, \"SELECT first_name FROM users WHERE user_id = '$id'\");",
+            "explanation": "Boolean and time-based extraction require zero error banners to infer database rows."
+          },
+          {
+            "id": "opt_c",
+            "label": "Read ID from $_COOKIE instead of $_GET",
+            "code_snippet": "$id = $_COOKIE['id'];\n$sql = \"SELECT first_name FROM users WHERE user_id = '$id'\";",
+            "explanation": "HTTP cookies are completely attacker-controlled; moving the input source does not fix the sink."
+          }
         ]
+      },
+      "patch_workbench": {
+        "prompt": "Fix this silent membership check so neither boolean nor timing probes can leak database rows.",
+        "language": "php",
+        "vulnerable_snippet": "$id = $_COOKIE['id'];\n$res = @mysqli_query($conn, \"SELECT first_name FROM users WHERE user_id = '$id'\");\n$exists = mysqli_num_rows($res) > 0;",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Input Handling",
+            "prompt": "How should the server treat the incoming ID regardless of channel?",
+            "choices": [
+              {
+                "id": "cookie",
+                "intent_label": "Move input from URL query to Cookie",
+                "code_snippet": "$id = $_COOKIE['id'];",
+                "explanation": "Attackers control Cookie headers just as easily as URL queries."
+              },
+              {
+                "id": "suppress",
+                "intent_label": "Hide DB errors with the @ operator",
+                "code_snippet": "@mysqli_query($conn, $query);",
+                "trap_type": "ai_copilot_trap",
+                "explanation": "Blind extraction uses true/false responses and timing delays, never error banners."
+              },
+              {
+                "id": "digit",
+                "intent_label": "Verify the ID contains only whole digits",
+                "code_snippet": "if (!ctype_digit((string)$id)) { http_response_code(400); exit; }",
+                "explanation": "Checking strict decimal digits at the boundary blocks SQL operators across GET, POST, and cookies."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Query Execution",
+            "prompt": "How should the database execute the existence lookup?",
+            "choices": [
+              {
+                "id": "raw",
+                "intent_label": "Interpolate the ID into SQL text",
+                "code_snippet": "mysqli_query($conn, \"SELECT 1 FROM users WHERE user_id = $id\");",
+                "explanation": "Interpolating input into SQL allows true/false boolean conditions to evaluate inside the database."
+              },
+              {
+                "id": "sleep",
+                "intent_label": "Add a random sleep on misses",
+                "code_snippet": "if ($rows === 0) sleep(rand(2, 4));",
+                "explanation": "Random delays frustrate impatient scripts while leaving the boolean oracle wide open."
+              },
+              {
+                "id": "bind",
+                "intent_label": "Bind the ID as a typed integer parameter",
+                "code_snippet": "$stmt = $db->prepare('SELECT 1 FROM users WHERE user_id = :id LIMIT 1'); $stmt->bindParam(':id', $id, PDO::PARAM_INT);",
+                "explanation": "Typed parameter binding stops boolean predicates from ever running as SQL syntax."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "digit",
+          "sink": "bind"
+        },
+        "slot_tier_map": {
+          "boundary=cookie|sink=bind": "high",
+          "boundary=cookie|sink=raw": "low",
+          "boundary=cookie|sink=sleep": "high",
+          "boundary=digit|sink=bind": "impossible",
+          "boundary=digit|sink=raw": "medium",
+          "boundary=digit|sink=sleep": "high",
+          "boundary=suppress|sink=bind": "high",
+          "boundary=suppress|sink=raw": "low",
+          "boundary=suppress|sink=sleep": "medium"
+        },
+        "default_tier": "low"
       },
       "cross_stack_fixes": {
         "php": "if (!ctype_digit((string)$rawId)) { http_response_code(400); exit; }\n$stmt = $pdo->prepare('SELECT 1 FROM users WHERE user_id = :id LIMIT 1');\n$stmt->execute(['id' => (int) $rawId]);",
@@ -183,9 +480,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · GET Boolean Oracle", "objective": "Infer database truth via boolean response differential on GET ?id=.", "clue": "Compare 'exists' vs 'missing' responses when injecting boolean SQL predicates."},
-        "medium": {"label": "Medium · POST Unquoted Boolean", "objective": "Adapt boolean SQL probe for escaped-quote numeric POST context.", "clue": "Omit quote characters and rely on numeric boolean operators."},
-        "high": {"label": "High · Cookie Context + Delay Traps", "objective": "Inject boolean logic via the HTTP Cookie 'id' channel.", "clue": "Notice $_COOKIE['id'] is the source in high.php; set it via Cookie input."}
+        "low": {
+          "label": "Low · GET Boolean Oracle",
+          "objective": "Infer database truth via boolean response differential on GET ?id=.",
+          "clue": "Compare 'exists' vs 'missing' responses when injecting boolean SQL predicates."
+        },
+        "medium": {
+          "label": "Medium · POST Unquoted Boolean",
+          "objective": "Adapt boolean SQL probe for escaped-quote numeric POST context.",
+          "clue": "Omit quote characters and rely on numeric boolean operators."
+        },
+        "high": {
+          "label": "High · Cookie Context + Delay Traps",
+          "objective": "Inject boolean logic via the HTTP Cookie 'id' channel.",
+          "clue": "Notice $_COOKIE['id'] is the source in high.php; set it via Cookie input."
+        }
       },
       "recall_drill": {
         "id": "drill_02",
@@ -219,21 +528,57 @@
         "ai_copilot_note": "AI suggestions often add small character blacklists (`;`, `&&`) while continuing to invoke shell_exec() instead of strict IP validation."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Locate the shell invocation in low.php and see what OS command wraps the supplied IP string."},
-        {"tier": 2, "label": "Filter & Context", "text": "Check the blacklist substitutions in medium.php and high.php: look carefully at trailing whitespace in high's array!"},
-        {"tier": 3, "label": "Verification Strategy", "text": "Keep a valid host prefix intact while chaining a POSIX shell operator not present in the tier's strip table."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Locate the shell invocation in low.php and see what OS command wraps the supplied IP string."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Check the blacklist substitutions in medium.php and high.php: look carefully at trailing whitespace in high's array!"
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Keep a valid host prefix intact while chaining a POSIX shell operator not present in the tier's strip table."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Host Input Field", "detail": "Reads target host string from $_REQUEST['ip'].", "code_hint": "$target = $_REQUEST['ip'];"},
-        {"stage": "guard", "label": "Partial Operator Strip", "detail": "str_replace removes listed tokens such as ';' or '| ' while leaving unspaced or alternate operators.", "code_hint": "$target = str_replace(array_keys($substitutions), $substitutions, $target);"},
-        {"stage": "sink", "label": "Shell Interpreter", "detail": "shell_exec() invokes /bin/sh on concatenated command text.", "code_hint": "shell_exec('ping -c 4 ' . $target);"}
+        {
+          "stage": "source",
+          "label": "Host Input Field",
+          "detail": "Reads target host string from $_REQUEST['ip'].",
+          "code_hint": "$target = $_REQUEST['ip'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Partial Operator Strip",
+          "detail": "str_replace removes listed tokens such as ';' or '| ' while leaving unspaced or alternate operators.",
+          "code_hint": "$target = str_replace(array_keys($substitutions), $substitutions, $target);"
+        },
+        {
+          "stage": "sink",
+          "label": "Shell Interpreter",
+          "detail": "shell_exec() invokes /bin/sh on concatenated command text.",
+          "code_hint": "shell_exec('ping -c 4 ' . $target);"
+        }
       ],
       "predict_check": {
         "prompt": "Why does high.php's expanded operator blacklist still break?",
         "options": [
-          {"id": "p1", "label": "One entry includes a trailing space ('| '), so operators without spaces pass unmodified"},
-          {"id": "p2", "label": "shell_exec() ignores str_replace return values"},
-          {"id": "p3", "label": "ping automatically executes arguments in /bin/bash"}
+          {
+            "id": "p1",
+            "label": "One entry includes a trailing space ('| '), so operators without spaces pass unmodified"
+          },
+          {
+            "id": "p2",
+            "label": "shell_exec() ignores str_replace return values"
+          },
+          {
+            "id": "p3",
+            "label": "ping automatically executes arguments in /bin/bash"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Matching '| ' with a space misses '|' without whitespace, illustrating why character blocklists are brittle."
@@ -248,10 +593,100 @@
         "prompt": "Which fix eliminates OS command injection inside the ping utility?",
         "correct_option_id": "opt_c",
         "options": [
-          {"id": "opt_a", "label": "Blacklist common shell operators via str_replace", "trap_type": "ai_copilot_trap", "code_snippet": "$target = str_replace([';', '&&', '; '], '', $_REQUEST['ip']);\n$out = shell_exec('ping -c 4 ' . $target);", "explanation": "Partial operator blacklists omit alternative separators, subshells, pipes, and whitespace-free chaining."},
-          {"id": "opt_b", "label": "Write input to syslog before calling shell_exec", "code_snippet": "error_log($_REQUEST['ip']);\n$cmd = shell_exec('ping -c 4 ' . $_REQUEST['ip']);", "explanation": "Audit logging records attacks after the fact without blocking shell metacharacter injection."},
-          {"id": "opt_c", "label": "Validate strict IPv4 format with filter_var / octet splits", "code_snippet": "if (!filter_var($target, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {\n  die('ERROR: Invalid IP');\n}", "explanation": "Strict IPv4 structural validation rejects every metacharacter and non-IP string before execution."}
+          {
+            "id": "opt_a",
+            "label": "Blacklist common shell operators via str_replace",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "$target = str_replace([';', '&&', '; '], '', $_REQUEST['ip']);\n$out = shell_exec('ping -c 4 ' . $target);",
+            "explanation": "Partial operator blacklists omit alternative separators, subshells, pipes, and whitespace-free chaining."
+          },
+          {
+            "id": "opt_b",
+            "label": "Write input to syslog before calling shell_exec",
+            "code_snippet": "error_log($_REQUEST['ip']);\n$cmd = shell_exec('ping -c 4 ' . $_REQUEST['ip']);",
+            "explanation": "Audit logging records attacks after the fact without blocking shell metacharacter injection."
+          },
+          {
+            "id": "opt_c",
+            "label": "Validate strict IPv4 format with filter_var / octet splits",
+            "code_snippet": "if (!filter_var($target, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {\n  die('ERROR: Invalid IP');\n}",
+            "explanation": "Strict IPv4 structural validation rejects every metacharacter and non-IP string before execution."
+          }
         ]
+      },
+      "patch_workbench": {
+        "prompt": "Harden this ping diagnostic tool so attackers can never chain extra shell commands.",
+        "language": "php",
+        "vulnerable_snippet": "$target = $_REQUEST['ip'];\n$cmd = shell_exec('ping -c 4 ' . $target);\necho '<pre>' . $cmd . '</pre>';",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Host Validation",
+            "prompt": "Which check guarantees the input is a real IPv4 address?",
+            "choices": [
+              {
+                "id": "strip_basic",
+                "intent_label": "Strip ';' and '&&' from the text",
+                "code_snippet": "$target = str_replace([';', '&&'], '', $target);",
+                "trap_type": "ai_copilot_trap",
+                "explanation": "Leaving out pipes, backticks, or newlines lets attackers chain commands freely."
+              },
+              {
+                "id": "strip_more",
+                "intent_label": "Strip a bigger list including '| ' with a space",
+                "code_snippet": "$target = str_replace(['&', ';', '| ', '`'], '', $target);",
+                "explanation": "Whitespace-sensitive blocklists miss unspaced pipes like 127.0.0.1|id."
+              },
+              {
+                "id": "allowlist_ip",
+                "intent_label": "Allow only valid 4-number IPv4 addresses",
+                "code_snippet": "if (!filter_var($target, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) { die('Invalid IP'); }",
+                "explanation": "Strict IPv4 allowlisting accepts only digits and dots in valid octet range 0-255."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Command Invocation",
+            "prompt": "How should the server invoke the ping binary?",
+            "choices": [
+              {
+                "id": "raw_shell",
+                "intent_label": "Concatenate straight into shell_exec()",
+                "code_snippet": "shell_exec('ping -c 4 ' . $target);",
+                "explanation": "Spawning a shell with concatenated text invites metacharacter injection whenever validation slips."
+              },
+              {
+                "id": "log_only",
+                "intent_label": "Write input to logs before shell_exec()",
+                "code_snippet": "error_log($target); shell_exec('ping -c 4 ' . $target);",
+                "explanation": "Logging records the attack after execution without stopping it."
+              },
+              {
+                "id": "safe_exec",
+                "intent_label": "Pass a validated argument without shell parsing",
+                "code_snippet": "$cmd = proc_open(['ping', '-c', '4', $target], ...);",
+                "explanation": "Passing explicit argument arrays skips the shell interpreter completely."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "allowlist_ip",
+          "sink": "safe_exec"
+        },
+        "slot_tier_map": {
+          "boundary=allowlist_ip|sink=log_only": "high",
+          "boundary=allowlist_ip|sink=raw_shell": "high",
+          "boundary=allowlist_ip|sink=safe_exec": "impossible",
+          "boundary=strip_basic|sink=log_only": "medium",
+          "boundary=strip_basic|sink=raw_shell": "low",
+          "boundary=strip_basic|sink=safe_exec": "medium",
+          "boundary=strip_more|sink=log_only": "high",
+          "boundary=strip_more|sink=raw_shell": "high",
+          "boundary=strip_more|sink=safe_exec": "high"
+        },
+        "default_tier": "low"
       },
       "cross_stack_fixes": {
         "php": "if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) { throw new InvalidArgumentException('Invalid IP'); }\n$proc = proc_open(['ping', '-c', '4', $ip], [1 => ['pipe', 'w']], $pipes);",
@@ -276,9 +711,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Raw Shell Concat", "objective": "Chain a POSIX diagnostic command inside shell_exec('ping ...').", "clue": "Keep a target host first, then chain a secondary shell command such as id."},
-        "medium": {"label": "Medium · Partial Operator Blacklist", "objective": "Bypass stripped ';' and '&&' command separators.", "clue": "Read medium.php's substitution array to see which shell separators remain unblocked."},
-        "high": {"label": "High · Whitespace-Sensitive Filter", "objective": "Evade additional separator entries containing trailing whitespace.", "clue": "Check exact characters/spaces inside high.php's blacklist array."}
+        "low": {
+          "label": "Low · Raw Shell Concat",
+          "objective": "Chain a POSIX diagnostic command inside shell_exec('ping ...').",
+          "clue": "Keep a target host first, then chain a secondary shell command such as id."
+        },
+        "medium": {
+          "label": "Medium · Partial Operator Blacklist",
+          "objective": "Bypass stripped ';' and '&&' command separators.",
+          "clue": "Read medium.php's substitution array to see which shell separators remain unblocked."
+        },
+        "high": {
+          "label": "High · Whitespace-Sensitive Filter",
+          "objective": "Evade additional separator entries containing trailing whitespace.",
+          "clue": "Check exact characters/spaces inside high.php's blacklist array."
+        }
       },
       "recall_drill": {
         "id": "drill_03",
@@ -312,21 +759,57 @@
         "ai_copilot_note": "Generated controllers often strip '<script>' with str_replace() or preg_replace(), overlooking inline HTML attributes and event handlers."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Locate where the server reflects the 'name' query parameter directly into HTML output."},
-        {"tier": 2, "label": "Filter & Context", "text": "Examine how medium.php and high.php strip tag strings: are attribute-based event handlers or mixed-case tags stopped?"},
-        {"tier": 3, "label": "Verification Strategy", "text": "Inspect the raw HTTP response body in Wire Inspector to confirm whether HTML brackets and event attributes survived filtering unescaped."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Locate where the server reflects the 'name' query parameter directly into HTML output."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Examine how medium.php and high.php strip tag strings: are attribute-based event handlers or mixed-case tags stopped?"
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Inspect the raw HTTP response body in Wire Inspector to confirm whether HTML brackets and event attributes survived filtering unescaped."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Query Name Parameter", "detail": "Reads $_GET['name'] directly from URL query string.", "code_hint": "$name = $_GET['name'];"},
-        {"stage": "guard", "label": "Tag-Only Stripping", "detail": "Medium/High strip script-tag patterns while passing angle brackets and event attributes.", "code_hint": "preg_replace('/<s...>/i', '', $_GET['name']);"},
-        {"stage": "sink", "label": "Unencoded HTML Echo", "detail": "Concatenates raw text inside <pre> markup.", "code_hint": "echo '<pre>Hello ' . $name . '</pre>';"}
+        {
+          "stage": "source",
+          "label": "Query Name Parameter",
+          "detail": "Reads $_GET['name'] directly from URL query string.",
+          "code_hint": "$name = $_GET['name'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Tag-Only Stripping",
+          "detail": "Medium/High strip script-tag patterns while passing angle brackets and event attributes.",
+          "code_hint": "preg_replace('/<s...>/i', '', $_GET['name']);"
+        },
+        {
+          "stage": "sink",
+          "label": "Unencoded HTML Echo",
+          "detail": "Concatenates raw text inside <pre> markup.",
+          "code_hint": "echo '<pre>Hello ' . $name . '</pre>';"
+        }
       ],
       "predict_check": {
         "prompt": "If preg_replace() strips all <script> tags case-insensitively, can HTML still execute JavaScript?",
         "options": [
-          {"id": "p1", "label": "Yes, other HTML elements support inline DOM event handler attributes"},
-          {"id": "p2", "label": "No, only <script> elements can trigger JS in modern browsers"},
-          {"id": "p3", "label": "Only when served with Content-Type: text/plain"}
+          {
+            "id": "p1",
+            "label": "Yes, other HTML elements support inline DOM event handler attributes"
+          },
+          {
+            "id": "p2",
+            "label": "No, only <script> elements can trigger JS in modern browsers"
+          },
+          {
+            "id": "p3",
+            "label": "Only when served with Content-Type: text/plain"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Media and SVG elements execute JavaScript via attributes like onerror or onload whenever raw HTML tags are accepted."
@@ -341,9 +824,25 @@
         "prompt": "Which remediation properly neutralizes reflected XSS in an HTML body context?",
         "correct_option_id": "opt_a",
         "options": [
-          {"id": "opt_a", "label": "Encode HTML special characters with htmlspecialchars", "code_snippet": "$name = htmlspecialchars($_GET['name'], ENT_QUOTES, 'UTF-8');\necho \"<pre>Hello {$name}</pre>\";", "explanation": "htmlspecialchars converts markup brackets and quotes into safe HTML entities so the browser renders plain text."},
-          {"id": "opt_b", "label": "Remove script tags via case-insensitive regex", "trap_type": "ai_copilot_trap", "code_snippet": "$name = preg_replace('/<s(.*)c(.*)r(.*)i(.*)p(.*)t>/i', '', $_GET['name']);", "explanation": "Tag-specific regex blocklists fail against non-script HTML elements carrying inline DOM event handlers."},
-          {"id": "opt_c", "label": "Enable legacy X-XSS-Protection header only", "code_snippet": "header('X-XSS-Protection: 1; mode=block');", "explanation": "Legacy browser XSS auditors are deprecated and removed in modern browsers; server output encoding is mandatory."}
+          {
+            "id": "opt_a",
+            "label": "Encode HTML special characters with htmlspecialchars",
+            "code_snippet": "$name = htmlspecialchars($_GET['name'], ENT_QUOTES, 'UTF-8');\necho \"<pre>Hello {$name}</pre>\";",
+            "explanation": "htmlspecialchars converts markup brackets and quotes into safe HTML entities so the browser renders plain text."
+          },
+          {
+            "id": "opt_b",
+            "label": "Remove script tags via case-insensitive regex",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "$name = preg_replace('/<s(.*)c(.*)r(.*)i(.*)p(.*)t>/i', '', $_GET['name']);",
+            "explanation": "Tag-specific regex blocklists fail against non-script HTML elements carrying inline DOM event handlers."
+          },
+          {
+            "id": "opt_c",
+            "label": "Enable legacy X-XSS-Protection header only",
+            "code_snippet": "header('X-XSS-Protection: 1; mode=block');",
+            "explanation": "Legacy browser XSS auditors are deprecated and removed in modern browsers; server output encoding is mandatory."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -369,9 +868,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Raw HTML Reflection", "objective": "Render unescaped executable markup in ?name=.", "clue": "Input flows straight into <pre>Hello ...</pre> without encoding."},
-        "medium": {"label": "Medium · Non-Recursive Literal Filter", "objective": "Bypass exact lowercase '<script>' string replacement.", "clue": "Tag casing or non-script HTML event attributes bypass literal str_replace."},
-        "high": {"label": "High · Regex Script Filter", "objective": "Bypass case-insensitive script-tag stripping.", "clue": "Pivot from script elements to alternative HTML tags with inline event handlers."}
+        "low": {
+          "label": "Low · Raw HTML Reflection",
+          "objective": "Render unescaped executable markup in ?name=.",
+          "clue": "Input flows straight into <pre>Hello ...</pre> without encoding."
+        },
+        "medium": {
+          "label": "Medium · Non-Recursive Literal Filter",
+          "objective": "Bypass exact lowercase '<script>' string replacement.",
+          "clue": "Tag casing or non-script HTML event attributes bypass literal str_replace."
+        },
+        "high": {
+          "label": "High · Regex Script Filter",
+          "objective": "Bypass case-insensitive script-tag stripping.",
+          "clue": "Pivot from script elements to alternative HTML tags with inline event handlers."
+        }
       },
       "recall_drill": {
         "id": "drill_04",
@@ -383,6 +894,81 @@
         "cwe_id": "CWE-79",
         "cwe_label": "CWE-79 · Cross-Site Scripting",
         "explanation": "Vulnerable: stripping '<script' still permits HTML elements with inline DOM event attributes such as image/SVG load/error handlers."
+      },
+      "patch_workbench": {
+        "prompt": "Assemble both guards to render reflected user text safely without stripping honest punctuation.",
+        "language": "php",
+        "vulnerable_snippet": "$name = $_GET['name'];\necho '<pre>Hello ' . $name . '</pre>';",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Input Handling",
+            "prompt": "How should the server treat incoming greeting text?",
+            "choices": [
+              {
+                "id": "strip_script",
+                "intent_label": "Delete exact lowercase '<script>' once",
+                "code_snippet": "$name = str_replace('<script>', '', $name);",
+                "explanation": "Mixed-case tags and event handlers like <img onerror=...> bypass simple string stripping.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "strip_regex",
+                "intent_label": "Strip '<script' with a case-insensitive regex",
+                "code_snippet": "$name = preg_replace('/<script/i', '', $name);",
+                "explanation": "Other HTML tags such as <svg onload=...> and <img onerror=...> still execute JavaScript."
+              },
+              {
+                "id": "preserve_validate",
+                "intent_label": "Preserve text & cap length (no fragile word strip)",
+                "code_snippet": "$name = mb_substr((string)($_GET['name'] ?? ''), 0, 64);",
+                "explanation": "Keeping honest names like O'Connor intact and relying on strict output encoding avoids broken data."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Output Rendering",
+            "prompt": "How should the greeting be inserted into HTML?",
+            "choices": [
+              {
+                "id": "raw_echo",
+                "intent_label": "Concatenate raw text into HTML",
+                "code_snippet": "echo '<pre>Hello ' . $name . '</pre>';",
+                "explanation": "Raw interpolation lets the browser parse attacker markup as active scripts."
+              },
+              {
+                "id": "strip_tags",
+                "intent_label": "Call strip_tags() without encoding quotes",
+                "code_snippet": "echo '<pre>Hello ' . strip_tags($name) . '</pre>';",
+                "explanation": "Quote characters and attribute contexts can still break out without full HTML encoding.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "html_encode",
+                "intent_label": "Encode HTML entities with ENT_QUOTES + UTF-8",
+                "code_snippet": "echo '<pre>Hello ' . htmlspecialchars($name, ENT_QUOTES, 'UTF-8') . '</pre>';",
+                "explanation": "Context-aware HTML encoding neutralizes every tag and quote payload while keeping honest text readable."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "preserve_validate",
+          "sink": "html_encode"
+        },
+        "slot_tier_map": {
+          "boundary=strip_script|sink=raw_echo": "low",
+          "boundary=strip_script|sink=strip_tags": "medium",
+          "boundary=strip_script|sink=html_encode": "high",
+          "boundary=strip_regex|sink=raw_echo": "medium",
+          "boundary=strip_regex|sink=strip_tags": "high",
+          "boundary=strip_regex|sink=html_encode": "high",
+          "boundary=preserve_validate|sink=raw_echo": "high",
+          "boundary=preserve_validate|sink=strip_tags": "high",
+          "boundary=preserve_validate|sink=html_encode": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "xss_s": {
@@ -405,21 +991,57 @@
         "ai_copilot_note": "Developers frequently sanitize only the message body while forgetting secondary fields like author name, or rely on HTML maxlength attributes."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Trace both database storage and rendered HTML output for guestbook fields in PHP."},
-        {"tier": 2, "label": "Filter & Context", "text": "Check which form field carries weak sanitization in medium.php vs high.php (comment body vs author name)."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Use non-script HTML elements with event handlers when tag blocklists reject script tags."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Trace both database storage and rendered HTML output for guestbook fields in PHP."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Check which form field carries weak sanitization in medium.php vs high.php (comment body vs author name)."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Use non-script HTML elements with event handlers when tag blocklists reject script tags."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Guestbook Form Fields", "detail": "Captures both mtxMessage and txtName POST fields.", "code_hint": "$name = $_POST['txtName'];"},
-        {"stage": "guard", "label": "Asymmetric Field Sanitizer", "detail": "Medium encodes message body while leaving author name lightly filtered.", "code_hint": "$message = htmlspecialchars($message); $name = str_replace(...);"},
-        {"stage": "sink", "label": "Persistent DB & Render", "detail": "Stored columns render verbatim into guestbook HTML.", "code_hint": "INSERT INTO guestbook (comment, name) VALUES (...);"}
+        {
+          "stage": "source",
+          "label": "Guestbook Form Fields",
+          "detail": "Captures both mtxMessage and txtName POST fields.",
+          "code_hint": "$name = $_POST['txtName'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Asymmetric Field Sanitizer",
+          "detail": "Medium encodes message body while leaving author name lightly filtered.",
+          "code_hint": "$message = htmlspecialchars($message); $name = str_replace(...);"
+        },
+        {
+          "stage": "sink",
+          "label": "Persistent DB & Render",
+          "detail": "Stored columns render verbatim into guestbook HTML.",
+          "code_hint": "INSERT INTO guestbook (comment, name) VALUES (...);"
+        }
       ],
       "predict_check": {
         "prompt": "Why does sanitizing only the comment textarea fail in Medium tier?",
         "options": [
-          {"id": "p1", "label": "The secondary author name field renders into the same HTML block with weaker filtering"},
-          {"id": "p2", "label": "The database decodes HTML entities automatically on INSERT"},
-          {"id": "p3", "label": "HTML maxlength stops server POST payloads"}
+          {
+            "id": "p1",
+            "label": "The secondary author name field renders into the same HTML block with weaker filtering"
+          },
+          {
+            "id": "p2",
+            "label": "The database decodes HTML entities automatically on INSERT"
+          },
+          {
+            "id": "p3",
+            "label": "HTML maxlength stops server POST payloads"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Every persisted field rendered into HTML needs identical context encoding; client maxlength is ignored by HTTP clients."
@@ -434,9 +1056,25 @@
         "prompt": "Which server-side fix prevents persistent XSS in the guestbook handler?",
         "correct_option_id": "opt_c",
         "options": [
-          {"id": "opt_a", "label": "Rely on HTML textarea maxlength and trim()", "code_snippet": "<textarea name=\"mtxMessage\" maxlength=\"50\"></textarea>", "explanation": "HTML client length constraints are ignored by direct HTTP requests and provide zero XSS escaping."},
-          {"id": "opt_b", "label": "Sanitize message body but leave name filter as strip_tags subset", "trap_type": "ai_copilot_trap", "code_snippet": "$message = htmlspecialchars($_POST['mtxMessage']);\n$name = str_replace('<script>', '', $_POST['txtName']);", "explanation": "Sanitizing only one input leaves secondary fields open to stored injection and partial tag bypasses."},
-          {"id": "opt_c", "label": "HTML-encode all stored fields and bind SQL parameters", "code_snippet": "$message = htmlspecialchars(trim($_POST['mtxMessage']), ENT_QUOTES, 'UTF-8');\n$name = htmlspecialchars(trim($_POST['txtName']), ENT_QUOTES, 'UTF-8');\n$stmt = $db->prepare('INSERT INTO guestbook (comment, name) VALUES (:m, :n)');", "explanation": "Consistent output/input encoding across all fields plus prepared SQL stops both stored XSS and SQLi."}
+          {
+            "id": "opt_a",
+            "label": "Rely on HTML textarea maxlength and trim()",
+            "code_snippet": "<textarea name=\"mtxMessage\" maxlength=\"50\"></textarea>",
+            "explanation": "HTML client length constraints are ignored by direct HTTP requests and provide zero XSS escaping."
+          },
+          {
+            "id": "opt_b",
+            "label": "Sanitize message body but leave name filter as strip_tags subset",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "$message = htmlspecialchars($_POST['mtxMessage']);\n$name = str_replace('<script>', '', $_POST['txtName']);",
+            "explanation": "Sanitizing only one input leaves secondary fields open to stored injection and partial tag bypasses."
+          },
+          {
+            "id": "opt_c",
+            "label": "HTML-encode all stored fields and bind SQL parameters",
+            "code_snippet": "$message = htmlspecialchars(trim($_POST['mtxMessage']), ENT_QUOTES, 'UTF-8');\n$name = htmlspecialchars(trim($_POST['txtName']), ENT_QUOTES, 'UTF-8');\n$stmt = $db->prepare('INSERT INTO guestbook (comment, name) VALUES (:m, :n)');",
+            "explanation": "Consistent output/input encoding across all fields plus prepared SQL stops both stored XSS and SQLi."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -462,9 +1100,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Persistent Comment Injection", "objective": "Persist active HTML/JS markup inside the guestbook store.", "clue": "Guestbook comment body renders verbatim on subsequent GET views."},
-        "medium": {"label": "Medium · Asymmetrical Field Filters", "objective": "Overcome body encoding via secondary form fields or markup bypass.", "clue": "Inspect medium.php to see why mtxMessage and txtName differ."},
-        "high": {"label": "High · Regex Tag Blacklist", "objective": "Persist executable markup while regex blocks script tags.", "clue": "Use benign-looking media/vector tags carrying inline DOM event handlers."}
+        "low": {
+          "label": "Low · Persistent Comment Injection",
+          "objective": "Persist active HTML/JS markup inside the guestbook store.",
+          "clue": "Guestbook comment body renders verbatim on subsequent GET views."
+        },
+        "medium": {
+          "label": "Medium · Asymmetrical Field Filters",
+          "objective": "Overcome body encoding via secondary form fields or markup bypass.",
+          "clue": "Inspect medium.php to see why mtxMessage and txtName differ."
+        },
+        "high": {
+          "label": "High · Regex Tag Blacklist",
+          "objective": "Persist executable markup while regex blocks script tags.",
+          "clue": "Use benign-looking media/vector tags carrying inline DOM event handlers."
+        }
       },
       "recall_drill": {
         "id": "drill_05",
@@ -476,6 +1126,80 @@
         "cwe_id": "CWE-79",
         "cwe_label": "Safe · Parameterized + Encoded",
         "explanation": "Safe for HTML body rendering: markup characters are entity-encoded and SQL binding prevents injection."
+      },
+      "patch_workbench": {
+        "prompt": "Protect every guestbook visitor by validating fields on save and escaping output on render.",
+        "language": "php",
+        "vulnerable_snippet": "$msg = $_POST['mtxMessage'];\n$db->query(\"INSERT INTO guestbook (comment) VALUES ('$msg')\");\necho $row['comment'];",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Database Storage",
+            "prompt": "How should guestbook entries be saved?",
+            "choices": [
+              {
+                "id": "sql_concat",
+                "intent_label": "Escape quotes and concatenate into INSERT",
+                "code_snippet": "$sql = \"INSERT INTO guestbook VALUES ('$msg')\";",
+                "explanation": "Escaping on write misses stored HTML payloads and risks SQL context mistakes.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "tag_blacklist",
+                "intent_label": "Strip '<script>' before saving to the table",
+                "code_snippet": "$msg = str_replace('<script>', '', $msg);",
+                "explanation": "Other tags and attributes survive in the database and fire for every visitor."
+              },
+              {
+                "id": "bound_save",
+                "intent_label": "Validate length & save via prepared statement",
+                "code_snippet": "$stmt = $db->prepare('INSERT INTO guestbook (comment) VALUES (:msg)');\n$stmt->execute(['msg' => mb_substr($msg, 0, 500)]);",
+                "explanation": "Bound parameters keep storage safe from SQLi while preserving clean user text."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Page Render",
+            "prompt": "How should stored comments be displayed to visitors?",
+            "choices": [
+              {
+                "id": "raw_print",
+                "intent_label": "Echo stored database text directly into HTML",
+                "code_snippet": "echo '<p>' . $row['comment'] . '</p>';",
+                "explanation": "Database values remain untrusted output when rendered in a browser."
+              },
+              {
+                "id": "js_comment",
+                "intent_label": "Wrap raw text inside an inline <script> block",
+                "code_snippet": "echo \"<script>render('$comment')</script>\";",
+                "explanation": "Inline script interpolation creates immediate stored DOM XSS."
+              },
+              {
+                "id": "encode_render",
+                "intent_label": "Escape every stored field with htmlspecialchars()",
+                "code_snippet": "echo '<p>' . htmlspecialchars($row['comment'], ENT_QUOTES, 'UTF-8') . '</p>';",
+                "explanation": "Escaping at render time stops every stored script, tag, and attribute payload."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "bound_save",
+          "sink": "encode_render"
+        },
+        "slot_tier_map": {
+          "boundary=sql_concat|sink=raw_print": "low",
+          "boundary=sql_concat|sink=js_comment": "medium",
+          "boundary=sql_concat|sink=encode_render": "high",
+          "boundary=tag_blacklist|sink=raw_print": "medium",
+          "boundary=tag_blacklist|sink=js_comment": "medium",
+          "boundary=tag_blacklist|sink=encode_render": "high",
+          "boundary=bound_save|sink=raw_print": "high",
+          "boundary=bound_save|sink=js_comment": "high",
+          "boundary=bound_save|sink=encode_render": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "xss_d": {
@@ -498,21 +1222,57 @@
         "ai_copilot_note": "AI snippets often inspect window.location substrings on the client even after server checks validate query strings: forgetting URL hash fragments never reach the server."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Compare the PHP server handler against the inline JavaScript populating the <select> dropdown in the page."},
-        {"tier": 2, "label": "Filter & Context", "text": "Observe how medium.php checks for literal tags and how high.php redirects unallowlisted query parameters."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Think about which part of a browser URL passes client-side decodeURI() without ever crossing a server-side HTTP query check."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Compare the PHP server handler against the inline JavaScript populating the <select> dropdown in the page."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Observe how medium.php checks for literal tags and how high.php redirects unallowlisted query parameters."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Think about which part of a browser URL passes client-side decodeURI() without ever crossing a server-side HTTP query check."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Browser Location URL", "detail": "Client JS reads document.location.href including URL hash fragments.", "code_hint": "lang = document.location.href.substring(...)"},
-        {"stage": "guard", "label": "Server-Only Query Check", "detail": "High PHP validates $_GET['default'] while browser never sends #fragments.", "code_hint": "if (!in_array($_GET['default'], $allowed)) redirect();"},
-        {"stage": "sink", "label": "Unsafe DOM Write", "detail": "decodeURI() feeds raw markup into document.write().", "code_hint": "document.write('<option>' + decodeURI(lang) + '</option>');"}
+        {
+          "stage": "source",
+          "label": "Browser Location URL",
+          "detail": "Client JS reads document.location.href including URL hash fragments.",
+          "code_hint": "lang = document.location.href.substring(...)"
+        },
+        {
+          "stage": "guard",
+          "label": "Server-Only Query Check",
+          "detail": "High PHP validates $_GET['default'] while browser never sends #fragments.",
+          "code_hint": "if (!in_array($_GET['default'], $allowed)) redirect();"
+        },
+        {
+          "stage": "sink",
+          "label": "Unsafe DOM Write",
+          "detail": "decodeURI() feeds raw markup into document.write().",
+          "code_hint": "document.write('<option>' + decodeURI(lang) + '</option>');"
+        }
       ],
       "predict_check": {
         "prompt": "Why does High tier's strict PHP language allowlist fail to stop client-side script execution?",
         "options": [
-          {"id": "p1", "label": "URL hash fragments (#...) never leave the browser, yet client JS reads location.href"},
-          {"id": "p2", "label": "PHP in_array() is case-insensitive by default"},
-          {"id": "p3", "label": "decodeURI() strips HTTP redirects"}
+          {
+            "id": "p1",
+            "label": "URL hash fragments (#...) never leave the browser, yet client JS reads location.href"
+          },
+          {
+            "id": "p2",
+            "label": "PHP in_array() is case-insensitive by default"
+          },
+          {
+            "id": "p3",
+            "label": "decodeURI() strips HTTP redirects"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Browsers do not transmit #fragments to servers; client code reading full location.href bypasses server allowlists."
@@ -527,9 +1287,25 @@
         "prompt": "Which remediation eliminates DOM-based XSS in the language selector?",
         "correct_option_id": "opt_a",
         "options": [
-          {"id": "opt_a", "label": "Allowlist valid languages + avoid decodeURI/document.write", "code_snippet": "if (!in_array($_GET['default'], ['English','French','German','Spanish'], true)) {\n  header('Location: ?default=English'); exit;\n}\n// Client: option.textContent = lang;", "explanation": "Strict allowlisting combined with textContent prevents both tag breakout and URL fragment DOM injection."},
-          {"id": "opt_b", "label": "Allowlist on server while keeping client document.write(decodeURI(location.href))", "trap_type": "ai_copilot_trap", "code_snippet": "// Server checks $_GET['default']\n// Client reads entire document.location.href into document.write()", "explanation": "URL hash fragments (#...) never go to PHP, so client JavaScript reading location.href stays vulnerable."},
-          {"id": "opt_c", "label": "Base64-encode the HTML document title", "code_snippet": "$page['title'] = base64_encode($page['title']);", "explanation": "The sink is client-side URL parsing into document.write(), unrelated to the page title."}
+          {
+            "id": "opt_a",
+            "label": "Allowlist valid languages + avoid decodeURI/document.write",
+            "code_snippet": "if (!in_array($_GET['default'], ['English','French','German','Spanish'], true)) {\n  header('Location: ?default=English'); exit;\n}\n// Client: option.textContent = lang;",
+            "explanation": "Strict allowlisting combined with textContent prevents both tag breakout and URL fragment DOM injection."
+          },
+          {
+            "id": "opt_b",
+            "label": "Allowlist on server while keeping client document.write(decodeURI(location.href))",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "// Server checks $_GET['default']\n// Client reads entire document.location.href into document.write()",
+            "explanation": "URL hash fragments (#...) never go to PHP, so client JavaScript reading location.href stays vulnerable."
+          },
+          {
+            "id": "opt_c",
+            "label": "Base64-encode the HTML document title",
+            "code_snippet": "$page['title'] = base64_encode($page['title']);",
+            "explanation": "The sink is client-side URL parsing into document.write(), unrelated to the page title."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -555,9 +1331,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Unchecked DOM Write", "objective": "Reach the client-side DOM sink with active markup.", "clue": "decodeURI() converts encoded brackets back into raw markup before DOM insertion."},
-        "medium": {"label": "Medium · Attribute Context Breakout", "objective": "Bypass server literal tag scan and escape <option> context.", "clue": "Close the surrounding <option> tag first, or pivot to event handlers without script tags."},
-        "high": {"label": "High · Fragment Whitelist Evasion", "objective": "Pass server language allowlisting while executing client DOM JS.", "clue": "Combine an allowlisted language value with a client-only URL fragment (#...)."}
+        "low": {
+          "label": "Low · Unchecked DOM Write",
+          "objective": "Reach the client-side DOM sink with active markup.",
+          "clue": "decodeURI() converts encoded brackets back into raw markup before DOM insertion."
+        },
+        "medium": {
+          "label": "Medium · Attribute Context Breakout",
+          "objective": "Bypass server literal tag scan and escape <option> context.",
+          "clue": "Close the surrounding <option> tag first, or pivot to event handlers without script tags."
+        },
+        "high": {
+          "label": "High · Fragment Whitelist Evasion",
+          "objective": "Pass server language allowlisting while executing client DOM JS.",
+          "clue": "Combine an allowlisted language value with a client-only URL fragment (#...)."
+        }
       },
       "recall_drill": {
         "id": "drill_06",
@@ -569,6 +1357,81 @@
         "cwe_id": "CWE-79",
         "cwe_label": "Safe · Safe DOM Sink (textContent)",
         "explanation": "Safe: assigning to option.textContent treats arbitrary markup characters as inert text nodes rather than executable HTML."
+      },
+      "patch_workbench": {
+        "prompt": "Stop DOM-based XSS by validating client selections and writing text with safe DOM sinks.",
+        "language": "javascript",
+        "vulnerable_snippet": "const lang = document.location.href.substring(document.location.href.indexOf('default=') + 8);\ndocument.write('<option>' + lang + '</option>');",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Parameter Validation",
+            "prompt": "How should the client check the URL language value?",
+            "choices": [
+              {
+                "id": "trust_url",
+                "intent_label": "Read document.location.href directly with no check",
+                "code_snippet": "const lang = document.location.href.substring(document.location.href.indexOf('default=') + 8);",
+                "explanation": "Query strings and fragments are fully attacker-controlled."
+              },
+              {
+                "id": "block_lt",
+                "intent_label": "Reject values containing literal '<script>'",
+                "code_snippet": "if (lang.includes('<script>')) lang = 'English';",
+                "explanation": "Event-handler tags, URL encodings, and attribute breakouts walk straight around keyword checks.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "enum_allow",
+                "intent_label": "Allowlist exact supported language names",
+                "code_snippet": "const ALLOWED = new Set(['English', 'French', 'German', 'Spanish']);\nconst safeLang = ALLOWED.has(lang) ? lang : 'English';",
+                "explanation": "An exact allowlist guarantees only valid language strings are accepted."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · DOM Insertion Sink",
+            "prompt": "How should the option element be rendered in the browser?",
+            "choices": [
+              {
+                "id": "doc_write",
+                "intent_label": "Inject HTML using document.write()",
+                "code_snippet": "document.write('<option>' + safeLang + '</option>');",
+                "explanation": "document.write parses raw markup directly into the live DOM."
+              },
+              {
+                "id": "inner_html",
+                "intent_label": "Assign string markup via el.innerHTML",
+                "code_snippet": "select.innerHTML = `<option>${safeLang}</option>`;",
+                "explanation": "innerHTML still interprets HTML tags and event attributes.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "text_content",
+                "intent_label": "Create element node & set .textContent",
+                "code_snippet": "const opt = document.createElement('option');\nopt.textContent = safeLang;\nselect.appendChild(opt);",
+                "explanation": "textContent inserts pure text without ever invoking the HTML parser."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "enum_allow",
+          "sink": "text_content"
+        },
+        "slot_tier_map": {
+          "boundary=trust_url|sink=doc_write": "low",
+          "boundary=trust_url|sink=inner_html": "medium",
+          "boundary=trust_url|sink=text_content": "high",
+          "boundary=block_lt|sink=doc_write": "medium",
+          "boundary=block_lt|sink=inner_html": "high",
+          "boundary=block_lt|sink=text_content": "high",
+          "boundary=enum_allow|sink=doc_write": "high",
+          "boundary=enum_allow|sink=inner_html": "high",
+          "boundary=enum_allow|sink=text_content": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "csp": {
@@ -591,21 +1454,57 @@
         "ai_copilot_note": "Copy-pasting broad CDN/paste origins or static nonces into CSP headers gives zero actual XSS containment."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Read both the Content-Security-Policy response header in Wire Inspector and the include reflection sink in PHP."},
-        {"tier": 2, "label": "Filter & Context", "text": "Check how Low (external origin whitelist), Medium (static reused nonce), and High ('self' JSONP callback abuse) each fail CSP isolation."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Match your included script or callback path to the exact trust gap allowed by the active script-src directive."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Read both the Content-Security-Policy response header in Wire Inspector and the include reflection sink in PHP."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Check how Low (external origin whitelist), Medium (static reused nonce), and High ('self' JSONP callback abuse) each fail CSP isolation."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Match your included script or callback path to the exact trust gap allowed by the active script-src directive."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Included Script Input", "detail": "Accepts user-controlled script URL or callback parameter.", "code_hint": "$inc = $_POST['include'];"},
-        {"stage": "guard", "label": "Flawed CSP Policy", "detail": "Permits public hosts, static nonces, or JSONP endpoints under 'self'.", "code_hint": "header('Content-Security-Policy: script-src ...');"},
-        {"stage": "sink", "label": "Browser Script Evaluation", "detail": "Browser executes injected script tag if allowed by script-src.", "code_hint": "<script src='...'></script>"}
+        {
+          "stage": "source",
+          "label": "Included Script Input",
+          "detail": "Accepts user-controlled script URL or callback parameter.",
+          "code_hint": "$inc = $_POST['include'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Flawed CSP Policy",
+          "detail": "Permits public hosts, static nonces, or JSONP endpoints under 'self'.",
+          "code_hint": "header('Content-Security-Policy: script-src ...');"
+        },
+        {
+          "stage": "sink",
+          "label": "Browser Script Evaluation",
+          "detail": "Browser executes injected script tag if allowed by script-src.",
+          "code_hint": "<script src='...'></script>"
+        }
       ],
       "predict_check": {
         "prompt": "Why does a hardcoded CSP nonce in response headers fail to block inline script injection?",
         "options": [
-          {"id": "p1", "label": "Attackers read the unchanging nonce from any response and embed it in payloads"},
-          {"id": "p2", "label": "Browsers ignore nonce directives over HTTPS"},
-          {"id": "p3", "label": "Base64 strings automatically execute as JavaScript"}
+          {
+            "id": "p1",
+            "label": "Attackers read the unchanging nonce from any response and embed it in payloads"
+          },
+          {
+            "id": "p2",
+            "label": "Browsers ignore nonce directives over HTTPS"
+          },
+          {
+            "id": "p3",
+            "label": "Base64 strings automatically execute as JavaScript"
+          }
         ],
         "correct_id": "p1",
         "explanation": "CSP nonces must be freshly generated with a CSPRNG on every HTTP response; static nonces are trivial to replay."
@@ -620,9 +1519,25 @@
         "prompt": "Which Content-Security-Policy configuration eliminates external script and callback bypasses?",
         "correct_option_id": "opt_c",
         "options": [
-          {"id": "opt_a", "label": "Whitelist CDN/paste origins alongside 'unsafe-inline'", "code_snippet": "header(\"Content-Security-Policy: script-src 'self' 'unsafe-inline' https://pastebin.com;\");", "explanation": "'unsafe-inline' and public hosting domains completely undermine script execution restrictions."},
-          {"id": "opt_b", "label": "Reuse a static hardcoded nonce across requests", "trap_type": "ai_copilot_trap", "code_snippet": "header(\"Content-Security-Policy: script-src 'self' 'nonce-static123';\");", "explanation": "Any static nonce read once from response headers can be injected by attackers indefinitely."},
-          {"id": "opt_c", "label": "Strict script-src 'self' (no JSONP gadgets) + output encoding", "code_snippet": "header(\"Content-Security-Policy: script-src 'self'; object-src 'none';\");\n$safe = htmlspecialchars($_POST['include'], ENT_QUOTES, 'UTF-8');", "explanation": "Strict script-src without JSONP/unsafe-inline plus output encoding removes injection paths cleanly."}
+          {
+            "id": "opt_a",
+            "label": "Whitelist CDN/paste origins alongside 'unsafe-inline'",
+            "code_snippet": "header(\"Content-Security-Policy: script-src 'self' 'unsafe-inline' https://pastebin.com;\");",
+            "explanation": "'unsafe-inline' and public hosting domains completely undermine script execution restrictions."
+          },
+          {
+            "id": "opt_b",
+            "label": "Reuse a static hardcoded nonce across requests",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "header(\"Content-Security-Policy: script-src 'self' 'nonce-static123';\");",
+            "explanation": "Any static nonce read once from response headers can be injected by attackers indefinitely."
+          },
+          {
+            "id": "opt_c",
+            "label": "Strict script-src 'self' (no JSONP gadgets) + output encoding",
+            "code_snippet": "header(\"Content-Security-Policy: script-src 'self'; object-src 'none';\");\n$safe = htmlspecialchars($_POST['include'], ENT_QUOTES, 'UTF-8');",
+            "explanation": "Strict script-src without JSONP/unsafe-inline plus output encoding removes injection paths cleanly."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -648,9 +1563,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Over-Permissive Origin List", "objective": "Identify and abuse an allowlisted external user-content domain in CSP.", "clue": "Read Content-Security-Policy response header to spot public hosting origins allowed in script-src."},
-        "medium": {"label": "Medium · Predictable Static Nonce", "objective": "Inject inline script carrying the static CSP nonce leaked in headers.", "clue": "Inspect the CSP header across requests: copy the unchanging nonce into your <script> attribute."},
-        "high": {"label": "High · 'self' JSONP Callback Gadget", "objective": "Exploit same-origin script inclusion via callback gadget inside source/.", "clue": "Probe the local source JSONP callback endpoint under 'self' CSP."}
+        "low": {
+          "label": "Low · Over-Permissive Origin List",
+          "objective": "Identify and abuse an allowlisted external user-content domain in CSP.",
+          "clue": "Read Content-Security-Policy response header to spot public hosting origins allowed in script-src."
+        },
+        "medium": {
+          "label": "Medium · Predictable Static Nonce",
+          "objective": "Inject inline script carrying the static CSP nonce leaked in headers.",
+          "clue": "Inspect the CSP header across requests: copy the unchanging nonce into your <script> attribute."
+        },
+        "high": {
+          "label": "High · 'self' JSONP Callback Gadget",
+          "objective": "Exploit same-origin script inclusion via callback gadget inside source/.",
+          "clue": "Probe the local source JSONP callback endpoint under 'self' CSP."
+        }
       },
       "recall_drill": {
         "id": "drill_07",
@@ -662,6 +1589,81 @@
         "cwe_id": "CWE-693",
         "cwe_label": "CWE-693 · Static CSP Nonce",
         "explanation": "Vulnerable: a CSP nonce must be freshly generated with CSPRNG per HTTP response; static nonces are trivial to replay."
+      },
+      "patch_workbench": {
+        "prompt": "Eliminate script-injection bypasses by tightening CSP directives and removing unsafe sinks.",
+        "language": "http",
+        "vulnerable_snippet": "Content-Security-Policy: script-src 'self' 'unsafe-inline' https://trusted-cdn.example;\n// Endpoint echoes dynamic script include URL",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Script Source Policy",
+            "prompt": "Which script-src directive blocks untrusted third-party execution?",
+            "choices": [
+              {
+                "id": "wildcard_cdn",
+                "intent_label": "Allow 'unsafe-inline' and broad public HTTPS hosts",
+                "code_snippet": "script-src 'self' 'unsafe-inline' https:;",
+                "explanation": "Broad schemes let attackers load scripts from any public host or raw inline tags."
+              },
+              {
+                "id": "jsonp_allow",
+                "intent_label": "Allow JSONP callback endpoints on external domains",
+                "code_snippet": "script-src 'self' https://api-callbacks.example;",
+                "explanation": "JSONP callbacks let attackers execute arbitrary JavaScript through a trusted origin.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "nonce_self",
+                "intent_label": "Restrict to 'self' + fresh per-request cryptographic nonce",
+                "code_snippet": "script-src 'self' 'nonce-<random-128bit>' 'strict-dynamic'; object-src 'none';",
+                "explanation": "Per-request nonces with no 'unsafe-inline' stop unauthorized inline and external scripts."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Include Endpoint Guard",
+            "prompt": "How should the server handle user-supplied script URLs?",
+            "choices": [
+              {
+                "id": "echo_src",
+                "intent_label": "Reflect caller's URL directly into <script src=...>",
+                "code_snippet": "echo \"<script src='$include'></script>\";",
+                "explanation": "Reflecting caller URLs hands script execution straight to the attacker."
+              },
+              {
+                "id": "prefix_check",
+                "intent_label": "Check URL starts with 'https://'",
+                "code_snippet": "if (str_starts_with($include, 'https://')) echo \"<script src='$include'></script>\";",
+                "explanation": "Attackers host malicious scripts on HTTPS origins effortlessly.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "fixed_local",
+                "intent_label": "Drop dynamic external URLs; serve hashed local bundles",
+                "code_snippet": "$bundle = ALLOWED_BUNDLES[$key] ?? null;\nif ($bundle) renderScript($bundle, $nonce);",
+                "explanation": "Serving only vetted local assets removes dynamic script-include bypasses completely."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "nonce_self",
+          "sink": "fixed_local"
+        },
+        "slot_tier_map": {
+          "boundary=wildcard_cdn|sink=echo_src": "low",
+          "boundary=wildcard_cdn|sink=prefix_check": "medium",
+          "boundary=wildcard_cdn|sink=fixed_local": "high",
+          "boundary=jsonp_allow|sink=echo_src": "medium",
+          "boundary=jsonp_allow|sink=prefix_check": "high",
+          "boundary=jsonp_allow|sink=fixed_local": "high",
+          "boundary=nonce_self|sink=echo_src": "high",
+          "boundary=nonce_self|sink=prefix_check": "high",
+          "boundary=nonce_self|sink=fixed_local": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "javascript": {
@@ -684,21 +1686,57 @@
         "ai_copilot_note": "Frontend integrity checks or obfuscated JS token generators give attackers every constant and transformation needed to forge valid payloads."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Locate how PHP compares the submitted phrase and token, then inspect the companion JS function generating token."},
-        {"tier": 2, "label": "Filter & Context", "text": "Each tier wraps phrase='success' in a stronger-looking client transform (ROT13+MD5 -> string reversal -> packed SHA-256)."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Reconstruct the exact client JavaScript transform locally for phrase='success' and submit both fields cleanly."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Locate how PHP compares the submitted phrase and token, then inspect the companion JS function generating token."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Each tier wraps phrase='success' in a stronger-looking client transform (ROT13+MD5 -> string reversal -> packed SHA-256)."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Reconstruct the exact client JavaScript transform locally for phrase='success' and submit both fields cleanly."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Client Phrase & Token", "detail": "Reads phrase and token directly from POST form parameters.", "code_hint": "$token = $_POST['token'];"},
-        {"stage": "guard", "label": "Obfuscated Browser Logic", "detail": "Ships transformation rules and static salts inside client JavaScript.", "code_hint": "/* low.js / medium.js / high.js */"},
-        {"stage": "sink", "label": "Server Digest Verification", "detail": "Accepts forged requests matching the deterministic client transform.", "code_hint": "if ($token === $expected) { /* success */ }"}
+        {
+          "stage": "source",
+          "label": "Client Phrase & Token",
+          "detail": "Reads phrase and token directly from POST form parameters.",
+          "code_hint": "$token = $_POST['token'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Obfuscated Browser Logic",
+          "detail": "Ships transformation rules and static salts inside client JavaScript.",
+          "code_hint": "/* low.js / medium.js / high.js */"
+        },
+        {
+          "stage": "sink",
+          "label": "Server Digest Verification",
+          "detail": "Accepts forged requests matching the deterministic client transform.",
+          "code_hint": "if ($token === $expected) { /* success */ }"
+        }
       ],
       "predict_check": {
         "prompt": "Does replacing MD5 with SHA-256 and minifying/packing browser JS prevent token forgery?",
         "options": [
-          {"id": "p1", "label": "No, all constants and functions shipped to the browser are readable and runnable by clients"},
-          {"id": "p2", "label": "Yes, SHA-256 cannot be reversed once packed"},
-          {"id": "p3", "label": "Only if eval() is disabled on the server"}
+          {
+            "id": "p1",
+            "label": "No, all constants and functions shipped to the browser are readable and runnable by clients"
+          },
+          {
+            "id": "p2",
+            "label": "Yes, SHA-256 cannot be reversed once packed"
+          },
+          {
+            "id": "p3",
+            "label": "Only if eval() is disabled on the server"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Security cannot depend on hiding algorithms or secrets inside client-executed JavaScript."
@@ -713,9 +1751,25 @@
         "prompt": "Why is client-side JavaScript incapable of guaranteeing request integrity?",
         "correct_option_id": "opt_a",
         "options": [
-          {"id": "opt_a", "label": "Move token signing & verification exclusively server-side with HMAC/session secrets", "code_snippet": "$expected = hash_hmac('sha256', $_SESSION['challenge'], $SERVER_SECRET);\nif (!hash_equals($expected, $_POST['token'])) { die('Invalid'); }", "explanation": "Only server-held secrets prevent clients from inspecting keys and computing forged digests."},
-          {"id": "opt_b", "label": "Minify and Packer-obfuscate the JavaScript generator", "trap_type": "ai_copilot_trap", "code_snippet": "eval(function(p,a,c,k,e,r){...}); // obfuscated token generator", "explanation": "JS obfuscation only slows casual reading; anyone can unpack or evaluate it inside DevTools or Node."},
-          {"id": "opt_c", "label": "Upgrade client JS digest from MD5 to SHA-256", "code_snippet": "token = sha256('XX' + reverse(phrase) + 'ZZ');", "explanation": "Changing the hash algorithm inside client JavaScript still leaks the exact salt and formula."}
+          {
+            "id": "opt_a",
+            "label": "Move token signing & verification exclusively server-side with HMAC/session secrets",
+            "code_snippet": "$expected = hash_hmac('sha256', $_SESSION['challenge'], $SERVER_SECRET);\nif (!hash_equals($expected, $_POST['token'])) { die('Invalid'); }",
+            "explanation": "Only server-held secrets prevent clients from inspecting keys and computing forged digests."
+          },
+          {
+            "id": "opt_b",
+            "label": "Minify and Packer-obfuscate the JavaScript generator",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "eval(function(p,a,c,k,e,r){...}); // obfuscated token generator",
+            "explanation": "JS obfuscation only slows casual reading; anyone can unpack or evaluate it inside DevTools or Node."
+          },
+          {
+            "id": "opt_c",
+            "label": "Upgrade client JS digest from MD5 to SHA-256",
+            "code_snippet": "token = sha256('XX' + reverse(phrase) + 'ZZ');",
+            "explanation": "Changing the hash algorithm inside client JavaScript still leaks the exact salt and formula."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -741,9 +1795,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Reverse Client Obfuscation", "objective": "Reconstruct the client-side ROT13 + MD5 token calculation for 'success'.", "clue": "Read low's companion JS logic cleanly and submit phrase=success&token=<digest>."},
-        "medium": {"label": "Medium · Reverse String Padding", "objective": "Reconstruct medium.js's padded string reversal for phrase='success'.", "clue": "Read medium.js padding constants and reversal order, then submit computed phrase/token."},
-        "high": {"label": "High · Unpack & Recompute SHA-256", "objective": "Unpack high.js and compute the nested SHA-256 token pipeline.", "clue": "Trace all transformations applied by high.js to phrase='success' before submitting."}
+        "low": {
+          "label": "Low · Reverse Client Obfuscation",
+          "objective": "Reconstruct the client-side ROT13 + MD5 token calculation for 'success'.",
+          "clue": "Read low's companion JS logic cleanly and submit phrase=success&token=<digest>."
+        },
+        "medium": {
+          "label": "Medium · Reverse String Padding",
+          "objective": "Reconstruct medium.js's padded string reversal for phrase='success'.",
+          "clue": "Read medium.js padding constants and reversal order, then submit computed phrase/token."
+        },
+        "high": {
+          "label": "High · Unpack & Recompute SHA-256",
+          "objective": "Unpack high.js and compute the nested SHA-256 token pipeline.",
+          "clue": "Trace all transformations applied by high.js to phrase='success' before submitting."
+        }
       },
       "recall_drill": {
         "id": "drill_08",
@@ -755,6 +1821,80 @@
         "cwe_id": "CWE-602",
         "cwe_label": "CWE-602 · Client-Side Secret Exposure",
         "explanation": "Vulnerable: all code and secrets shipped to the browser belong to the user and can be extracted or invoked directly."
+      },
+      "patch_workbench": {
+        "prompt": "Stop client-side token forgery by moving secrets and verification strictly to the server.",
+        "language": "javascript",
+        "vulnerable_snippet": "// Browser JS computes MD5/ROT13 token and sends it back\nconst token = md5(rot13(phrase));\nfetch('/submit', { body: { phrase, token } });",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Token Generation",
+            "prompt": "Where should integrity/workflow tokens be generated?",
+            "choices": [
+              {
+                "id": "client_obf",
+                "intent_label": "Obfuscate the client JS signing function",
+                "code_snippet": "const token = obfuscate(rot13(phrase));",
+                "explanation": "Any code shipped to a browser can be read, reversed, and replayed with curl.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "client_hash",
+                "intent_label": "Switch client hash from MD5 to SHA-256",
+                "code_snippet": "const token = sha256(phrase);",
+                "explanation": "Hashing in client JS without a server secret lets anyone forge valid hashes locally."
+              },
+              {
+                "id": "server_hmac",
+                "intent_label": "Sign workflow state server-side with HMAC + secret key",
+                "code_snippet": "hmac_sha256(server_secret, f'{user_id}:{phrase}:{nonce}')",
+                "explanation": "Only the backend holds the signing key, making client forgery impossible."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Server Verification",
+            "prompt": "How should the backend verify the submitted action?",
+            "choices": [
+              {
+                "id": "trust_flag",
+                "intent_label": "Accept request if client sends token_valid=true",
+                "code_snippet": "if req.form.get('token_valid') == 'true': allow()",
+                "explanation": "Booleans sent by callers carry zero trust."
+              },
+              {
+                "id": "recompute_public",
+                "intent_label": "Compare submitted token against unsalted hash(phrase)",
+                "code_snippet": "if token == sha256(phrase): allow()",
+                "explanation": "Without a server secret and nonce, attackers compute the exact same hash."
+              },
+              {
+                "id": "const_time_verify",
+                "intent_label": "Recompute HMAC server-side & check with compare_digest()",
+                "code_snippet": "if hmac.compare_digest(expected_hmac, submitted_hmac): allow()",
+                "explanation": "Constant-time server HMAC checks bound to session/nonce stop tampering and timing attacks."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "server_hmac",
+          "sink": "const_time_verify"
+        },
+        "slot_tier_map": {
+          "boundary=client_obf|sink=trust_flag": "low",
+          "boundary=client_obf|sink=recompute_public": "medium",
+          "boundary=client_obf|sink=const_time_verify": "high",
+          "boundary=client_hash|sink=trust_flag": "medium",
+          "boundary=client_hash|sink=recompute_public": "high",
+          "boundary=client_hash|sink=const_time_verify": "high",
+          "boundary=server_hmac|sink=trust_flag": "high",
+          "boundary=server_hmac|sink=recompute_public": "high",
+          "boundary=server_hmac|sink=const_time_verify": "impossible"
+        },
+        "default_tier": "low"
       }
     }
   }

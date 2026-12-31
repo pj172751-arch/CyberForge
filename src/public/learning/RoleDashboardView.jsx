@@ -170,6 +170,11 @@ export default function RoleDashboardView({
     });
   }, [courses]);
 
+  const academyCourses = useMemo(() => {
+    if (!palette.isDefender) return [];
+    return (Array.isArray(courses) ? courses : []).filter((c) => c?.course_format === 'academy_v2');
+  }, [courses, palette.isDefender]);
+
   const aiSpotlightCourse = useMemo(() => {
     const safeCourses = Array.isArray(courses) ? courses : [];
     const liveAi = safeCourses.find(
@@ -245,10 +250,10 @@ export default function RoleDashboardView({
                       <div className="h-2 w-full rounded-full bg-[#EAE4D7] overflow-hidden">
                         <div
                           className={[
-                            'h-full transition-all duration-300',
+                            'h-full w-full origin-left transition-transform duration-300 motion-reduce:transition-none',
                             activeCompleted ? 'bg-[#047857]' : palette.accentBar,
                           ].join(' ')}
-                          style={{ width: `${activeProgressPct}%` }}
+                          style={{ transform: `scaleX(${Math.max(0, Math.min(100, activeProgressPct)) / 100})` }}
                         />
                       </div>
                     </div>
@@ -461,6 +466,61 @@ export default function RoleDashboardView({
           </div>
         )}
       </section>
+
+      {/* Zone 2B: Beginner Defense Academy Sequential Band (Defender Only) */}
+      {academyCourses.length > 0 && (
+        <section
+          aria-label="Beginner Defense Academy"
+          className="bg-[#FAF8F3] border border-[#1D4ED8]/25 cf-ao-card rounded-lg p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
+                Beginner Defense Academy · {academyCourses.length} Courses
+              </div>
+              <h2 className="text-lg font-bold text-[#111317]">
+                Learn triage, allowlists, and patch craft before live targets
+              </h2>
+            </div>
+            <span className="text-xs font-mono tabular-nums text-[#4B5260]">
+              {academyCourses.filter((c) => isCourseCompleted(c)).length}/{academyCourses.length} complete
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {academyCourses.map((c, idx) => {
+              const done = isCourseCompleted(c);
+              return (
+                <button
+                  key={c.course_id}
+                  type="button"
+                  onClick={() => onSelectCourse?.(c)}
+                  className={[
+                    'text-left rounded-md border p-3.5 space-y-1.5 transition-colors cursor-pointer',
+                    'focus-visible:outline-none focus-visible:ring-2',
+                    palette.ringClass,
+                    done
+                      ? 'bg-[#047857]/[0.07] border-[#047857]/35 hover:bg-[#047857]/[0.12]'
+                      : 'bg-[#F3EFE6] border-[#D8D2C5] hover:bg-[#EAE4D7]',
+                  ].join(' ')}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold">
+                    <span className="text-[#1D4ED8]">
+                      Step {idx + 1} · {getCourseCode(c)}
+                    </span>
+                    {done && <CheckCircle className="w-3.5 h-3.5 text-[#047857]" weight="bold" />}
+                  </div>
+                  <div className="text-[13px] font-bold text-[#111317] leading-snug line-clamp-2">
+                    {String(c.title || '').replace(/^Academy \d+ · /, '')}
+                  </div>
+                  <div className="text-xs font-mono tabular-nums text-[#4B5260]">
+                    {c.estimated_mins || 15} mins · 6 beats
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Zone 3: Compact Curriculum Directory Strip (Full Catalog lives at /courses) */}
       <section aria-label="Curriculum directory" className="bg-[#FAF8F3] border border-[#D8D2C5] cf-ao-card rounded-lg p-5 space-y-4">

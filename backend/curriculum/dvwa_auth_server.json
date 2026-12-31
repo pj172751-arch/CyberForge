@@ -20,21 +20,57 @@
         "ai_copilot_note": "Adding fixed `sleep(2)` delays on failure slows single connections slightly without stopping concurrent credential spraying."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Trace whether failed login attempts increment lockout counters or verify anti-CSRF tokens before querying the user table."},
-        {"tier": 2, "label": "Filter & Context", "text": "Compare Low (unthrottled), Medium (static delay without lockout), and High (anti-CSRF token gate)."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Submit a structured username:password credential pair to observe whether automated un-tokenized requests succeed."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Trace whether failed login attempts increment lockout counters or verify anti-CSRF tokens before querying the user table."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Compare Low (unthrottled), Medium (static delay without lockout), and High (anti-CSRF token gate)."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Submit a structured username:password credential pair to observe whether automated un-tokenized requests succeed."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Credential Parameters", "detail": "Reads username and password from GET query without throttling.", "code_hint": "$user = $_GET['username'];"},
-        {"stage": "guard", "label": "Per-Thread Sleep Only", "detail": "Medium pauses 2s after failure without tracking account failure counts.", "code_hint": "sleep(2);"},
-        {"stage": "sink", "label": "Unbounded Auth Query", "detail": "Allows unlimited concurrent guesses against user passwords.", "code_hint": "SELECT * FROM users WHERE user = ..."}
+        {
+          "stage": "source",
+          "label": "Credential Parameters",
+          "detail": "Reads username and password from GET query without throttling.",
+          "code_hint": "$user = $_GET['username'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Per-Thread Sleep Only",
+          "detail": "Medium pauses 2s after failure without tracking account failure counts.",
+          "code_hint": "sleep(2);"
+        },
+        {
+          "stage": "sink",
+          "label": "Unbounded Auth Query",
+          "detail": "Allows unlimited concurrent guesses against user passwords.",
+          "code_hint": "SELECT * FROM users WHERE user = ..."
+        }
       ],
       "predict_check": {
         "prompt": "Why does calling sleep(2) on invalid credentials fail against automated credential spraying?",
         "options": [
-          {"id": "p1", "label": "Parallel connections run concurrently and there is no persistent lockout state"},
-          {"id": "p2", "label": "PHP ignores sleep() inside GET handlers"},
-          {"id": "p3", "label": "sleep(2) bypasses password hashing"}
+          {
+            "id": "p1",
+            "label": "Parallel connections run concurrently and there is no persistent lockout state"
+          },
+          {
+            "id": "p2",
+            "label": "PHP ignores sleep() inside GET handlers"
+          },
+          {
+            "id": "p3",
+            "label": "sleep(2) bypasses password hashing"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Without persistent per-account and per-IP rate counters, attackers simply spray across parallel worker threads."
@@ -49,10 +85,100 @@
         "prompt": "Which control effectively mitigates automated credential brute-forcing?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Add sleep(2) on failure without lockout counters", "trap_type": "ai_copilot_trap", "code_snippet": "sleep(2);\necho '<pre>Username and/or password incorrect.</pre>';", "explanation": "Fixed per-request sleep delays are trivially bypassed with parallel workers."},
-          {"id": "opt_b", "label": "Enforce anti-CSRF token + failed-login lockout + prepared SQL", "code_snippet": "checkToken($_REQUEST['user_token'], $_SESSION['session_token'], 'index.php');\nif ($failed_login >= 3 && time() < $timeout) { $account_locked = true; }", "explanation": "Combining anti-CSRF gates, account lockout windows, and prepared SQL neutralizes automated spraying."},
-          {"id": "opt_c", "label": "Hash user passwords with fast single-round MD5", "code_snippet": "$pass = md5($_GET['password']);", "explanation": "Fast MD5 does not throttle online requests and worsens offline cracking exposure."}
+          {
+            "id": "opt_a",
+            "label": "Add sleep(2) on failure without lockout counters",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "sleep(2);\necho '<pre>Username and/or password incorrect.</pre>';",
+            "explanation": "Fixed per-request sleep delays are trivially bypassed with parallel workers."
+          },
+          {
+            "id": "opt_b",
+            "label": "Enforce anti-CSRF token + failed-login lockout + prepared SQL",
+            "code_snippet": "checkToken($_REQUEST['user_token'], $_SESSION['session_token'], 'index.php');\nif ($failed_login >= 3 && time() < $timeout) { $account_locked = true; }",
+            "explanation": "Combining anti-CSRF gates, account lockout windows, and prepared SQL neutralizes automated spraying."
+          },
+          {
+            "id": "opt_c",
+            "label": "Hash user passwords with fast single-round MD5",
+            "code_snippet": "$pass = md5($_GET['password']);",
+            "explanation": "Fast MD5 does not throttle online requests and worsens offline cracking exposure."
+          }
         ]
+      },
+      "patch_workbench": {
+        "prompt": "Protect this login endpoint so parallel bots cannot guess passwords automatically.",
+        "language": "php",
+        "vulnerable_snippet": "$user = $_GET['username'];\n$pass = md5($_GET['password']);\n// No failed-attempt counter or CSRF check",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Request & Anti-Bot Gate",
+            "prompt": "How should the server throttle automated login guesses?",
+            "choices": [
+              {
+                "id": "sleep_only",
+                "intent_label": "Pause 2 seconds after each wrong guess",
+                "code_snippet": "sleep(2);",
+                "trap_type": "ai_copilot_trap",
+                "explanation": "Attackers open parallel connections and completely sidestep per-thread sleep delays."
+              },
+              {
+                "id": "csrf_only",
+                "intent_label": "Add a form token without tracking failures",
+                "code_snippet": "checkToken($_POST['user_token'], $_SESSION['session_token']);",
+                "explanation": "An anti-CSRF token alone still allows scripts that fetch a fresh token before each guess."
+              },
+              {
+                "id": "lockout",
+                "intent_label": "Track failed logins + enforce account lockout & CSRF",
+                "code_snippet": "checkToken($tok, $_SESSION['session_token']); if ($fails >= 3 && time() < $lock_until) die('Locked');",
+                "explanation": "Persistent failure counters paired with anti-CSRF tokens stop both single-thread and parallel spraying."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Password Verification",
+            "prompt": "How should the server verify the password against the database?",
+            "choices": [
+              {
+                "id": "md5_raw",
+                "intent_label": "Compare fast MD5 hash in string SQL",
+                "code_snippet": "SELECT * FROM users WHERE user='$user' AND password=md5('$pass');",
+                "explanation": "Fast MD5 is trivial to crack offline and raw SQL interpolation opens login bypass via SQLi."
+              },
+              {
+                "id": "hide_err",
+                "intent_label": "Return blank page on failure",
+                "code_snippet": "if (!$row) { http_response_code(200); exit; }",
+                "explanation": "Hiding error wording does not prevent valid credential matches from succeeding."
+              },
+              {
+                "id": "prepared_verify",
+                "intent_label": "Use prepared SQL + adaptive password hash check",
+                "code_snippet": "$stmt = $db->prepare('SELECT password FROM users WHERE user = :u LIMIT 1'); password_verify($pass, $hash);",
+                "explanation": "Prepared SQL blocks injection bypasses while bcrypt/argon2 resists offline cracking."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "lockout",
+          "sink": "prepared_verify"
+        },
+        "slot_tier_map": {
+          "boundary=csrf_only|sink=hide_err": "medium",
+          "boundary=csrf_only|sink=md5_raw": "high",
+          "boundary=csrf_only|sink=prepared_verify": "high",
+          "boundary=lockout|sink=hide_err": "high",
+          "boundary=lockout|sink=md5_raw": "high",
+          "boundary=lockout|sink=prepared_verify": "impossible",
+          "boundary=sleep_only|sink=hide_err": "medium",
+          "boundary=sleep_only|sink=md5_raw": "low",
+          "boundary=sleep_only|sink=prepared_verify": "medium"
+        },
+        "default_tier": "low"
       },
       "cross_stack_fixes": {
         "php": "if ($failedAttempts >= 5 && $lockedUntil > time()) { http_response_code(429); exit; }\n// Pair with password_verify($pass, $hash) and PDO prepared lookup",
@@ -77,9 +203,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Unthrottled Auth Endpoint", "objective": "Verify automated single-request credential access without anti-CSRF.", "clue": "Supply a username:password credential probe."},
-        "medium": {"label": "Medium · Fixed Delay Without Lockout", "objective": "Observe how static sleep(2) delays fail to block valid guesses.", "clue": "Submit credential pair and examine HTTP latency in Wire Inspector."},
-        "high": {"label": "High · Anti-CSRF Token Gate", "objective": "Observe rejection when automated probes omit session anti-CSRF tokens.", "clue": "Requires synchronizing valid user_token per login request."}
+        "low": {
+          "label": "Low · Unthrottled Auth Endpoint",
+          "objective": "Verify automated single-request credential access without anti-CSRF.",
+          "clue": "Supply a username:password credential probe."
+        },
+        "medium": {
+          "label": "Medium · Fixed Delay Without Lockout",
+          "objective": "Observe how static sleep(2) delays fail to block valid guesses.",
+          "clue": "Submit credential pair and examine HTTP latency in Wire Inspector."
+        },
+        "high": {
+          "label": "High · Anti-CSRF Token Gate",
+          "objective": "Observe rejection when automated probes omit session anti-CSRF tokens.",
+          "clue": "Requires synchronizing valid user_token per login request."
+        }
       },
       "recall_drill": {
         "id": "drill_09",
@@ -113,21 +251,57 @@
         "ai_copilot_note": "Developers sometimes wrap sequential integers or time() in md5()/sha1(), assuming hex digests look random when the underlying input space is completely predictable."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Inspect how setcookie('dvwaSession', ...) derives its token value inside the active PHP handler."},
-        {"tier": 2, "label": "Filter & Context", "text": "Run 2 Recon Probes to capture consecutive dvwaSession samples, then compare Low (counter), Medium (timestamp), and High (hashed counter)."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Apply the exact deterministic formula observed in PHP source to predict the very next token and submit that value."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Inspect how setcookie('dvwaSession', ...) derives its token value inside the active PHP handler."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Run 2 Recon Probes to capture consecutive dvwaSession samples, then compare Low (counter), Medium (timestamp), and High (hashed counter)."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Apply the exact deterministic formula observed in PHP source to predict the very next token and submit that value."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Session Counter / Clock", "detail": "Derives token seed from incrementing integer or Unix time().", "code_hint": "$_SESSION['last_session_id']++;"},
-        {"stage": "guard", "label": "Unsalted MD5 Obfuscation", "detail": "High hashes the counter with MD5, preserving 1:1 predictability.", "code_hint": "$cookie = md5($_SESSION['last_session_id']);"},
-        {"stage": "sink", "label": "Cookie Issuance", "detail": "Issues predictable dvwaSession cookie without HttpOnly/Secure flags.", "code_hint": "setcookie('dvwaSession', $cookie);"}
+        {
+          "stage": "source",
+          "label": "Session Counter / Clock",
+          "detail": "Derives token seed from incrementing integer or Unix time().",
+          "code_hint": "$_SESSION['last_session_id']++;"
+        },
+        {
+          "stage": "guard",
+          "label": "Unsalted MD5 Obfuscation",
+          "detail": "High hashes the counter with MD5, preserving 1:1 predictability.",
+          "code_hint": "$cookie = md5($_SESSION['last_session_id']);"
+        },
+        {
+          "stage": "sink",
+          "label": "Cookie Issuance",
+          "detail": "Issues predictable dvwaSession cookie without HttpOnly/Secure flags.",
+          "code_hint": "setcookie('dvwaSession', $cookie);"
+        }
       ],
       "predict_check": {
         "prompt": "Why does md5((string)$counter) offer zero protection against session hijacking?",
         "options": [
-          {"id": "p1", "label": "Hashing a predictable integer produces a deterministic lookup sequence anyone can compute"},
-          {"id": "p2", "label": "MD5 output is always shorter than 8 characters"},
-          {"id": "p3", "label": "Browsers automatically decode MD5 hashes"}
+          {
+            "id": "p1",
+            "label": "Hashing a predictable integer produces a deterministic lookup sequence anyone can compute"
+          },
+          {
+            "id": "p2",
+            "label": "MD5 output is always shorter than 8 characters"
+          },
+          {
+            "id": "p3",
+            "label": "Browsers automatically decode MD5 hashes"
+          }
         ],
         "correct_id": "p1",
         "explanation": "A cryptographic hash never adds entropy to a predictable domain such as sequential numbers or timestamps."
@@ -142,10 +316,100 @@
         "prompt": "Which session cookie generation fix eliminates session ID prediction?",
         "correct_option_id": "opt_c",
         "options": [
-          {"id": "opt_a", "label": "Use Unix epoch time() for stateless uniqueness", "code_snippet": "setcookie('dvwaSession', time());", "explanation": "Timestamps advance predictably second-by-second with minimal entropy."},
-          {"id": "opt_b", "label": "Hash sequential counter with md5() to mask integers", "trap_type": "ai_copilot_trap", "code_snippet": "setcookie('dvwaSession', md5($_SESSION['last_id']++));", "explanation": "Deterministic hashing of an incrementing integer merely creates an easily precomputed lookup chain."},
-          {"id": "opt_c", "label": "Use CSPRNG random_bytes with HttpOnly, Secure, SameSite flags", "code_snippet": "$token = bin2hex(random_bytes(32));\nsetcookie('dvwaSession', $token, ['httponly' => true, 'secure' => true, 'samesite' => 'Strict']);", "explanation": "Cryptographically random 256-bit tokens resist prediction and hardened cookie flags mitigate XSS/CSRF leakage."}
+          {
+            "id": "opt_a",
+            "label": "Use Unix epoch time() for stateless uniqueness",
+            "code_snippet": "setcookie('dvwaSession', time());",
+            "explanation": "Timestamps advance predictably second-by-second with minimal entropy."
+          },
+          {
+            "id": "opt_b",
+            "label": "Hash sequential counter with md5() to mask integers",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "setcookie('dvwaSession', md5($_SESSION['last_id']++));",
+            "explanation": "Deterministic hashing of an incrementing integer merely creates an easily precomputed lookup chain."
+          },
+          {
+            "id": "opt_c",
+            "label": "Use CSPRNG random_bytes with HttpOnly, Secure, SameSite flags",
+            "code_snippet": "$token = bin2hex(random_bytes(32));\nsetcookie('dvwaSession', $token, ['httponly' => true, 'secure' => true, 'samesite' => 'Strict']);",
+            "explanation": "Cryptographically random 256-bit tokens resist prediction and hardened cookie flags mitigate XSS/CSRF leakage."
+          }
         ]
+      },
+      "patch_workbench": {
+        "prompt": "Replace predictable session tokens with unguessable randomness and safe cookie flags.",
+        "language": "php",
+        "vulnerable_snippet": "$_SESSION['last_session_id']++;\n$cookie_value = $_SESSION['last_session_id'];\nsetcookie('session_id', $cookie_value);",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Token Generator",
+            "prompt": "Where should each new session token value come from?",
+            "choices": [
+              {
+                "id": "epoch",
+                "intent_label": "Use the current clock timestamp",
+                "code_snippet": "$token = time();",
+                "explanation": "Clocks advance predictably one second at a time so attackers can guess active sessions."
+              },
+              {
+                "id": "md5_seq",
+                "intent_label": "Hash an incrementing counter with MD5",
+                "code_snippet": "$token = md5((string)$_SESSION['last_id']++);",
+                "trap_type": "ai_copilot_trap",
+                "explanation": "Hashing a predictable counter produces a deterministic chain anyone can precompute."
+              },
+              {
+                "id": "csprng",
+                "intent_label": "Generate 256 bits from OS secure randomness",
+                "code_snippet": "$token = bin2hex(random_bytes(32));",
+                "explanation": "Cryptographically strong random bytes cannot be guessed even after seeing thousands of tokens."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Cookie Flags",
+            "prompt": "How should the server send the session cookie back to the browser?",
+            "choices": [
+              {
+                "id": "bare_cookie",
+                "intent_label": "Send cookie with default browser flags",
+                "code_snippet": "setcookie('session_id', $token);",
+                "explanation": "Default cookies stay readable to page scripts and attach to cross-site requests."
+              },
+              {
+                "id": "httponly_only",
+                "intent_label": "Hide from JavaScript with HttpOnly only",
+                "code_snippet": "setcookie('session_id', $token, ['httponly' => true]);",
+                "explanation": "HttpOnly helps against XSS theft, but omits Secure transport and SameSite CSRF protection."
+              },
+              {
+                "id": "full_flags",
+                "intent_label": "Lock with HttpOnly, Secure, and SameSite",
+                "code_snippet": "setcookie('session_id', $token, ['httponly' => true, 'secure' => true, 'samesite' => 'Strict']);",
+                "explanation": "Combining all three flags protects the token from script theft, eavesdropping, and cross-site reuse."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "csprng",
+          "sink": "full_flags"
+        },
+        "slot_tier_map": {
+          "boundary=csprng|sink=bare_cookie": "high",
+          "boundary=csprng|sink=full_flags": "impossible",
+          "boundary=csprng|sink=httponly_only": "high",
+          "boundary=epoch|sink=bare_cookie": "low",
+          "boundary=epoch|sink=full_flags": "high",
+          "boundary=epoch|sink=httponly_only": "medium",
+          "boundary=md5_seq|sink=bare_cookie": "high",
+          "boundary=md5_seq|sink=full_flags": "high",
+          "boundary=md5_seq|sink=httponly_only": "high"
+        },
+        "default_tier": "low"
       },
       "cross_stack_fixes": {
         "php": "$token = bin2hex(random_bytes(32));\nsetcookie('dvwaSession', $token, ['httponly' => true, 'secure' => true, 'samesite' => 'Lax']);",
@@ -170,9 +434,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Sequential Integer Cookie", "objective": "Predict the exact next sequential dvwaSession counter token.", "clue": "Probe twice to see consecutive integers, then predict and submit the next integer."},
-        "medium": {"label": "Medium · Epoch Timestamp Cookie", "objective": "Predict dvwaSession generated from current server Unix seconds.", "clue": "Probe twice to observe server epoch seconds, then submit the predicted next epoch value."},
-        "high": {"label": "High · Deterministic MD5(Counter)", "objective": "Predict the exact MD5 digest of the next counter value.", "clue": "Inspect high.php: observe sequential ID hashes and compute MD5 of the next sequential integer."}
+        "low": {
+          "label": "Low · Sequential Integer Cookie",
+          "objective": "Predict the exact next sequential dvwaSession counter token.",
+          "clue": "Probe twice to see consecutive integers, then predict and submit the next integer."
+        },
+        "medium": {
+          "label": "Medium · Epoch Timestamp Cookie",
+          "objective": "Predict dvwaSession generated from current server Unix seconds.",
+          "clue": "Probe twice to observe server epoch seconds, then submit the predicted next epoch value."
+        },
+        "high": {
+          "label": "High · Deterministic MD5(Counter)",
+          "objective": "Predict the exact MD5 digest of the next counter value.",
+          "clue": "Inspect high.php: observe sequential ID hashes and compute MD5 of the next sequential integer."
+        }
       },
       "recall_drill": {
         "id": "drill_10",
@@ -206,21 +482,57 @@
         "ai_copilot_note": "Teams often add fragile Referer substring checks or switch GET to POST without adding per-session anti-CSRF tokens."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Trace how password_new and password_conf reach the SQL UPDATE query without verifying intent."},
-        {"tier": 2, "label": "Filter & Context", "text": "Check how medium validates HTTP_REFERER vs how high checks anti-CSRF user_token."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Build an explicit forged query string carrying matching new/confirm password parameters and set appropriate Workbench headers on medium."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Trace how password_new and password_conf reach the SQL UPDATE query without verifying intent."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Check how medium validates HTTP_REFERER vs how high checks anti-CSRF user_token."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Build an explicit forged query string carrying matching new/confirm password parameters and set appropriate Workbench headers on medium."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Auto-Sent Session Cookie", "detail": "Browser attaches session cookie automatically across origins.", "code_hint": "$_GET['password_new']"},
-        {"stage": "guard", "label": "Referer Substring Match", "detail": "Medium checks stripos(HTTP_REFERER, SERVER_NAME) instead of an unguessable token.", "code_hint": "stripos($_SERVER['HTTP_REFERER'], $_SERVER['SERVER_NAME'])"},
-        {"stage": "sink", "label": "Privileged State Mutation", "detail": "Executes password UPDATE without user intent proof.", "code_hint": "UPDATE users SET password = ..."}
+        {
+          "stage": "source",
+          "label": "Auto-Sent Session Cookie",
+          "detail": "Browser attaches session cookie automatically across origins.",
+          "code_hint": "$_GET['password_new']"
+        },
+        {
+          "stage": "guard",
+          "label": "Referer Substring Match",
+          "detail": "Medium checks stripos(HTTP_REFERER, SERVER_NAME) instead of an unguessable token.",
+          "code_hint": "stripos($_SERVER['HTTP_REFERER'], $_SERVER['SERVER_NAME'])"
+        },
+        {
+          "stage": "sink",
+          "label": "Privileged State Mutation",
+          "detail": "Executes password UPDATE without user intent proof.",
+          "code_hint": "UPDATE users SET password = ..."
+        }
       ],
       "predict_check": {
         "prompt": "Why is checking HTTP_REFERER for a substring of SERVER_NAME unreliable against CSRF?",
         "options": [
-          {"id": "p1", "label": "Attacker URLs can include the target hostname in query/path segments, and Referer can be spoofed or stripped"},
-          {"id": "p2", "label": "HTTP_REFERER is encrypted by browsers"},
-          {"id": "p3", "label": "stripos() converts GET requests into POST"}
+          {
+            "id": "p1",
+            "label": "Attacker URLs can include the target hostname in query/path segments, and Referer can be spoofed or stripped"
+          },
+          {
+            "id": "p2",
+            "label": "HTTP_REFERER is encrypted by browsers"
+          },
+          {
+            "id": "p3",
+            "label": "stripos() converts GET requests into POST"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Substring checks match attacker-hosted URLs containing the victim domain name; unpredictable tokens + SameSite are required."
@@ -235,9 +547,25 @@
         "prompt": "Which defense stops Cross-Site Request Forgery on password changes?",
         "correct_option_id": "opt_a",
         "options": [
-          {"id": "opt_a", "label": "Validate per-session anti-CSRF token + verify current password", "code_snippet": "checkToken($_REQUEST['user_token'], $_SESSION['session_token'], 'index.php');\n// Also verify $pass_curr against stored user hash before UPDATE", "explanation": "Unpredictable session tokens and current-password re-verification stop forged cross-origin actions."},
-          {"id": "opt_b", "label": "Check HTTP_REFERER substring contains SERVER_NAME", "trap_type": "ai_copilot_trap", "code_snippet": "if (stripos($_SERVER['HTTP_REFERER'], $_SERVER['SERVER_NAME']) !== false) { ... }", "explanation": "Substring checks match attacker URLs carrying the target domain in query paths and break under strict Referrer policies."},
-          {"id": "opt_c", "label": "Change GET form method to POST without a token", "code_snippet": "<form method=\"POST\" action=\"/vulnerabilities/csrf/\">", "explanation": "Auto-submitting cross-origin HTML forms easily issue forged POST requests."}
+          {
+            "id": "opt_a",
+            "label": "Validate per-session anti-CSRF token + verify current password",
+            "code_snippet": "checkToken($_REQUEST['user_token'], $_SESSION['session_token'], 'index.php');\n// Also verify $pass_curr against stored user hash before UPDATE",
+            "explanation": "Unpredictable session tokens and current-password re-verification stop forged cross-origin actions."
+          },
+          {
+            "id": "opt_b",
+            "label": "Check HTTP_REFERER substring contains SERVER_NAME",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "if (stripos($_SERVER['HTTP_REFERER'], $_SERVER['SERVER_NAME']) !== false) { ... }",
+            "explanation": "Substring checks match attacker URLs carrying the target domain in query paths and break under strict Referrer policies."
+          },
+          {
+            "id": "opt_c",
+            "label": "Change GET form method to POST without a token",
+            "code_snippet": "<form method=\"POST\" action=\"/vulnerabilities/csrf/\">",
+            "explanation": "Auto-submitting cross-origin HTML forms easily issue forged POST requests."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -263,9 +591,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Unprotected Password GET", "objective": "Forge a password update query without tokens or Referer checks.", "clue": "Include matching password_new, password_conf, and Change parameters cleanly."},
-        "medium": {"label": "Medium · Referer Substring Trust", "objective": "Forged GET update must pass HTTP_REFERER host validation.", "clue": "Inspect medium.php and attach a matching Referer header via the HTTP Workbench."},
-        "high": {"label": "High · Anti-CSRF Synchronizer Gate", "objective": "Evaluate synchronizer user_token enforcement on password update.", "clue": "Cross-origin GET requests without the per-session token are rejected by checkToken()."}
+        "low": {
+          "label": "Low · Unprotected Password GET",
+          "objective": "Forge a password update query without tokens or Referer checks.",
+          "clue": "Include matching password_new, password_conf, and Change parameters cleanly."
+        },
+        "medium": {
+          "label": "Medium · Referer Substring Trust",
+          "objective": "Forged GET update must pass HTTP_REFERER host validation.",
+          "clue": "Inspect medium.php and attach a matching Referer header via the HTTP Workbench."
+        },
+        "high": {
+          "label": "High · Anti-CSRF Synchronizer Gate",
+          "objective": "Evaluate synchronizer user_token enforcement on password update.",
+          "clue": "Cross-origin GET requests without the per-session token are rejected by checkToken()."
+        }
       },
       "recall_drill": {
         "id": "drill_11",
@@ -277,6 +617,81 @@
         "cwe_id": "CWE-352",
         "cwe_label": "CWE-352 · Weak Referer Substring Check",
         "explanation": "Vulnerable: any external URL containing the server hostname as a path/query substring passes stripos()."
+      },
+      "patch_workbench": {
+        "prompt": "Protect state-changing password updates against forged cross-site requests and account takeover.",
+        "language": "php",
+        "vulnerable_snippet": "$new = $_GET['password_new'];\n$db->query(\"UPDATE users SET password='\" . md5($new) . \"' WHERE user='$user'\");",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Request Origin & Token",
+            "prompt": "How should the server confirm the request came from your real form?",
+            "choices": [
+              {
+                "id": "get_only",
+                "intent_label": "Switch GET to POST without a CSRF token",
+                "code_snippet": "if ($_SERVER['REQUEST_METHOD'] === 'POST') updatePassword();",
+                "explanation": "Hidden cross-site HTML forms automatically submit POST requests with session cookies.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "referer_only",
+                "intent_label": "Check substring match on HTTP Referer header",
+                "code_snippet": "if (str_contains($_SERVER['HTTP_REFERER'], $_SERVER['SERVER_NAME'])) allow();",
+                "explanation": "Subdomain or query-string tricks satisfy substring Referer checks."
+              },
+              {
+                "id": "csrf_samesite",
+                "intent_label": "Verify per-session CSRF token + SameSite=Lax/Strict cookie",
+                "code_snippet": "if (!hash_equals($_SESSION['csrf'], $_POST['csrf_token'] ?? '')) { http_response_code(403); exit; }",
+                "explanation": "Constant-time synchronizer tokens paired with SameSite cookies defeat cross-site forgery."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Re-Authentication & Storage",
+            "prompt": "How should the password change itself be authorized and saved?",
+            "choices": [
+              {
+                "id": "no_reauth",
+                "intent_label": "Update password immediately with no current password check",
+                "code_snippet": "updateHash($user, password_hash($new, PASSWORD_DEFAULT));",
+                "explanation": "Without re-authentication, any hijacked session changes the password permanently."
+              },
+              {
+                "id": "md5_store",
+                "intent_label": "Check current password using MD5 without salt",
+                "code_snippet": "if (md5($cur) === $row['password']) saveMd5($new);",
+                "explanation": "Unsalted MD5 is trivially cracked and allows fast brute-force guesses.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "reauth_bcrypt",
+                "intent_label": "Require current password + password_verify() & password_hash()",
+                "code_snippet": "if (!password_verify($cur, $row['password'])) die('Denied');\n$stmt->execute([password_hash($new, PASSWORD_DEFAULT), $user]);",
+                "explanation": "Re-authenticating with salted slow hashing protects account ownership even under edge risks."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "csrf_samesite",
+          "sink": "reauth_bcrypt"
+        },
+        "slot_tier_map": {
+          "boundary=get_only|sink=no_reauth": "low",
+          "boundary=get_only|sink=md5_store": "medium",
+          "boundary=get_only|sink=reauth_bcrypt": "high",
+          "boundary=referer_only|sink=no_reauth": "medium",
+          "boundary=referer_only|sink=md5_store": "high",
+          "boundary=referer_only|sink=reauth_bcrypt": "high",
+          "boundary=csrf_samesite|sink=no_reauth": "high",
+          "boundary=csrf_samesite|sink=md5_store": "high",
+          "boundary=csrf_samesite|sink=reauth_bcrypt": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "captcha": {
@@ -299,21 +714,57 @@
         "ai_copilot_note": "Multi-step forms frequently trust client-submitted hidden fields (`passed_captcha`, `step=2`) or debug User-Agent backdoors left behind in testing."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Trace how step 1 vs step 2 communicate state across POST submissions in PHP."},
-        {"tier": 2, "label": "Filter & Context", "text": "Low skips step=1 altogether; Medium checks a hidden form flag; High checks an undocumented header/token combination."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Inspect high.php carefully for exact header and parameter checks, then supply them cleanly via the HTTP Workbench."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Trace how step 1 vs step 2 communicate state across POST submissions in PHP."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Low skips step=1 altogether; Medium checks a hidden form flag; High checks an undocumented header/token combination."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Inspect high.php carefully for exact header and parameter checks, then supply them cleanly via the HTTP Workbench."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Client Workflow Flags", "detail": "Reads step, passed_captcha, and HTTP_USER_AGENT from client request.", "code_hint": "$step = $_POST['step'];"},
-        {"stage": "guard", "label": "Client-Side Step Trust", "detail": "Verifies hidden form values or spoofable User-Agent strings instead of server session state.", "code_hint": "if ($_POST['passed_captcha'] === 'true')"},
-        {"stage": "sink", "label": "Unverified Password Reset", "detail": "Updates password without genuine server-side CAPTCHA verification.", "code_hint": "UPDATE users SET password = ..."}
+        {
+          "stage": "source",
+          "label": "Client Workflow Flags",
+          "detail": "Reads step, passed_captcha, and HTTP_USER_AGENT from client request.",
+          "code_hint": "$step = $_POST['step'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Client-Side Step Trust",
+          "detail": "Verifies hidden form values or spoofable User-Agent strings instead of server session state.",
+          "code_hint": "if ($_POST['passed_captcha'] === 'true')"
+        },
+        {
+          "stage": "sink",
+          "label": "Unverified Password Reset",
+          "detail": "Updates password without genuine server-side CAPTCHA verification.",
+          "code_hint": "UPDATE users SET password = ..."
+        }
       ],
       "predict_check": {
         "prompt": "Why is passing passed_captcha=true from step 1 in a hidden input broken?",
         "options": [
-          {"id": "p1", "label": "Any client can submit step=2 with passed_captcha=true directly, skipping step 1"},
-          {"id": "p2", "label": "Hidden inputs are stripped by TLS"},
-          {"id": "p3", "label": "PHP sessions reject boolean strings"}
+          {
+            "id": "p1",
+            "label": "Any client can submit step=2 with passed_captcha=true directly, skipping step 1"
+          },
+          {
+            "id": "p2",
+            "label": "Hidden inputs are stripped by TLS"
+          },
+          {
+            "id": "p3",
+            "label": "PHP sessions reject boolean strings"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Clients control every POST field and header; workflow completion state must live strictly in server-side session storage or atomic verification."
@@ -328,9 +779,25 @@
         "prompt": "Which architectural fix prevents 2-step workflow skipping and hidden backdoor bypasses?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Pass a hidden passed_captcha flag from step 1 to step 2", "trap_type": "ai_copilot_trap", "code_snippet": "if ($_POST['passed_captcha'] === 'true') { updatePassword(); }", "explanation": "Hidden POST fields live on the attacker's client and are forged directly in any HTTP request."},
-          {"id": "opt_b", "label": "Verify reCAPTCHA + anti-CSRF token atomically server-side", "code_snippet": "checkToken($_REQUEST['user_token'], $_SESSION['session_token'], 'index.php');\n$resp = recaptcha_check_answer($privkey, $_POST['g-recaptcha-response']);", "explanation": "Single-step server validation coupled with synchronizer CSRF tokens closes state-skipping and header bypasses."},
-          {"id": "opt_c", "label": "Trust a custom User-Agent allowlist header", "code_snippet": "if ($resp || $_SERVER['HTTP_USER_AGENT'] === 'reCAPTCHA') { ... }", "explanation": "HTTP headers like User-Agent are trivial for attackers to set."}
+          {
+            "id": "opt_a",
+            "label": "Pass a hidden passed_captcha flag from step 1 to step 2",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "if ($_POST['passed_captcha'] === 'true') { updatePassword(); }",
+            "explanation": "Hidden POST fields live on the attacker's client and are forged directly in any HTTP request."
+          },
+          {
+            "id": "opt_b",
+            "label": "Verify reCAPTCHA + anti-CSRF token atomically server-side",
+            "code_snippet": "checkToken($_REQUEST['user_token'], $_SESSION['session_token'], 'index.php');\n$resp = recaptcha_check_answer($privkey, $_POST['g-recaptcha-response']);",
+            "explanation": "Single-step server validation coupled with synchronizer CSRF tokens closes state-skipping and header bypasses."
+          },
+          {
+            "id": "opt_c",
+            "label": "Trust a custom User-Agent allowlist header",
+            "code_snippet": "if ($resp || $_SERVER['HTTP_USER_AGENT'] === 'reCAPTCHA') { ... }",
+            "explanation": "HTTP headers like User-Agent are trivial for attackers to set."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -356,9 +823,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Two-Step State Skip", "objective": "Skip step 1 validation by posting directly to step 2.", "clue": "Inspect low.php: check which POST step triggers the password update immediately."},
-        "medium": {"label": "Medium · Client Hidden Flag Spoof", "objective": "Bypass step 2 using client-tampered CAPTCHA confirmation field.", "clue": "Inspect medium.php for hidden form variable names checked alongside step=2."},
-        "high": {"label": "High · Backdoor Header + Response Token", "objective": "Uncover the debug bypass conditions hardcoded inside high.php.", "clue": "Read high.php cleanly for both the fallback response string and trusted User-Agent check."}
+        "low": {
+          "label": "Low · Two-Step State Skip",
+          "objective": "Skip step 1 validation by posting directly to step 2.",
+          "clue": "Inspect low.php: check which POST step triggers the password update immediately."
+        },
+        "medium": {
+          "label": "Medium · Client Hidden Flag Spoof",
+          "objective": "Bypass step 2 using client-tampered CAPTCHA confirmation field.",
+          "clue": "Inspect medium.php for hidden form variable names checked alongside step=2."
+        },
+        "high": {
+          "label": "High · Backdoor Header + Response Token",
+          "objective": "Uncover the debug bypass conditions hardcoded inside high.php.",
+          "clue": "Read high.php cleanly for both the fallback response string and trusted User-Agent check."
+        }
       },
       "recall_drill": {
         "id": "drill_12",
@@ -370,6 +849,81 @@
         "cwe_id": "CWE-841",
         "cwe_label": "CWE-841 · Client-Controlled Workflow Flag",
         "explanation": "Vulnerable: any client can POST step=2 and passed_captcha=true directly without ever completing step 1."
+      },
+      "patch_workbench": {
+        "prompt": "Prevent attackers from skipping step 1 of a multi-step flow by enforcing state strictly on the server.",
+        "language": "php",
+        "vulnerable_snippet": "if ($_POST['step'] == '2') {\n    updatePassword($_POST['password_new']);\n}",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Step State Trust",
+            "prompt": "How should the backend know the user completed step 1 (CAPTCHA)?",
+            "choices": [
+              {
+                "id": "hidden_step",
+                "intent_label": "Trust hidden form input step=2 or passed_captcha=true",
+                "code_snippet": "if ($_POST['passed_captcha'] === 'true') nextStep();",
+                "explanation": "Attackers send step=2 directly with curl and bypass step 1 completely."
+              },
+              {
+                "id": "cookie_flag",
+                "intent_label": "Store passed_captcha=1 inside a plain unsigned cookie",
+                "code_snippet": "if ($_COOKIE['passed_captcha'] === '1') nextStep();",
+                "explanation": "Unsigned cookies are trivial to forge in browser DevTools or curl.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "server_state",
+                "intent_label": "Store verified step flag inside server-side session & consume once",
+                "code_snippet": "if (empty($_SESSION['captcha_verified'])) { http_response_code(403); exit; }\nunset($_SESSION['captcha_verified']);",
+                "explanation": "Server-side single-use step tokens cannot be skipped or replayed."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Action Finalization",
+            "prompt": "How should the password update commit once step 1 is verified?",
+            "choices": [
+              {
+                "id": "skip_csrf",
+                "intent_label": "Update password immediately without CSRF or re-auth",
+                "code_snippet": "savePassword($_POST['password_new']);",
+                "explanation": "Leaving CSRF and current-password checks off allows hijacked changes."
+              },
+              {
+                "id": "hide_step_btn",
+                "intent_label": "Disable Step 2 button in UI until Step 1 completes",
+                "code_snippet": "btn.disabled = !captchaOk;",
+                "explanation": "UI disabling never stops direct API calls.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "atomic_commit",
+                "intent_label": "Verify CSRF + current password + prepared password_hash() update",
+                "code_snippet": "verifyCsrfAndPassword($cur); $stmt->execute([password_hash($new, PASSWORD_DEFAULT), $uid]);",
+                "explanation": "Combining server step state with CSRF, re-auth, and prepared updates closes every skip vector."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "server_state",
+          "sink": "atomic_commit"
+        },
+        "slot_tier_map": {
+          "boundary=hidden_step|sink=skip_csrf": "low",
+          "boundary=hidden_step|sink=hide_step_btn": "medium",
+          "boundary=hidden_step|sink=atomic_commit": "high",
+          "boundary=cookie_flag|sink=skip_csrf": "medium",
+          "boundary=cookie_flag|sink=hide_step_btn": "high",
+          "boundary=cookie_flag|sink=atomic_commit": "high",
+          "boundary=server_state|sink=skip_csrf": "high",
+          "boundary=server_state|sink=hide_step_btn": "high",
+          "boundary=server_state|sink=atomic_commit": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "fi": {
@@ -392,21 +946,57 @@
         "ai_copilot_note": "Quick Copilot fixes frequently reach for str_replace('../', '', $path) or filename prefix checks instead of strict static allowlists."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Trace how the 'page' query parameter flows into PHP's include() statement without path canonicalization."},
-        {"tier": 2, "label": "Filter & Context", "text": "Compare medium's single-pass string strip against high's filename wildcard fnmatch() constraint."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Test relative traversal sequences that survive one strip pass, or valid URI schemes matching a prefix wildcard."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Trace how the 'page' query parameter flows into PHP's include() statement without path canonicalization."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Compare medium's single-pass string strip against high's filename wildcard fnmatch() constraint."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Test relative traversal sequences that survive one strip pass, or valid URI schemes matching a prefix wildcard."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Page Query Parameter", "detail": "Reads template path from $_GET['page'].", "code_hint": "$file = $_GET['page'];"},
-        {"stage": "guard", "label": "Single Strip / Prefix Match", "detail": "Medium strips '../' once; High checks fnmatch('file*', $file).", "code_hint": "str_replace('../', '', $file);"},
-        {"stage": "sink", "label": "Dynamic PHP Include", "detail": "Loads and evaluates arbitrary filesystem or stream path.", "code_hint": "include($file);"}
+        {
+          "stage": "source",
+          "label": "Page Query Parameter",
+          "detail": "Reads template path from $_GET['page'].",
+          "code_hint": "$file = $_GET['page'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Single Strip / Prefix Match",
+          "detail": "Medium strips '../' once; High checks fnmatch('file*', $file).",
+          "code_hint": "str_replace('../', '', $file);"
+        },
+        {
+          "stage": "sink",
+          "label": "Dynamic PHP Include",
+          "detail": "Loads and evaluates arbitrary filesystem or stream path.",
+          "code_hint": "include($file);"
+        }
       ],
       "predict_check": {
         "prompt": "Why does fnmatch('file*', $file) still fail to restrict access to local template files?",
         "options": [
-          {"id": "p1", "label": "URI schemes such as file:// begin with 'file' and point anywhere on disk"},
-          {"id": "p2", "label": "fnmatch() cannot check lowercase strings"},
-          {"id": "p3", "label": "PHP include() strips scheme prefixes automatically"}
+          {
+            "id": "p1",
+            "label": "URI schemes such as file:// begin with 'file' and point anywhere on disk"
+          },
+          {
+            "id": "p2",
+            "label": "fnmatch() cannot check lowercase strings"
+          },
+          {
+            "id": "p3",
+            "label": "PHP include() strips scheme prefixes automatically"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Prefix checks allow filesystem stream wrappers or files starting with 'file' outside intended templates."
@@ -421,9 +1011,25 @@
         "prompt": "Which change completely prevents Local File Inclusion (LFI)?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Strip traversal tokens once using str_replace", "trap_type": "ai_copilot_trap", "code_snippet": "$file = str_replace(['../', '..\\\\'], '', $_GET['page']);", "explanation": "A non-recursive single pass collapses nested traversal sequences back into working directory hops."},
-          {"id": "opt_b", "label": "Enforce strict allowlist of exact page filenames", "code_snippet": "$allowed = ['include.php', 'file1.php', 'file2.php', 'file3.php'];\nif (!in_array($_GET['page'], $allowed, true)) {\n  die('ERROR: File not found!');\n}", "explanation": "Exact allowlisting ensures only pre-approved local template names can ever reach include()."},
-          {"id": "opt_c", "label": "Require filename prefix match via fnmatch", "code_snippet": "if (!fnmatch('file*', $file)) { exit; }", "explanation": "Prefix wildcards still permit stream wrappers or absolute file URIs matching the prefix."}
+          {
+            "id": "opt_a",
+            "label": "Strip traversal tokens once using str_replace",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "$file = str_replace(['../', '..\\\\'], '', $_GET['page']);",
+            "explanation": "A non-recursive single pass collapses nested traversal sequences back into working directory hops."
+          },
+          {
+            "id": "opt_b",
+            "label": "Enforce strict allowlist of exact page filenames",
+            "code_snippet": "$allowed = ['include.php', 'file1.php', 'file2.php', 'file3.php'];\nif (!in_array($_GET['page'], $allowed, true)) {\n  die('ERROR: File not found!');\n}",
+            "explanation": "Exact allowlisting ensures only pre-approved local template names can ever reach include()."
+          },
+          {
+            "id": "opt_c",
+            "label": "Require filename prefix match via fnmatch",
+            "code_snippet": "if (!fnmatch('file*', $file)) { exit; }",
+            "explanation": "Prefix wildcards still permit stream wrappers or absolute file URIs matching the prefix."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -449,9 +1055,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Unchecked Path Traversal", "objective": "Escape web root directories to disclose /etc/passwd.", "clue": "Count parent directory hops from the web lab module directory up to filesystem root."},
-        "medium": {"label": "Medium · Single-Pass Strip Bypass", "objective": "Defeat single-pass str_replace('../') sanitization.", "clue": "Craft nested parent-directory characters that collapse into valid traversal after one strip pass."},
-        "high": {"label": "High · File Prefix Constraint", "objective": "Satisfy fnmatch('file*', $page) while reading a local system file.", "clue": "Leverage a built-in PHP stream wrapper URI scheme matching that prefix."}
+        "low": {
+          "label": "Low · Unchecked Path Traversal",
+          "objective": "Escape web root directories to disclose /etc/passwd.",
+          "clue": "Count parent directory hops from the web lab module directory up to filesystem root."
+        },
+        "medium": {
+          "label": "Medium · Single-Pass Strip Bypass",
+          "objective": "Defeat single-pass str_replace('../') sanitization.",
+          "clue": "Craft nested parent-directory characters that collapse into valid traversal after one strip pass."
+        },
+        "high": {
+          "label": "High · File Prefix Constraint",
+          "objective": "Satisfy fnmatch('file*', $page) while reading a local system file.",
+          "clue": "Leverage a built-in PHP stream wrapper URI scheme matching that prefix."
+        }
       },
       "recall_drill": {
         "id": "drill_13",
@@ -463,6 +1081,80 @@
         "cwe_id": "CWE-98",
         "cwe_label": "CWE-98 · Path Traversal Bypass",
         "explanation": "Vulnerable: str_replace executes once, so nested traversal segments reconstruct valid '../' hops after replacement."
+      },
+      "patch_workbench": {
+        "prompt": "Stop path traversal and local/remote file inclusion by eliminating dynamic path assembly.",
+        "language": "php",
+        "vulnerable_snippet": "$page = $_GET['page'];\ninclude($page);",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · Filename Validation",
+            "prompt": "How should the server validate the requested page parameter?",
+            "choices": [
+              {
+                "id": "strip_dots",
+                "intent_label": "Strip literal '../' once with str_replace()",
+                "code_snippet": "$page = str_replace('../', '', $_GET['page']);",
+                "explanation": "Nested '....//' collapses back into '../' after a single pass.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "strip_http",
+                "intent_label": "Block 'http://' and 'https://' prefixes only",
+                "code_snippet": "if (preg_match('/^https?:/i', $page)) die('Blocked');",
+                "explanation": "Local traversal ('../../etc/passwd') and PHP wrappers still work."
+              },
+              {
+                "id": "strict_allow",
+                "intent_label": "Match against an exact hardcoded allowlist map",
+                "code_snippet": "$ALLOWED = ['include.php' => 'pages/include.php', 'file1.php' => 'pages/file1.php'];\nif (!array_key_exists($page, $ALLOWED)) { http_response_code(404); exit; }",
+                "explanation": "Mapping explicit allowed keys to fixed server paths makes traversal mathematically impossible."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · File Read / Include Sink",
+            "prompt": "How should the validated page be served?",
+            "choices": [
+              {
+                "id": "raw_include",
+                "intent_label": "Pass user string directly into include()",
+                "code_snippet": "include($_GET['page']);",
+                "explanation": "include() executes PHP code inside arbitrary reachable files or wrappers."
+              },
+              {
+                "id": "basename_inc",
+                "intent_label": "Apply basename() before calling include()",
+                "code_snippet": "include('/srv/pages/' . basename($page));",
+                "explanation": "Still risky if any unexpected executable file sits in the directory."
+              },
+              {
+                "id": "fixed_map_read",
+                "intent_label": "Serve only the mapped internal file path (no dynamic URL)",
+                "code_snippet": "require $ALLOWED[$page];",
+                "explanation": "Only pre-approved static templates from the allowlist map can ever be loaded."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "strict_allow",
+          "sink": "fixed_map_read"
+        },
+        "slot_tier_map": {
+          "boundary=strip_dots|sink=raw_include": "low",
+          "boundary=strip_dots|sink=basename_inc": "medium",
+          "boundary=strip_dots|sink=fixed_map_read": "high",
+          "boundary=strip_http|sink=raw_include": "medium",
+          "boundary=strip_http|sink=basename_inc": "high",
+          "boundary=strip_http|sink=fixed_map_read": "high",
+          "boundary=strict_allow|sink=raw_include": "high",
+          "boundary=strict_allow|sink=basename_inc": "high",
+          "boundary=strict_allow|sink=fixed_map_read": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "upload": {
@@ -485,21 +1177,57 @@
         "ai_copilot_note": "Generated upload handlers often validate client Content-Type headers or initial magic bytes while skipping extension allowlists and server image re-encoding."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Locate move_uploaded_file() and examine what checks precede file storage in each tier."},
-        {"tier": 2, "label": "Filter & Context", "text": "Medium trusts $_FILES['uploaded']['type'] MIME headers; High verifies substring image extensions and image header magic bytes via getimagesize()."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Use the HTTP Workbench's Upload controls (Filename, MIME Type, Leading Header Bytes) to satisfy each tier's specific check cleanly."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Locate move_uploaded_file() and examine what checks precede file storage in each tier."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Medium trusts $_FILES['uploaded']['type'] MIME headers; High verifies substring image extensions and image header magic bytes via getimagesize()."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Use the HTTP Workbench's Upload controls (Filename, MIME Type, Leading Header Bytes) to satisfy each tier's specific check cleanly."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Multipart Upload Metadata", "detail": "Reads client-supplied filename, Content-Type, and leading bytes.", "code_hint": "$_FILES['uploaded']['name']"},
-        {"stage": "guard", "label": "MIME / Magic-Byte Trust", "detail": "Medium checks Content-Type header; High checks substring extension + getimagesize().", "code_hint": "if ($type === 'image/jpeg')"},
-        {"stage": "sink", "label": "Web-Root File Placement", "detail": "Moves attacker file directly under web-served uploads directory.", "code_hint": "move_uploaded_file($tmp, $target);"}
+        {
+          "stage": "source",
+          "label": "Multipart Upload Metadata",
+          "detail": "Reads client-supplied filename, Content-Type, and leading bytes.",
+          "code_hint": "$_FILES['uploaded']['name']"
+        },
+        {
+          "stage": "guard",
+          "label": "MIME / Magic-Byte Trust",
+          "detail": "Medium checks Content-Type header; High checks substring extension + getimagesize().",
+          "code_hint": "if ($type === 'image/jpeg')"
+        },
+        {
+          "stage": "sink",
+          "label": "Web-Root File Placement",
+          "detail": "Moves attacker file directly under web-served uploads directory.",
+          "code_hint": "move_uploaded_file($tmp, $target);"
+        }
       ],
       "predict_check": {
         "prompt": "Why does checking $_FILES['uploaded']['type'] fail to block malicious file uploads?",
         "options": [
-          {"id": "p1", "label": "Multipart Content-Type headers are client-supplied strings trivial to spoof"},
-          {"id": "p2", "label": "PHP sets Content-Type to application/octet-stream automatically"},
-          {"id": "p3", "label": "Image files do not carry MIME headers"}
+          {
+            "id": "p1",
+            "label": "Multipart Content-Type headers are client-supplied strings trivial to spoof"
+          },
+          {
+            "id": "p2",
+            "label": "PHP sets Content-Type to application/octet-stream automatically"
+          },
+          {
+            "id": "p3",
+            "label": "Image files do not carry MIME headers"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Clients control both filename and Content-Type header in multipart uploads; server-side decoding and re-encoding is required."
@@ -514,9 +1242,25 @@
         "prompt": "Which upload validation strategy blocks malicious file uploads reliably?",
         "correct_option_id": "opt_b",
         "options": [
-          {"id": "opt_a", "label": "Verify $_FILES['uploaded']['type'] MIME header only", "trap_type": "ai_copilot_trap", "code_snippet": "if (in_array($_FILES['uploaded']['type'], ['image/jpeg', 'image/png'], true)) { move_uploaded_file(...); }", "explanation": "Multipart Content-Type headers are client-supplied strings and trivially spoofed."},
-          {"id": "opt_b", "label": "Allowlist extension + magic bytes + image re-encoding + random name", "code_snippet": "if (in_array($ext, ['jpg','jpeg','png'], true) && getimagesize($tmp)) {\n  $img = imagecreatefromjpeg($tmp);\n  imagejpeg($img, $random_target_path, 100);\n}", "explanation": "Re-encoding verified images under server-generated random names strips embedded code and neutralizes polyglots."},
-          {"id": "opt_c", "label": "Restrict MAX_FILE_SIZE in hidden HTML input", "code_snippet": "<input type=\"hidden\" name=\"MAX_FILE_SIZE\" value=\"100000\" />", "explanation": "Client hidden fields do not validate file format or prevent executable uploads."}
+          {
+            "id": "opt_a",
+            "label": "Verify $_FILES['uploaded']['type'] MIME header only",
+            "trap_type": "ai_copilot_trap",
+            "code_snippet": "if (in_array($_FILES['uploaded']['type'], ['image/jpeg', 'image/png'], true)) { move_uploaded_file(...); }",
+            "explanation": "Multipart Content-Type headers are client-supplied strings and trivially spoofed."
+          },
+          {
+            "id": "opt_b",
+            "label": "Allowlist extension + magic bytes + image re-encoding + random name",
+            "code_snippet": "if (in_array($ext, ['jpg','jpeg','png'], true) && getimagesize($tmp)) {\n  $img = imagecreatefromjpeg($tmp);\n  imagejpeg($img, $random_target_path, 100);\n}",
+            "explanation": "Re-encoding verified images under server-generated random names strips embedded code and neutralizes polyglots."
+          },
+          {
+            "id": "opt_c",
+            "label": "Restrict MAX_FILE_SIZE in hidden HTML input",
+            "code_snippet": "<input type=\"hidden\" name=\"MAX_FILE_SIZE\" value=\"100000\" />",
+            "explanation": "Client hidden fields do not validate file format or prevent executable uploads."
+          }
         ]
       },
       "cross_stack_fixes": {
@@ -542,9 +1286,21 @@
         }
       },
       "stage_guides": {
-        "low": {"label": "Low · Unvalidated File Upload", "objective": "Upload a server-executable filename cleanly.", "clue": "Provide a PHP-suffixed probe filename inside the Upload workbench controls."},
-        "medium": {"label": "Medium · Content-Type Trust Bypass", "objective": "Satisfy $_FILES['type'] MIME check while keeping PHP extension.", "clue": "Override the multipart MIME Type field in the Upload workbench to an allowed image MIME."},
-        "high": {"label": "High · Extension + Magic Byte Check", "objective": "Satisfy extension + getimagesize() header validation.", "clue": "Inspect high.php's extension check and supply valid image magic header bytes explicitly."}
+        "low": {
+          "label": "Low · Unvalidated File Upload",
+          "objective": "Upload a server-executable filename cleanly.",
+          "clue": "Provide a PHP-suffixed probe filename inside the Upload workbench controls."
+        },
+        "medium": {
+          "label": "Medium · Content-Type Trust Bypass",
+          "objective": "Satisfy $_FILES['type'] MIME check while keeping PHP extension.",
+          "clue": "Override the multipart MIME Type field in the Upload workbench to an allowed image MIME."
+        },
+        "high": {
+          "label": "High · Extension + Magic Byte Check",
+          "objective": "Satisfy extension + getimagesize() header validation.",
+          "clue": "Inspect high.php's extension check and supply valid image magic header bytes explicitly."
+        }
       },
       "recall_drill": {
         "id": "drill_14",
@@ -556,6 +1312,81 @@
         "cwe_id": "CWE-434",
         "cwe_label": "CWE-434 · MIME Header Spoofing",
         "explanation": "Vulnerable: any client can set Content-Type: image/png while keeping a .php filename and server-side script payload."
+      },
+      "patch_workbench": {
+        "prompt": "Block web-shell uploads by checking real file content, renaming files randomly, and disabling execution.",
+        "language": "php",
+        "vulnerable_snippet": "$dest = 'uploads/' . basename($_FILES['file']['name']);\nmove_uploaded_file($_FILES['file']['tmp_name'], $dest);",
+        "slots": [
+          {
+            "id": "boundary",
+            "label": "Slot 1 · File Type Verification",
+            "prompt": "How should the server verify an uploaded file is really a safe image?",
+            "choices": [
+              {
+                "id": "mime_header",
+                "intent_label": "Trust browser-supplied Content-Type header",
+                "code_snippet": "if ($_FILES['file']['type'] !== 'image/jpeg') die('Bad type');",
+                "explanation": "Callers spoof Content-Type headers in one curl flag.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "ext_only",
+                "intent_label": "Check filename ends with .jpg or .png",
+                "code_snippet": "if (!preg_match('/\\.(jpe?g|png)$/i', $name)) die('Bad ext');",
+                "explanation": "Polyglot payloads or double extensions (.php.jpg) slip past extension checks alone."
+              },
+              {
+                "id": "magic_reencode",
+                "intent_label": "Inspect magic bytes + re-encode image cleanly with GD/Pillow",
+                "code_snippet": "$info = getimagesize($tmp); // verify strict MIME + re-encode pixels into fresh file",
+                "explanation": "Re-encoding strips embedded PHP/script metadata and verifies genuine image bytes."
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "label": "Slot 2 · Storage Path & Name",
+            "prompt": "How should the validated upload be saved on disk?",
+            "choices": [
+              {
+                "id": "keep_name",
+                "intent_label": "Save under original caller filename inside public web root",
+                "code_snippet": "move_uploaded_file($tmp, 'public/uploads/' . $name);",
+                "explanation": "Predictable filenames in web roots allow direct execution and overwrites."
+              },
+              {
+                "id": "sanitize_name",
+                "intent_label": "Strip spaces and keep extension inside web root",
+                "code_snippet": "move_uploaded_file($tmp, 'public/uploads/' . str_replace(' ', '_', $name));",
+                "explanation": "Executable extensions still run if the web server maps them.",
+                "trap_type": "ai_copilot_trap"
+              },
+              {
+                "id": "uuid_nonexec",
+                "intent_label": "Store outside web root using random UUID + .png/.jpg suffix",
+                "code_snippet": "$safe = bin2hex(random_bytes(16)) . '.png';\nfile_put_contents('/var/uploads_nonexec/' . $safe, $reencoded);",
+                "explanation": "Random names outside executable web roots eliminate path collisions and remote code execution."
+              }
+            ]
+          }
+        ],
+        "correct_slot_ids": {
+          "boundary": "magic_reencode",
+          "sink": "uuid_nonexec"
+        },
+        "slot_tier_map": {
+          "boundary=mime_header|sink=keep_name": "low",
+          "boundary=mime_header|sink=sanitize_name": "medium",
+          "boundary=mime_header|sink=uuid_nonexec": "high",
+          "boundary=ext_only|sink=keep_name": "medium",
+          "boundary=ext_only|sink=sanitize_name": "high",
+          "boundary=ext_only|sink=uuid_nonexec": "high",
+          "boundary=magic_reencode|sink=keep_name": "high",
+          "boundary=magic_reencode|sink=sanitize_name": "high",
+          "boundary=magic_reencode|sink=uuid_nonexec": "impossible"
+        },
+        "default_tier": "low"
       }
     },
     "default": {
@@ -578,21 +1409,57 @@
         "ai_copilot_note": "Always verify untrusted inputs against explicit allowlists and bind them safely at the final sink."
       },
       "hints": [
-        {"tier": 1, "label": "Concept", "text": "Trace how untrusted input enters the target handler and reaches a sensitive execution or rendering sink."},
-        {"tier": 2, "label": "Filter & Context", "text": "Inspect intermediate sanitization functions and identify assumptions that break on edge-case syntax."},
-        {"tier": 3, "label": "Verification Strategy", "text": "Confirm sink behavior cleanly using non-destructive probes inside the HTTP Workbench."}
+        {
+          "tier": 1,
+          "label": "Concept",
+          "text": "Trace how untrusted input enters the target handler and reaches a sensitive execution or rendering sink."
+        },
+        {
+          "tier": 2,
+          "label": "Filter & Context",
+          "text": "Inspect intermediate sanitization functions and identify assumptions that break on edge-case syntax."
+        },
+        {
+          "tier": 3,
+          "label": "Verification Strategy",
+          "text": "Confirm sink behavior cleanly using non-destructive probes inside the HTTP Workbench."
+        }
       ],
       "taint_pipeline": [
-        {"stage": "source", "label": "Untrusted Input", "detail": "Accepts user-controlled request parameters.", "code_hint": "$input = $_REQUEST['data'];"},
-        {"stage": "guard", "label": "Incomplete Validation", "detail": "Relies on partial filtering or assumptions.", "code_hint": "// Heuristic guard"},
-        {"stage": "sink", "label": "Privileged Sink", "detail": "Processes input inside query, file, or rendering API.", "code_hint": "// Sensitive sink"}
+        {
+          "stage": "source",
+          "label": "Untrusted Input",
+          "detail": "Accepts user-controlled request parameters.",
+          "code_hint": "$input = $_REQUEST['data'];"
+        },
+        {
+          "stage": "guard",
+          "label": "Incomplete Validation",
+          "detail": "Relies on partial filtering or assumptions.",
+          "code_hint": "// Heuristic guard"
+        },
+        {
+          "stage": "sink",
+          "label": "Privileged Sink",
+          "detail": "Processes input inside query, file, or rendering API.",
+          "code_hint": "// Sensitive sink"
+        }
       ],
       "predict_check": {
         "prompt": "What is the strongest default defense when untrusted input reaches a sensitive parser?",
         "options": [
-          {"id": "p1", "label": "Strict allowlist validation paired with parameterized or encoded sink APIs"},
-          {"id": "p2", "label": "Client-side regex validation only"},
-          {"id": "p3", "label": "Suppressing server error output"}
+          {
+            "id": "p1",
+            "label": "Strict allowlist validation paired with parameterized or encoded sink APIs"
+          },
+          {
+            "id": "p2",
+            "label": "Client-side regex validation only"
+          },
+          {
+            "id": "p3",
+            "label": "Suppressing server error output"
+          }
         ],
         "correct_id": "p1",
         "explanation": "Allowlists and context-safe APIs separate data from executable syntax at the server boundary."
@@ -607,9 +1474,24 @@
         "prompt": "Which remediation pattern addresses this vulnerability class?",
         "correct_option_id": "opt_a",
         "options": [
-          {"id": "opt_a", "label": "Enforce strict server-side allowlist validation and safe APIs", "code_snippet": "// Validate against explicit allowlist + encode output / parameterize queries", "explanation": "Allowlist validation combined with safe parameterized APIs removes the vulnerable sink."},
-          {"id": "opt_b", "label": "Rely solely on client-side form checks", "code_snippet": "// Client validation only", "explanation": "Client checks are trivially bypassed by direct HTTP requests."},
-          {"id": "opt_c", "label": "Suppress error output without fixing input handling", "code_snippet": "// @suppress_errors()", "explanation": "Hiding errors does not prevent exploitation of the underlying flaw."}
+          {
+            "id": "opt_a",
+            "label": "Enforce strict server-side allowlist validation and safe APIs",
+            "code_snippet": "// Validate against explicit allowlist + encode output / parameterize queries",
+            "explanation": "Allowlist validation combined with safe parameterized APIs removes the vulnerable sink."
+          },
+          {
+            "id": "opt_b",
+            "label": "Rely solely on client-side form checks",
+            "code_snippet": "// Client validation only",
+            "explanation": "Client checks are trivially bypassed by direct HTTP requests."
+          },
+          {
+            "id": "opt_c",
+            "label": "Suppress error output without fixing input handling",
+            "code_snippet": "// @suppress_errors()",
+            "explanation": "Hiding errors does not prevent exploitation of the underlying flaw."
+          }
         ]
       },
       "cross_stack_fixes": {

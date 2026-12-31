@@ -59,7 +59,10 @@ _EMAIL_SCRUB_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\
 _JWT_SCRUB_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b")
 _BEARER_SCRUB_RE = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE)
 _COOKIE_SCRUB_RE = re.compile(
-    r"(?i)\b((?:cookie|set-cookie)\s*:\s*(?:[A-Za-z0-9_.-]+\s*=\s*[^;\s<>]+(?:\s*;\s*)?)+|(?:cf_session|cf_csrf|sessionid|phpsessid|connect\.sid)\s*=\s*[^;\s<>]+)"
+    r"(?i)\b((?:cookie|set-cookie)\s*:\s*(?:[A-Za-z0-9_.-]+\s*=\s*[^;\s<>]+(?:\s*;\s*)?)+|(?:cyberforge_(?:pub|ops)_(?:session|access|refresh|csrf)|cf_session|cf_csrf|sessionid|phpsessid|connect\.sid)\s*=\s*[^;\s<>]+)"
+)
+_API_KEY_SCRUB_RE = re.compile(
+    r"\b(AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})\b"
 )
 
 _SYNONYMS: Dict[str, Tuple[str, ...]] = {
@@ -121,7 +124,9 @@ _STATE_LOCK = threading.Lock()
 _STATIC_CHUNKS: List[RagChunk] = []
 _STATIC_BY_ID: Dict[str, RagChunk] = {}
 _STATIC_TOKENS: Dict[str, List[str]] = {}
+_STATIC_BM25_CACHE: Dict[Tuple[int, str, bool], Tuple[List[RagChunk], object]] = {}
 _STATIC_MTIME: float = -1.0
+_CORPUS_GENERATION: int = 0
 _VECTOR_STORE: Optional[object] = None
 _VECTOR_MANIFEST: dict = {}
 _VECTOR_MANIFEST_MTIME: float = -1.0
@@ -140,7 +145,10 @@ def clear_mentor_state() -> None:
         _STATIC_CHUNKS = []
         _STATIC_BY_ID = {}
         _STATIC_TOKENS = {}
+        _STATIC_BM25_CACHE.clear()
         _STATIC_MTIME = -1.0
+        global _CORPUS_GENERATION
+        _CORPUS_GENERATION += 1
         _VECTOR_STORE = None
         _VECTOR_MANIFEST = {}
         _VECTOR_MANIFEST_MTIME = -1.0
@@ -156,7 +164,10 @@ def invalidate_mentor_caches() -> None:
     global _STATIC_MTIME, _VECTOR_MANIFEST_MTIME
     with _STATE_LOCK:
         _STATIC_MTIME = -1.0
+        _STATIC_BM25_CACHE.clear()
         _VECTOR_MANIFEST_MTIME = -1.0
+        global _CORPUS_GENERATION
+        _CORPUS_GENERATION += 1
         _QUERY_EMBED_CACHE.clear()
         _RESPONSE_CACHE.clear()
 
@@ -197,12 +208,12 @@ def _mark_model_cooldown(model: str, err_text: str) -> None:
         _MODEL_COOLDOWNS[model] = time.time() + secs
 
 
-def _ensure_static_corpus() -> Tuple[List[RagChunk], Dict[str, RagChunk], Dict[str, List[str]]]:
-    global _STATIC_CHUNKS, _STATIC_BY_ID, _STATIC_TOKENS, _STATIC_MTIME
+def _ensure_static_corpus() -> Tuple[List[RagChunk], Dict[str, RagChunk], Dict[str, List[str]], int]:
+    global _STATIC_CHUNKS, _STATIC_BY_ID, _STATIC_TOKENS, _STATIC_MTIME, _CORPUS_GENERATION
     current_mtime = get_corpus_mtime_signature()
     with _STATE_LOCK:
         if _STATIC_CHUNKS and _STATIC_MTIME == current_mtime:
-            return _STATIC_CHUNKS, _STATIC_BY_ID, _STATIC_TOKENS
+            return _STATIC_CHUNKS, _STATIC_BY_ID, _STATIC_TOKENS, _CORPUS_GENERATION
     chunks = build_static_chunks()
     by_id = {c.chunk_id: c for c in chunks}
     tokens = {
@@ -213,8 +224,10 @@ def _ensure_static_corpus() -> Tuple[List[RagChunk], Dict[str, RagChunk], Dict[s
         _STATIC_CHUNKS = chunks
         _STATIC_BY_ID = by_id
         _STATIC_TOKENS = tokens
+        _STATIC_BM25_CACHE.clear()
+        _CORPUS_GENERATION += 1
         _STATIC_MTIME = current_mtime
-        return _STATIC_CHUNKS, _STATIC_BY_ID, _STATIC_TOKENS
+        return _STATIC_CHUNKS, _STATIC_BY_ID, _STATIC_TOKENS, _CORPUS_GENERATION
 
 
 def _ensure_vector_store() -> Tuple[Optional[object], dict]:
@@ -315,16 +328,32 @@ def retrieve_chunks(
     solved_or_verified: bool = False,
     top_k: int = 4,
     query_embed_fn: Optional[Callable] = None,
+    allow_embedding: bool = True,
 ) -> Tuple[List[Tuple[RagChunk, float]], str]:
     """Metadata-gated Hybrid Retrieval (LlamaIndex SimpleVectorStore + cached BM25Okapi + RRF)."""
     from rank_bm25 import BM25Okapi
 
-    static_chunks, _, static_tokens = _ensure_static_corpus()
-    eligible_static = _eligible_static_chunks(
-        static_chunks,
-        role=role,
-        solved_or_verified=solved_or_verified,
-    )
+    static_chunks, _, static_tokens, corpus_gen = _ensure_static_corpus()
+    norm_role = (role or "attacker").lower()
+    with _STATE_LOCK:
+        bm25_key = (corpus_gen, norm_role, bool(solved_or_verified))
+        cached_bm25 = _STATIC_BM25_CACHE.get(bm25_key)
+    if cached_bm25 is not None:
+        eligible_static, static_bm25 = cached_bm25
+    else:
+        eligible_static = _eligible_static_chunks(
+            static_chunks,
+            role=norm_role,
+            solved_or_verified=bool(solved_or_verified),
+        )
+        static_bm25 = None
+        if eligible_static:
+            s_corpus = [static_tokens.get(c.chunk_id) or ["empty"] for c in eligible_static]
+            static_bm25 = BM25Okapi(s_corpus)
+        with _STATE_LOCK:
+            if _CORPUS_GENERATION == corpus_gen:
+                _STATIC_BM25_CACHE[bm25_key] = (eligible_static, static_bm25)
+
     live_chunks = chunk_live_handler_sources(
         sources_by_tier,
         module_key=module_key or "unknown",
@@ -338,22 +367,24 @@ def retrieve_chunks(
     query_tokens = _tokenize(question, expand_synonyms=True)
     bm25_ranked: List[str] = []
     if query_tokens:
-        corpus_tokens = [
-            static_tokens.get(c.chunk_id)
-            or _tokenize(f"{c.title} {c.citation_label} {c.text}", expand_synonyms=False)
-            or ["empty"]
-            for c in pool
-        ]
-        bm25 = BM25Okapi(corpus_tokens)
-        scores = bm25.get_scores(query_tokens)
+        if not live_chunks and static_bm25 is not None:
+            scores = static_bm25.get_scores(query_tokens)
+        else:
+            # Never mutate cached static_bm25 with per-request live handler chunks.
+            live_tokens = [
+                _tokenize(f"{c.title} {c.citation_label} {c.text}", expand_synonyms=False) or ["empty"]
+                for c in live_chunks
+            ]
+            s_tokens = [static_tokens.get(c.chunk_id) or ["empty"] for c in eligible_static]
+            scores = BM25Okapi(s_tokens + live_tokens).get_scores(query_tokens)
         scored_pairs = sorted(zip(pool, scores), key=lambda pair: float(pair[1]), reverse=True)
         bm25_ranked = [ch.chunk_id for ch, sc in scored_pairs if float(sc) > 0.0][:16]
 
-    # Dense leg (only when persisted index matches model/dim and covers full static corpus).
+    # Dense leg (only when allowed by guardrail/budget and persisted index matches model/dim).
     dense_ranked: List[str] = []
     strategy = "bm25_local"
     api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
-    if api_key or query_embed_fn is not None:
+    if allow_embedding and (api_key or query_embed_fn is not None):
         store, manifest = _ensure_vector_store()
         embed_model, embed_dim = get_embed_config()
         manifest_chunks = manifest.get("chunks") or {}
@@ -461,6 +492,7 @@ def _sanitize_untrusted_text(text: str, max_len: int = 600) -> str:
     out = str(text or "").strip()[:max_len]
     out = _BEARER_SCRUB_RE.sub("Bearer [REDACTED_TOKEN]", out)
     out = _JWT_SCRUB_RE.sub("[REDACTED_JWT]", out)
+    out = _API_KEY_SCRUB_RE.sub("[REDACTED_KEY]", out)
     out = _EMAIL_SCRUB_RE.sub("[REDACTED_EMAIL]", out)
     out = _COOKIE_SCRUB_RE.sub("[REDACTED_COOKIE]", out)
     out = out.replace("<", "&lt;").replace(">", "&gt;")
@@ -504,6 +536,20 @@ def apply_spoiler_firewall(
             if len(stripped) > 18 and stripped in out:
                 out = out.replace(stripped, "[REDACTED_PATCH_LINE]")
     return out
+
+
+def _has_llm_budget(user_key: str) -> bool:
+    day = _utc_day_key()
+    user_cap = _get_int_env("MENTOR_USER_DAILY_LLM_CAP", DEFAULT_USER_DAILY_LLM_CAP, 0, 10_000)
+    global_cap = _get_int_env("MENTOR_DAILY_GLOBAL_CAP", DEFAULT_GLOBAL_DAILY_LLM_CAP, 0, 100_000)
+    if user_cap <= 0 or global_cap <= 0:
+        return False
+    with _STATE_LOCK:
+        if _GLOBAL_DAILY_LLM_COUNT.get(day, 0) >= global_cap:
+            return False
+        if _USER_DAILY_LLM_COUNT.get((day, user_key), 0) >= user_cap:
+            return False
+        return True
 
 
 def _consume_llm_budget(user_key: str) -> bool:
@@ -792,6 +838,7 @@ def answer_mentor_question(
             if cached_entry:
                 _RESPONSE_CACHE.pop(cache_key, None)
 
+    budget_available = (not guardrail) and _has_llm_budget(user_key)
     retrieved, retrieval_strategy = retrieve_chunks(
         question,
         role=role,
@@ -803,6 +850,7 @@ def answer_mentor_question(
         solved_or_verified=solved_or_verified,
         top_k=4,
         query_embed_fn=query_embed_fn,
+        allow_embedding=budget_available or (query_embed_fn is not None and not guardrail),
     )
 
     mode: Literal["hybrid_rag_llm", "grounded_local"] = "grounded_local"

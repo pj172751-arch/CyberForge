@@ -331,7 +331,7 @@ export default function PublicHomePage({
                 to="/curriculum"
                 className="inline-flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.14em] uppercase text-[#14202C]/90 hover:text-[#004437] transition-colors rounded-sm px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E1726]"
               >
-                <span>Explore 25 Courses &amp; 24 Live Labs</span>
+                <span>Explore 28 Courses &amp; 24 Live Labs</span>
                 <ArrowRight className="w-3.5 h-3.5" weight="bold" />
               </Link>
             </div>
@@ -361,7 +361,7 @@ export default function PublicHomePage({
                     onClick={() => activateStance(item.id)}
                     onKeyDown={(event) => handleStanceKeyDown(event, idx)}
                     className={[
-                      'px-3.5 sm:px-4 py-1.5 rounded-full text-[12px] font-medium tracking-[0.06em] whitespace-nowrap transition-colors duration-200',
+                      'px-3.5 sm:px-4 py-1.5 rounded-full text-[12px] font-medium tracking-[0.06em] whitespace-nowrap transition-[transform,color,background-color] duration-150 active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E7CFA8]',
                       isSelected
                         ? 'bg-[#FFFBF4] text-[#0E1726]'
